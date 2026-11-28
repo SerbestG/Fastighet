@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { insightFor, summaryLine, type Context } from '../agir/insights';
 import { FLOORS, roomById, type FloorId } from '../home/model';
-import { dismiss, placement, setDevice, setView, useApp } from '../state/store';
+import { placement, setDevice, setView, snooze, useApp } from '../state/store';
 import { DeviceSheet } from './DeviceSheet';
 import { FloorPlan, roomStats, type Layer } from './FloorPlan';
 import { Icon } from './Icon';
@@ -100,6 +100,7 @@ function Sheet({ children, keyId, onSwipeDown }: { children: ReactNode; keyId: s
       onPointerDown={(e) => {
         if (!onSwipeDown || (e.target as HTMLElement).closest('[role=slider],button,a')) return;
         start.current = { y: e.clientY, id: e.pointerId };
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* äldre webbläsare */ }
       }}
       onPointerMove={(e) => { const st = start.current; if (st && st.id === e.pointerId) setDy(Math.max(0, e.clientY - st.y)); }}
       onPointerUp={() => { if (start.current && dy > 70) onSwipeDown?.(); start.current = null; setDy(0); }}
@@ -122,7 +123,7 @@ function AgirCard({ ctx, nav }: { ctx: Context; nav?: boolean }) {
       {ins.action && (
         <div className="agir-handling">
           <button className="knapp-acc liten tryck" onClick={ins.action.run}>{ins.action.label}</button>
-          <button className="knapp-ghost liten tryck" onClick={() => dismiss(ins.id)}>Inte nu</button>
+          {!ins.urgent && <button className="knapp-ghost liten tryck" onClick={() => snooze(ins.id)}>Inte nu</button>}
         </div>
       )}
       {nav && !(ins.action && compact()) ? (

@@ -27,6 +27,9 @@ export class MockAdapter implements DeviceAdapter {
   private listeners = new Set<(e: AdapterEvent) => void>();
   private timer: number | undefined;
 
+  /** @param kindOf vilken sorts enhet ett id är – så att även tillagda rörelsevakter känner av rörelse. */
+  constructor(private kindOf: (id: string) => string | undefined = () => undefined) {}
+
   async connect(): Promise<Snapshot> {
     // Signalstyrka per enhet – fast värde per id så att den inte hoppar.
     for (const [id, s] of Object.entries(this.state.devices)) {
@@ -88,7 +91,7 @@ export class MockAdapter implements DeviceAdapter {
     }
     // Rörelsevakterna känner av rörelse då och då.
     for (const [id, s] of Object.entries(this.state.devices)) {
-      if (!id.startsWith('mo') || Math.random() > 0.1) continue;
+      if ((this.kindOf(id) ?? (id.startsWith('mo') ? 'motion' : '')) !== 'motion' || Math.random() > 0.1) continue;
       this.state.devices[id] = { ...s, lastMotion: Date.now(), lux: Math.round(8 + Math.random() * 40) };
       this.emit({ type: 'device', id, state: this.state.devices[id], source: 'device' });
       changed = true;

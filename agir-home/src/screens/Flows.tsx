@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon';
 import { GlowSlider } from '../components/GlowSlider';
 import { FLOORS, isLightLike, ROOMS } from '../home/model';
 import { ALL_PRODUCTS, CATALOG, type Product } from '../home/catalog';
-import { addDevice, addAutomation, allPlacements, getState, patchApp, setMany, setView } from '../state/store';
+import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice, setMany, setView } from '../state/store';
 import { fmtTemp } from '../state/derived';
 import { go } from '../router';
 
@@ -18,6 +18,7 @@ export function LaggTill() {
   const [prod, setProd] = useState<Product>(ALL_PRODUCTS[0]);
   const [room, setRoom] = useState('kok');
   const [tip, setTip] = useState<'ja' | 'nej' | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const t = useRef<number>();
   useEffect(() => () => window.clearTimeout(t.current), []);
 
@@ -28,17 +29,28 @@ export function LaggTill() {
   };
   const finish = () => {
     const pl = addDevice(prod.kind, room, prod.defaultName, prod.name, prod.variant);
+    setAdded(pl.id);
     setView({ floor: pl.floor });
     setStep(3);
   };
   const roomDef = ROOMS.find((r) => r.id === room)?.def ?? '';
+  // Bara Home Assistant (miljövariabler): nya enheter läggs till där, inte i Agir.
+  const haOnly = getState().source === 'Home Assistant';
   const lightLike = isLightLike({ kind: prod.kind, variant: prod.variant });
 
   return (
     <div className="skarm lista-skarm">
       <Header title="Lägg till enhet" backTo="/meny" backLabel="Meny" status={['Steg 1 av 4 · välj eller skanna', 'Steg 2 av 4 · ansluter', 'Steg 3 av 4 · placera', 'Klart'][step]} />
       <div className="flode">
-        {step === 0 && (
+        {step === 0 && haOnly && (
+          <div className="tip in" style={{ margin: 0 }}>
+            <div className="tip-body">
+              <span className="tip-label"><Icon name="home" size={15} stroke={1.8} />Enheterna kommer från Home Assistant</span>
+              <span className="tip-text dim">Lägg till enheten i Home Assistant först. Den dyker sedan upp i Agir av sig själv.</span>
+            </div>
+          </div>
+        )}
+        {step === 0 && !haOnly && (
           <div className="in kolumn">
             <button className="skanna tryck" onClick={() => start(ALL_PRODUCTS[0])} aria-label="Skanna QR-kod">
               <span className="hörn tl" /><span className="hörn tr" /><span className="hörn bl" /><span className="hörn br" />
@@ -111,12 +123,17 @@ export function LaggTill() {
       </div>
       {step === 3 && tip === null && (lightLike || prod.kind === 'leak' || prod.kind === 'motion') && (
         <AgirTip label="Agir föreslår"
-          text={lightLike ? 'Vill du att den ingår i Kväll och Godnatt, och följer dygnsrytmen så att ljuset blir varmare mot kvällen?'
+          text={lightLike ? 'Ska den följa dygnsrytmen, så att ljuset blir varmare mot kvällen? Godnatt och Borta släcker den automatiskt.'
             : prod.kind === 'leak' ? 'Ska jag stänga huvudkranen automatiskt och larma alla vuxna om sensorn känner vatten?'
               : `Ska jag tända ${roomDef} när någon går in och det är mörkt, och släcka efter två minuter utan rörelse?`}
-          yes="Ja, gör det" no="Inte nu" onYes={() => setTip('ja')} onNo={() => setTip('nej')} />
+          yes="Ja, gör det" no="Inte nu" onYes={() => {
+            if (added && lightLike) setDevice(added, { tone: 'auto' });
+            if (added && prod.kind === 'motion') setDevice(added, { on: true, value: 2 });
+            if (prod.kind === 'leak') addAutomation('Läcka upptäckt', 'Stäng vattnet och larma alla vuxna', 'leak', ['water-off']);
+            setTip('ja');
+          }} onNo={() => setTip('nej')} />
       )}
-      {step === 3 && tip === 'ja' && <Done>{lightLike ? 'Klart. Den ingår nu i Kväll, Godnatt och följer dygnet.' : prod.kind === 'leak' ? 'Klart. Vattnet stängs automatiskt vid läcka.' : 'Klart. Rummet tänds vid rörelse när det är mörkt.'}</Done>}
+      {step === 3 && tip === 'ja' && <Done>{lightLike ? 'Klart. Den följer dygnet, och Godnatt och Borta släcker den.' : prod.kind === 'leak' ? 'Klart. Vattnet stängs automatiskt vid läcka.' : 'Klart. Rummet tänds vid rörelse när det är mörkt.'}</Done>}
       {step === 3 && (
         <div className="knapprad pad-sida">
           <button className="knapp-stor gra tryck" onClick={() => { setStep(0); setTip(null); }}>Lägg till fler</button>

@@ -3,6 +3,7 @@ import { createAdapter } from '../devices';
 import type { AlarmMode, ButtonAction, DeviceKind, DeviceState, DeviceStates } from '../devices/types';
 import { defaultState, isLightLike, PLACEMENTS, roomById, type FloorId, type Placement } from '../home/model';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
+import { toast } from '../components/toast';
 
 export type EventCat = 'sak' | 'klim' | 'energi' | 'agir';
 export interface HomeEvent {
@@ -44,6 +45,13 @@ export interface AppState {
   wake: string;
   comfort: number;
   dismissed: string[];
+  /** Agir-förslag som skjutits upp: id → till och med (ms). */
+  snooze: Record<string, number>;
+  /** Av-timrar: enhet → tidpunkt (ms). Sparas här så att de överlever omstart, även mot Home Assistant. */
+  timers: Record<string, number>;
+  autoLockAt: number | null;
+  /** Inställningar som bara finns i appen (rörelsevakt, knappar). */
+  local: Record<string, Partial<DeviceState>>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
   /** Egna scener som användaren sparat. */
@@ -89,14 +97,14 @@ const DEFAULT: AppState = {
     barn: { ljus: true, varme: true, las: false, larm: false, kamera: false, ladd: false },
     gast: { ljus: true, varme: true, las: true, larm: false, kamera: false, ladd: false },
   },
-  onboarded: false, wake: '06:30', comfort: 22, dismissed: [],
+  onboarded: false, wake: '06:30', comfort: 22, dismissed: [], snooze: {}, timers: {}, autoLockAt: null, local: {},
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local'];
 
 function loadApp(): AppState {
   try {
@@ -134,7 +142,7 @@ export async function boot() {
   adapter.subscribe((e) => {
     if (e.type === 'device') {
       const before = state.devices[e.id];
-      set((s) => ({ devices: { ...s.devices, [e.id]: e.state } }));
+      set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id] } } }));
       if (e.state.lastMotion && e.state.lastMotion !== before?.lastMotion) onMotion(e.id);
       if (e.state.alert && !before?.alert && placement(e.id)?.kind === 'leak') trigger('leak');
     }
@@ -143,9 +151,13 @@ export async function boot() {
   });
   try {
     const snap = await adapter.connect();
-    set({ ready: true, source: adapter.label, devices: snap.devices, alarm: snap.alarm, outdoor: snap.outdoor ?? state.outdoor, price: snap.pricePerKwh ?? state.price });
-    // Timrar som löpte medan appen var stängd.
-    for (const [id, d] of Object.entries(snap.devices)) if (d.on && d.timerUntil) scheduleOff(id, d.timerUntil);
+    const devices = { ...snap.devices };
+    for (const [id, l] of Object.entries(state.local)) if (devices[id]) devices[id] = { ...devices[id], ...l };
+    for (const [id, at] of Object.entries(state.timers)) if (devices[id]) devices[id] = { ...devices[id], timerUntil: at };
+    set({ ready: true, source: adapter.label, devices, alarm: snap.alarm, outdoor: snap.outdoor ?? state.outdoor, price: snap.pricePerKwh ?? state.price });
+    resumeTimers();
+    // iOS pausar sidan i bakgrunden – kör det som hunnit gå ut när appen öppnas igen.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeTimers(); });
   } catch {
     set({ ready: true, online: false, source: adapter.label });
   }
@@ -172,17 +184,54 @@ const offTimers = new Map<string, number>();
 /** Stänger av en enhet vid en viss tidpunkt (timer på relä, plugg och lampor). */
 function scheduleOff(id: string, at: number) {
   window.clearTimeout(offTimers.get(id));
+  if (state.timers[id] !== at) set((s) => ({ timers: { ...s.timers, [id]: at } }));
   const run = () => {
     offTimers.delete(id);
+    if (state.timers[id] !== at) return;
+    clearTimer(id);
     const d = state.devices[id];
-    if (!d || !d.on || d.timerUntil !== at) return;
+    if (!d || !d.on) return;
     optimistic({ [id]: { on: false, timerUntil: undefined } });
-    void adapter.setDevice(id, { on: false, timerUntil: undefined });
+    send(id, { on: false });
     const p = placement(id);
     if (p) logEvent('energi', `${p.name} stängdes av`, 'Timern gick ut.', true);
   };
   const ms = at - Date.now();
   if (ms <= 0) run(); else offTimers.set(id, window.setTimeout(run, Math.min(ms, 2 ** 31 - 1)));
+}
+
+function clearTimer(id: string) {
+  window.clearTimeout(offTimers.get(id));
+  offTimers.delete(id);
+  if (id in state.timers) set((s) => { const t = { ...s.timers }; delete t[id]; return { timers: t }; });
+}
+
+function scheduleAutoLock(id: string, at: number) {
+  window.clearTimeout(autoLock);
+  if (state.autoLockAt !== at) set({ autoLockAt: at });
+  autoLock = window.setTimeout(() => {
+    set({ autoLockAt: null });
+    if (state.devices[id] && !state.devices[id].on) {
+      optimistic({ [id]: { on: true } });
+      send(id, { on: true });
+      logEvent('sak', 'Ytterdörren låstes', 'Agir låste två minuter efter att den låstes upp.', true);
+    }
+  }, Math.max(0, at - Date.now()));
+}
+
+/** Startar om timrar och autolåsning efter omstart eller när appen kommer tillbaka från bakgrunden. */
+function resumeTimers() {
+  for (const [id, at] of Object.entries(state.timers)) scheduleOff(id, at);
+  const lock = allPlacements().find((p) => p.kind === 'lock');
+  if (state.autoLockAt && lock) scheduleAutoLock(lock.id, state.autoLockAt);
+}
+
+/** Skickar till enheten; misslyckas det rullas ändringen tillbaka och användaren får veta. */
+function send(id: string, patch: Partial<DeviceState>, prev?: DeviceState) {
+  adapter.setDevice(id, patch).catch(() => {
+    if (prev) set((s) => ({ devices: { ...s.devices, [id]: prev } }));
+    toast(`${placement(id)?.name ?? 'Enheten'} svarar inte. Försök igen om en stund.`);
+  });
 }
 
 /* Rörelsevakten: tänder rummet när någon kommer in och det är mörkt, släcker när det blivit tomt. */
@@ -238,34 +287,44 @@ export function pressButton(id: string) {
 export function setDevice(id: string, patch: Partial<DeviceState>) {
   // Släcks enheten tas timern bort; sätts en ny timer schemaläggs den.
   if (patch.on === false && state.devices[id]?.timerUntil) patch = { ...patch, timerUntil: undefined };
+  const prev = state.devices[id];
   optimistic({ [id]: patch });
-  void adapter.setDevice(id, patch);
-  if (patch.timerUntil) scheduleOff(id, patch.timerUntil);
-  else if (patch.on === false) window.clearTimeout(offTimers.get(id));
+  const { timerUntil, ...toDevice } = patch;
+  if (Object.keys(toDevice).length) send(id, toDevice, prev);
+  if (timerUntil) scheduleOff(id, timerUntil);
+  else if (patch.on === false || ('timerUntil' in patch && !timerUntil)) clearTimer(id);
   const p = placement(id);
+  // Rörelsevaktens och knapparnas inställningar finns bara i appen – spara dem här.
+  if (p && (p.kind === 'motion' || p.kind === 'button')) {
+    const keep: Partial<DeviceState> = {};
+    if (patch.on !== undefined) keep.on = patch.on;
+    if (patch.value !== undefined) keep.value = patch.value;
+    if (patch.mode !== undefined) keep.mode = patch.mode;
+    set((s) => ({ local: { ...s.local, [id]: { ...s.local[id], ...keep } } }));
+  }
   if (p?.kind === 'lock' && patch.on !== undefined) {
     logEvent('sak', patch.on ? 'Ytterdörren låstes' : 'Ytterdörren låstes upp', 'Från appen.');
     if (!patch.on) trigger('door');
-    window.clearTimeout(autoLock);
-    // Agir låser igen efter två minuter, som appen lovar.
-    if (!patch.on) autoLock = window.setTimeout(() => {
-      if (state.devices[id] && !state.devices[id].on) {
-        optimistic({ [id]: { on: true } });
-        void adapter.setDevice(id, { on: true });
-        logEvent('sak', 'Ytterdörren låstes', 'Agir låste två minuter efter att den låstes upp.', true);
-      }
-    }, 120000);
+    // Agir låser igen efter två minuter, som appen lovar – även om appen startas om.
+    if (!patch.on) scheduleAutoLock(id, Date.now() + 120000);
+    else { window.clearTimeout(autoLock); set({ autoLockAt: null }); }
   }
   if (p?.kind === 'leak' && patch.on === false) logEvent('sak', 'Vattnet stängdes av', `${roomById(p.room)?.name} · från appen.`);
 }
 
 export function setMany(patches: Record<string, Partial<DeviceState>>) {
+  // En scen som släcker något tar också bort dess gamla timer.
+  for (const [id, p] of Object.entries(patches)) if (p.on === false || p.on === true) clearTimer(id);
+  patches = Object.fromEntries(Object.entries(patches).map(([id, p]) => [id, p.on !== undefined ? { ...p, timerUntil: undefined } : p]));
   optimistic(patches);
-  void adapter.setMany(patches);
+  adapter.setMany(patches).catch(() => toast('Några enheter svarade inte. Försök igen om en stund.'));
 }
 
 export function applyScene(sc: Scene, kind: 'home' | 'light' = 'home') {
-  setMany(sc.patches);
+  const others = sc.offOthers
+    ? Object.fromEntries(allPlacements().filter((p) => isLightLike(p) && !(p.id in sc.patches)).map((p) => [p.id, { on: false }]))
+    : {};
+  setMany({ ...others, ...sc.patches });
   if (sc.alarm) setAlarm(sc.alarm, false);
   if (kind === 'home') set({ scene: sc.id });
   else set({ lightScene: sc.id });
@@ -280,7 +339,7 @@ export function sceneById(id: string) {
 
 export function setAlarm(mode: AlarmMode, log = true) {
   set({ alarm: mode });
-  void adapter.setAlarm(mode);
+  adapter.setAlarm(mode).catch(() => toast('Larmet svarar inte. Försök igen om en stund.'));
   if (log) logEvent('sak', ALARM_MODES.find((m) => m.id === mode)!.label, mode === 'off' ? 'Larmet stängdes av.' : 'Larmet slogs på.');
 }
 
@@ -310,6 +369,8 @@ export function markEventDone(id: string) {
 
 export const setView = (v: Partial<AppState['view']>) => set((s) => ({ view: { ...s.view, ...v } }));
 export const dismiss = (id: string) => set((s) => ({ dismissed: [...s.dismissed, id] }));
+/** "Inte nu" på Agirs förslag: tyst i två timmar, sedan får Agir säga till igen. */
+export const snooze = (id: string, hours = 2) => set((s) => ({ snooze: { ...s.snooze, [id]: Date.now() + hours * 3600000 } }));
 export const patchApp = (p: Partial<AppState>) => set(p);
 
 export function toggleAutomation(id: string) {
@@ -341,7 +402,8 @@ function runAction(d: string) {
   if (d.startsWith('plug-off:')) { setDevice(d.slice(9), { on: false }); return; }
   switch (d) {
     case 'hall': { const l = P.find((p) => p.room === 'hall' && isLightLike(p)); if (l) setDevice(l.id, { on: true, value: 60 }); return; }
-    case 'varme': P.filter((p) => p.kind === 'heat').forEach((p) => { const st = state.devices[p.id]; if (st) setDevice(p.id, { on: true, mode: 'comfort', value: Math.min(30, st.value + 1) }); }); return;
+    // Höj till komforttemperaturen – inte +1° varje gång, så att det aldrig drar iväg.
+    case 'varme': P.filter((p) => p.kind === 'heat').forEach((p) => { const st = state.devices[p.id]; if (st && st.value < state.comfort) setDevice(p.id, { on: true, mode: 'comfort', value: state.comfort }); }); return;
     case 'pers': P.filter((p) => p.kind === 'blind').forEach((p) => setDevice(p.id, { on: true, value: 0 })); return;
     case 'musik': { const m = first('media'); if (m) setDevice(m.id, { on: true }); return; }
     case 'las': { const l = first('lock'); if (l && !state.devices[l.id]?.on) setDevice(l.id, { on: true }); return; }

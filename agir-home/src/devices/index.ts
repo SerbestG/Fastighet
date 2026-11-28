@@ -25,13 +25,13 @@ export function createAdapter(kindOf: (id: string) => DeviceKind | undefined): D
   const cfg = loadHAConfig();
   if (cfg?.url && cfg.token && Object.keys(cfg.map).length) {
     const real = new HomeAssistantAdapter(cfg.url.replace(/\/$/, ''), cfg.token, cfg.map, kindOf);
-    return new HybridAdapter(real, new MockAdapter(), (id) => id in cfg.map, 'alarm' in cfg.map);
+    return new HybridAdapter(real, new MockAdapter(kindOf), (id) => id in cfg.map, 'alarm' in cfg.map);
   }
   const source = import.meta.env.VITE_DEVICE_SOURCE ?? 'mock';
   const url = import.meta.env.VITE_HA_URL as string | undefined;
   const token = import.meta.env.VITE_HA_TOKEN as string | undefined;
   if (source === 'ha' && url && token) return new HomeAssistantAdapter(url.replace(/\/$/, ''), token, undefined, kindOf);
-  return new MockAdapter();
+  return new MockAdapter(kindOf);
 }
 
 export type * from './types';

@@ -46,6 +46,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
   private msgId = 1;
   private listeners = new Set<(e: AdapterEvent) => void>();
   private byEntity = new Map<string, string>();
+  private reconnects = 0;
 
   /**
    * @param map    Agir-enhet → Home Assistant-entitet, t.ex. { l1: 'light.vardagsrum_tak' }
@@ -69,6 +70,17 @@ export class HomeAssistantAdapter implements DeviceAdapter {
     }
     this.openSocket();
     return { devices, alarm };
+  }
+
+  private async refresh() {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/states`, { headers: this.headers() });
+      if (!res.ok) return;
+      for (const s of (await res.json()) as HAState[]) {
+        const id = this.byEntity.get(s.entity_id);
+        if (id) this.emit({ type: 'device', id, state: this.toState(id, s), source: 'device' });
+      }
+    } catch { /* nästa återanslutning försöker igen */ }
   }
 
   disconnect() { this.ws?.close(); this.ws = null; }
@@ -105,6 +117,8 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         });
       case 'heat':
         if (patch.mode === 'off' || patch.on === false) return call('climate', 'set_hvac_mode', { hvac_mode: 'off' });
+        // Slå på värmen igen innan läge eller temperatur ändras – annars förblir zonen avstängd.
+        if (patch.on === true || patch.mode) await call('climate', 'set_hvac_mode', { hvac_mode: 'heat' });
         if (patch.mode) await call('climate', 'set_preset_mode', { preset_mode: patch.mode === 'eco' ? 'eco' : 'comfort' });
         if (patch.value !== undefined) return call('climate', 'set_temperature', { temperature: patch.value });
         return;
@@ -120,8 +134,8 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         if (patch.mode) return call('switch', patch.mode === 'pause' ? 'turn_off' : 'turn_on');
         return;
       case 'leak':
-        // Vattenventilen är oftast en egen entitet: valve.huvudkran
-        if (patch.on !== undefined) return this.call('valve', patch.on ? 'open_valve' : 'close_valve', { entity_id: 'valve.huvudkran' });
+        // Vattenventilen är en egen entitet – koppla den som "valve" i kartan.
+        if (patch.on !== undefined) return this.call('valve', patch.on ? 'open_valve' : 'close_valve', { entity_id: this.map.valve ?? 'valve.huvudkran' });
         return;
       default:
         return;
@@ -142,7 +156,9 @@ export class HomeAssistantAdapter implements DeviceAdapter {
   }
 
   private async call(domain: string, service: string, data: Record<string, unknown>) {
-    await fetch(`${this.baseUrl}/api/services/${domain}/${service}`, { method: 'POST', headers: this.headers(), body: JSON.stringify(data) });
+    const res = await fetch(`${this.baseUrl}/api/services/${domain}/${service}`, { method: 'POST', headers: this.headers(), body: JSON.stringify(data) });
+    // Fel syns i appen (ändringen rullas tillbaka) i stället för att tyst låtsas lyckas.
+    if (!res.ok) throw new Error(`${domain}.${service} svarade ${res.status}`);
   }
 
   private openSocket() {
@@ -154,6 +170,8 @@ export class HomeAssistantAdapter implements DeviceAdapter {
       if (msg.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: this.token }));
       else if (msg.type === 'auth_ok') {
         this.emit({ type: 'connection', online: true });
+        // Efter ett avbrott: hämta allt igen, så att ändringar som skett under tiden syns.
+        if (this.reconnects++ > 0) void this.refresh();
         ws.send(JSON.stringify({ id: this.msgId++, type: 'subscribe_events', event_type: 'state_changed' }));
       } else if (msg.type === 'event') {
         const ns = msg.event?.data?.new_state as HAState | undefined;

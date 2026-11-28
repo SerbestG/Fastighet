@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { go } from '../router';
+import { back, go } from '../router';
 import { Icon } from './Icon';
 
 /** Pill-knappar med glödprick. */
@@ -60,7 +60,7 @@ export function Header({ title, status, backTo = '/', backLabel = 'Villa Agir', 
 }) {
   return (
     <header className="head">
-      <a className="tillbaka" href={backTo} onClick={(e) => { e.preventDefault(); go(backTo, { back: true }); }}>
+      <a className="tillbaka" href={backTo} onClick={(e) => { e.preventDefault(); back(backTo); }}>
         <Icon name="back" size={22} stroke={1.5} />{backLabel}
       </a>
       <div className="head-row">

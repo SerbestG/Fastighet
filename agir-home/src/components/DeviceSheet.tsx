@@ -113,7 +113,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
 
   if (p.kind === 'motion') {
     const recent = d.lastMotion && Date.now() - d.lastMotion < 90000;
-    const DELAYS = [{ id: '1', label: '1 min', dot: '#E6CFA6' }, { id: '5', label: '5 min', dot: '#E6CFA6' }, { id: '15', label: '15 min', dot: '#E6CFA6' }];
+    const DELAYS = ['1', '2', '5', '15'].map((id) => ({ id, label: `${id} min`, dot: '#E6CFA6' }));
     return (
       <>
         {head}

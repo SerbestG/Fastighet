@@ -53,11 +53,11 @@ export function handle(input: string): Reply {
     const h = s.devices.h1; if (h) setDevice('h1', { value: Math.min(30, h.value + 0.5), mode: 'comfort', on: true });
     return { title: 'Nu är det mysigt.', detail: 'Vardagsrum 30 % och varmt ljus, persiennerna ner, lugn musik på 20 %. Jag höjde golvvärmen en halv grad.' };
   }
-  if (/jag går|går nu|hej då|borta/.test(t)) {
+  if (/jag går|går nu|hej då|borta/.test(t) && !/larm/.test(t)) {
     applyScene(scene('borta'));
     return { title: 'Ha det bra.', detail: 'Jag har släckt allt, låst och slagit på larmet. Värmen sänks till 17° och är tillbaka till 22° när du kommer hem.' };
   }
-  if (/god ?natt|sova|lägga oss/.test(t)) {
+  if (/god ?natt|sova|lägga oss/.test(t) && !/larm/.test(t)) {
     applyScene(scene('natt'));
     return { title: 'Godnatt.', detail: 'Allt är släckt utom hallen på 5 %, dörren är låst och skalskyddet är på.' };
   }
@@ -65,7 +65,7 @@ export function handle(input: string): Reply {
     applyScene(scene('film'));
     return { title: 'Filmdags.', detail: 'Vardagsrummet är nedsläckt till 15 %, persiennerna är nere och högtalaren på 60 %.' };
   }
-  if (/jag är hemma|kommit hem|hemma/.test(t) && !/tänd|släck/.test(t)) {
+  if (/jag är hemma|kommit hem|hemma/.test(t) && !/tänd|släck|larm/.test(t)) {
     applyScene(scene('hemma'));
     return { title: 'Välkommen hem.', detail: 'Larmet är av och ljuset tänt där ni brukar vara.' };
   }
@@ -78,9 +78,10 @@ export function handle(input: string): Reply {
     return { title: `${fmtNum(priceNow(), 2)} kr/kWh just nu.`, detail: `Billigast i natt runt ${String(h).padStart(2, '0')}:00, ${Math.round(min * 100)} öre. Jag lägger golvvärme och laddning där.` };
   }
 
-  if (/vatten/.test(t) && /stäng|av/.test(t)) {
-    P.filter((p) => p.kind === 'leak').forEach((p) => setDevice(p.id, { on: false }));
-    return { title: 'Vattnet är avstängt.', detail: 'Huvudkranen är stängd. Säg till när du vill slå på det igen.' };
+  if (/vatt(en|n)/.test(t)) {
+    const on = /på|öppna|sätt/.test(t) && !/stäng|av\b/.test(t);
+    P.filter((p) => p.kind === 'leak').forEach((p) => setDevice(p.id, { on, alert: false }));
+    return on ? { title: 'Vattnet är på.', detail: 'Huvudkranen är öppen igen.' } : { title: 'Vattnet är avstängt.', detail: 'Huvudkranen är stängd. Säg till när du vill slå på det igen.' };
   }
 
   if (/larm|skalskydd/.test(t)) {

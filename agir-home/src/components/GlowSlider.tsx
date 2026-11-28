@@ -62,7 +62,7 @@ export function GlowSlider({ value, min, max, step, onChange, look, tone, icon, 
   };
   const up = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || d.id !== e.pointerId) return;
     if (!d.moved) {
       const r = ref.current!.getBoundingClientRect();
       emit(min + ((e.clientX - r.left) / r.width) * (max - min));
@@ -70,6 +70,8 @@ export function GlowSlider({ value, min, max, step, onChange, look, tone, icon, 
     drag.current = null;
     setActive(false);
   };
+  // Avbruten beröring (systemgest, notis) ska aldrig räknas som ett tryck.
+  const cancel = () => { drag.current = null; setActive(false); };
   const key = (e: React.KeyboardEvent) => {
     const big = look === 'heat' ? step : 5;
     const map: Record<string, number> = { ArrowRight: big, ArrowUp: big, ArrowLeft: -big, ArrowDown: -big, PageUp: big * 4, PageDown: -big * 4 };
@@ -98,7 +100,7 @@ export function GlowSlider({ value, min, max, step, onChange, look, tone, icon, 
   return (
     <div ref={ref} className={'glow' + (active ? ' is-active' : '')} role="slider" tabIndex={0} aria-label={label}
       aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={valueText}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onKeyDown={key}>
       <span className="glow-fill" style={{ width: `${(f * 100).toFixed(1)}%`, background: fill, boxShadow: glow }} />
       <span className="glow-handle" style={{ left: `calc(${(f * 100).toFixed(1)}% - 14px)`, opacity: f > 0.08 ? 1 : 0 }} />
       <span className="glow-icon"><Icon name={icon} size={22} stroke={2} color={f > 0.12 ? '#2A1A08' : '#A4A6AA'} /></span>

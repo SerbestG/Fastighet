@@ -26,7 +26,11 @@ export class HybridAdapter implements DeviceAdapter {
   private listeners = new Set<(e: AdapterEvent) => void>();
   subscribe(listener: (e: AdapterEvent) => void) {
     this.listeners.add(listener);
-    const a = this.real.subscribe((e) => { if (e.type !== 'device' || this.isReal(e.id)) listener(e); });
+    const a = this.real.subscribe((e) => {
+      if (e.type === 'device' && !this.isReal(e.id)) return;
+      if (e.type === 'alarm' && !this.realAlarm) return;
+      listener(e);
+    });
     const b = this.demo.subscribe((e) => { if (e.type === 'device' && this.isReal(e.id)) return; if (e.type === 'alarm' && this.realAlarm) return; listener(e); });
     return () => { this.listeners.delete(listener); a(); b(); };
   }

@@ -9,6 +9,8 @@ export interface Insight {
   id: string;
   text: string;
   action?: { label: string; run: () => void };
+  /** Brådskande (läcka, olåst dörr): går inte att skjuta upp. */
+  urgent?: boolean;
 }
 
 const cheapestHours = () => {
@@ -97,8 +99,9 @@ export function insightFor(s: AppState, ctx: Context): Insight {
       action: { label: 'Släck allt', run: () => lit.forEach((l) => setDevice(l.id, { on: false })) } });
   }
 
-  const pick = out.filter((i) => !s.dismissed.includes(i.id) && (!i.ctx || i.ctx.includes(ctx))).sort((a, b) => b.prio - a.prio)[0];
-  if (pick) return pick;
+  const now = Date.now();
+  const pick = out.filter((i) => i.prio >= 90 || (!s.dismissed.includes(i.id) && !((s.snooze?.[i.id] ?? 0) > now))).filter((i) => !i.ctx || i.ctx.includes(ctx)).sort((a, b) => b.prio - a.prio)[0];
+  if (pick) return { ...pick, urgent: pick.prio >= 90 };
 
   const c = cheapestHours();
   switch (ctx) {
