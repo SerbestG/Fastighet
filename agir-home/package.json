@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "build:artifact": "tsc --noEmit && VITE_ROUTER=hash vite build --outDir dist-artifact --base ./ && node scripts/inline.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

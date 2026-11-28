@@ -5,6 +5,7 @@ import { AgirButton, Header, Pills, RoundLink } from '../components/ui';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES } from '../home/scenes';
 import { allPlacements, applyScene, placement, sceneById, setAlarm, useApp, type AppState } from '../state/store';
 import { NewScenePill } from '../components/SceneSaver';
+import { query } from '../router';
 import { fmtNum, fmtTemp, indoorTemp, kwhToday, openWindows, priceNow, totalPower } from '../state/derived';
 
 const unread = (s: AppState) => s.events.some((e) => e.action && !e.done);
@@ -62,7 +63,7 @@ export function Kontroller() {
   const [layer, setLayer] = useState<Layer>('allt');
   // Från Enheter och rum: /kontroller?enhet=l1 öppnar enhetens kort direkt.
   const [enhet] = useState(() => {
-    const id = new URLSearchParams(location.search).get('enhet');
+    const id = query('enhet');
     return id && placement(id) ? id : null;
   });
   return (

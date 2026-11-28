@@ -11,6 +11,6 @@ import { boot } from './state/store';
 void boot();
 createRoot(document.getElementById('root')!).render(<App />);
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_ROUTER !== 'hash') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }

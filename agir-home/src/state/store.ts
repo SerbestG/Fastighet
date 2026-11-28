@@ -4,6 +4,7 @@ import type { AlarmMode, ButtonAction, DeviceKind, DeviceState, DeviceStates } f
 import { defaultState, isLightLike, PLACEMENTS, roomById, type FloorId, type Placement } from '../home/model';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
 import { toast } from '../components/toast';
+import { reloadTo } from '../router';
 
 export type EventCat = 'sak' | 'klim' | 'energi' | 'agir';
 export interface HomeEvent {
@@ -449,7 +450,7 @@ export function togglePerm(member: string, key: PermKey) {
 
 export function resetDemo() {
   try { localStorage.removeItem(APP_KEY); localStorage.removeItem('agir.mock.v1'); } catch { /* ignoreras */ }
-  location.href = '/';
+  reloadTo('/');
 }
 
 /* ---------- egna scener ---------- */

@@ -131,6 +131,7 @@ export function Installningar() {
   const s = useApp((x) => x);
   const n = allPlacements(s).length;
   const ha = loadHAConfig();
+  const [sure, setSure] = useState(false);
   const menu: [string, IconName, string, string][] = [
     ['/hushallet', 'people', 'Hushållet', `${s.members.length} personer · 1 gäst`],
     ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · 13 rum · batteri och signal`],
@@ -180,7 +181,7 @@ export function Installningar() {
       </div>
       <SectionLabel>Demo</SectionLabel>
       <div className="rader">
-        <Row label="Börja om demot" sub="Återställer enheter, scener och välkomstguiden" right={<button className="chip tryck" onClick={() => { if (confirm('Återställ allt i demot?')) resetDemo(); }}>Återställ</button>} />
+        <Row label="Börja om demot" sub="Återställer enheter, scener och välkomstguiden" right={<button className="chip tryck" onClick={() => { if (sure) resetDemo(); else { setSure(true); setTimeout(() => setSure(false), 4000); } }}>{sure ? 'Tryck igen' : 'Återställ'}</button>} />
       </div>
     </div>
   );

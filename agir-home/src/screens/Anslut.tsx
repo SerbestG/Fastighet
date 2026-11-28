@@ -6,6 +6,7 @@ import { loadHAConfig, saveHAConfig } from '../devices';
 import { fetchEntities, type HAEntity } from '../devices/homeAssistantAdapter';
 import { FLOORS, KIND_LABEL, ROOMS, roomById } from '../home/model';
 import { addDevice, allPlacements, useApp } from '../state/store';
+import { reloadTo } from '../router';
 
 /**
  * Anslut Home Assistant direkt i appen – ingen kod, inga miljövariabler.
@@ -50,13 +51,13 @@ export function Anslut() {
     }
     saveHAConfig({ url: url.trim().replace(/\/$/, ''), token: token.trim(), map });
     toast(`${Object.keys(map).length} enheter kopplade. Startar om …`);
-    setTimeout(() => location.assign('/enheter'), 900);
+    setTimeout(() => reloadTo('/enheter'), 900);
   };
 
   const disconnect = () => {
     saveHAConfig(null);
     toast('Home Assistant är frånkopplat. Startar om …');
-    setTimeout(() => location.assign('/installningar'), 900);
+    setTimeout(() => reloadTo('/installningar'), 900);
   };
 
   const count = Object.values(choice).filter(Boolean).length;

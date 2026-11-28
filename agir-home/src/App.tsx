@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { go, usePath } from './router';
+import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
 import { Energi, Hem, Klimat, Kontroller, Ljus, Sakerhet } from './screens/PlanScreens';
@@ -33,8 +33,8 @@ export function App() {
   // Genvägar från hemskärmen (håll inne appikonen): /?scen=natt
   useEffect(() => {
     if (!ready) return;
-    const q = new URLSearchParams(location.search).get('scen');
-    if (q) { const sc = sceneById(q); if (sc) applyScene(sc); history.replaceState({}, '', '/'); }
+    const q = query('scen');
+    if (q) { const sc = sceneById(q); if (sc) applyScene(sc); go('/', { replace: true }); }
     if (!onboarded && path === '/') go('/valkommen', { replace: true });
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
