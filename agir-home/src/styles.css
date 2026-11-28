@@ -108,7 +108,7 @@ html[data-nav='back']::view-transition-new(root) { animation-name: vt-in-b; }
 /* ---------- planskärm ---------- */
 .plan-skarm { height: 100dvh; display: flex; flex-direction: column; position: relative; overflow: hidden; }
 .plan-topp { padding: calc(18px + var(--top)) 24px 0; display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 2; }
-.stage { transition: margin-bottom 420ms var(--ease); flex: 1; position: relative; min-height: 180px; margin-bottom: calc(var(--ark-h, 150px) + 4px + var(--bot)); touch-action: none; cursor: grab; overflow: hidden; }
+.stage { transition: margin-bottom 420ms var(--ease); flex: 1; position: relative; min-height: 180px; margin-bottom: calc(var(--ark-h, 150px) + 30px + var(--bot)); touch-action: none; cursor: grab; overflow: hidden; }
 .stage.is-dragging { cursor: grabbing; }
 .stage-fit { position: absolute; left: 50%; top: 50%; width: 350px; height: 380px; transition: transform 420ms var(--ease); }
 .is-dragging .stage-fit { transition: none; }
@@ -477,3 +477,51 @@ html[data-nav='back']::view-transition-new(root) { animation-name: vt-in-b; }
 .rad-knappar { display: flex; align-items: center; gap: 10px; flex: none; }
 .chip.liten { min-height: 34px; padding: 0 12px; font-size: 12px; }
 .sektion.dag { padding-top: 14px; }
+
+/* ---------- Enklare: flikar, rumsbrickor, våning ---------- */
+.flikar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; max-width: 440px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(3, 1fr); align-items: end;
+  padding: 6px 12px calc(8px + var(--bot));
+  background: rgba(20, 21, 23, 0.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.flik { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 50px; justify-content: flex-end; color: var(--dim3); font-size: 11px; font-weight: 600; transition: color 200ms; }
+.flik.is-on { color: var(--txt); }
+.flik-ikon { width: 44px; height: 30px; display: flex; align-items: center; justify-content: center; }
+.flik-agir .flik-ikon { width: 52px; height: 52px; margin-top: -22px; border-radius: 26px; background: var(--acc); color: var(--acc-txt); box-shadow: 0 0 0 4px var(--bg), 0 0 28px rgba(212, 180, 131, 0.45); transition: transform 160ms var(--ease), box-shadow 300ms; }
+.flik-agir:active .flik-ikon { transform: scale(0.94); }
+.flik-agir.is-on .flik-ikon { box-shadow: 0 0 0 4px var(--bg), 0 0 40px rgba(212, 180, 131, 0.7); }
+.flik-agir { color: var(--acc-ljus); }
+
+.med-flikar .ark { bottom: calc(76px + var(--bot)); }
+.med-flikar .stage { margin-bottom: calc(var(--ark-h, 150px) + 84px + var(--bot)); }
+.med-flikar .lista-skarm { padding-bottom: calc(100px + var(--bot)); }
+.med-flikar .agir-skarm { padding-bottom: calc(190px + var(--bot)); }
+.med-flikar .agir-fot { bottom: calc(66px + var(--bot)); padding-bottom: 12px; background: linear-gradient(180deg, rgba(24, 25, 27, 0), var(--bg) 30%); }
+
+.hem-head { padding-top: 6px; }
+.agir-kicker { display: flex; align-items: center; gap: 6px; }
+
+/* Våning och återställ ovanpå huset */
+.stage-ui { position: absolute; left: 16px; right: 14px; top: 6px; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.stage-ui > * { pointer-events: auto; }
+.vaning { display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: var(--glas); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.vaning-knapp { min-height: 34px; padding: 0 14px; border-radius: 15px; border: none; background: transparent; color: var(--dim); font-size: 13px; font-weight: 600; transition: background 200ms, color 200ms; }
+.vaning-knapp.is-on { background: #3A3B3F; color: var(--txt); }
+.draghint { left: 50%; transform: translateX(-50%); bottom: 8px; padding: 6px 12px; border-radius: 14px; background: rgba(35, 36, 39, 0.7); font-weight: 500; animation: tona 600ms 400ms both; }
+
+/* Rummets enheter som brickor */
+.brickor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bricka { display: flex; align-items: stretch; min-height: 62px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); overflow: hidden; transition: background 250ms, box-shadow 300ms; }
+.bricka.pa { background: rgba(255, 255, 255, 0.1); }
+.bricka-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 8px 4px 8px 9px; border: none; background: transparent; text-align: left; }
+.bricka-ikon { width: 34px; height: 34px; border-radius: 17px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--kort2); color: var(--dim2); transition: background 250ms, color 250ms; }
+.bricka.pa .bricka-ikon { background: var(--txt); color: var(--bg); }
+.bricka-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bricka-namn { font-size: 13px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bricka-sub { font-size: 11px; font-weight: 500; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bricka-mer { width: 30px; flex: none; border: none; border-left: 1px solid rgba(255, 255, 255, 0.05); background: transparent; color: var(--dim3); display: flex; align-items: center; justify-content: center; }
+
+.ny-scen-rad { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 24px 8px; }
+.ny-scen-rad .rad-sub { flex: 1; }

@@ -13,7 +13,7 @@ export function Pills<T extends string>({ options, value, onPick, label, wide, e
   extra?: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className={'pills' + (wide ? ' pills-wide' : '') + (extra ? ' rullar' : '')}>
+    <div role="group" aria-label={label} className={'pills' + (wide ? ' pills-wide' : '') + (extra || options.length > 4 ? ' rullar' : '')}>
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -55,23 +55,22 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
 }
 
 /** Rubrik: "‹ Villa Agir", statusrad, stor vänsterställd rubrik, Agir-knapp. */
-export function Header({ title, status, backTo = '/', backLabel = 'Villa Agir', right, statusColor }: {
-  title: string; status?: ReactNode; backTo?: string; backLabel?: string; right?: ReactNode; statusColor?: string;
+export function Header({ title, status, backTo = '/meny', backLabel = 'Mer', right, statusColor, noBack }: {
+  title: string; status?: ReactNode; backTo?: string; backLabel?: string; right?: ReactNode; statusColor?: string; noBack?: boolean;
 }) {
   return (
     <header className="head">
-      <a className="tillbaka" href={backTo} onClick={(e) => { e.preventDefault(); back(backTo); }}>
-        <Icon name="back" size={22} stroke={1.5} />{backLabel}
-      </a>
+      {!noBack && (
+        <a className="tillbaka" href={backTo} onClick={(e) => { e.preventDefault(); back(backTo); }}>
+          <Icon name="back" size={22} stroke={1.5} />{backLabel}
+        </a>
+      )}
       <div className="head-row">
         <div className="head-text">
           {status && <span className="status" style={statusColor ? { color: statusColor, fontWeight: 600 } : undefined}>{status}</span>}
           <h1>{title}</h1>
         </div>
-        <div className="head-knappar">
-          {right}
-          <AgirButton />
-        </div>
+        {right && <div className="head-knappar">{right}</div>}
       </div>
     </header>
   );

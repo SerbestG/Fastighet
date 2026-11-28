@@ -71,7 +71,7 @@ export function Agir() {
 
   return (
     <div className="skarm lista-skarm agir-skarm">
-      <Header title="Agir" status="Lär sig ert hem sedan 1 december · allt stannar i EU" />
+      <Header title="Agir" noBack status="Skriv eller säg vad du vill · allt stannar i EU" />
 
       <div className="agir-hero">
         <div className={'orb' + (listening ? ' lyssnar' : '')} aria-hidden="true" />

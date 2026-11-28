@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
-import { Energi, Hem, Klimat, Kontroller, Ljus, Sakerhet } from './screens/PlanScreens';
+import { Energi, Hem, Klimat, Sakerhet } from './screens/PlanScreens';
+import { TabBar } from './components/TabBar';
 import { Meny } from './screens/Meny';
 import { Agir } from './screens/Agir';
 import { Automationer, Handelser, Hushallet, Installningar } from './screens/Lists';
@@ -12,7 +13,7 @@ import { Anslut } from './screens/Anslut';
 import { Sortiment } from './screens/Sortiment';
 
 const ROUTES: Record<string, () => JSX.Element> = {
-  '/': Hem, '/kontroller': Kontroller, '/ljus': Ljus, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
+  '/': Hem, '/kontroller': Hem, '/ljus': Hem, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
   '/meny': Meny, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
@@ -42,9 +43,11 @@ export function App() {
 
   const Screen = ROUTES[path] ?? Hem;
   if (!ready) return <div className="laddar" aria-label="Laddar"><span className="orb liten" /></div>;
+  const tabs = path === '/' || path === '/agir' || path === '/meny';
   return (
     <>
-      <main className="app" key={path}><Screen /></main>
+      <main className={'app' + (tabs ? ' med-flikar' : '')} key={path}><Screen /></main>
+      {tabs && <TabBar path={path} />}
       <Toaster />
     </>
   );

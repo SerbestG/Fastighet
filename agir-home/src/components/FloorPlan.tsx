@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DeviceKind } from '../devices/types';
-import { isLightLike, PLAN_H, PLAN_W, ROOMS, WINDOWS, roomById, type Placement, type Room } from '../home/model';
+import { FLOORS, isLightLike, PLAN_H, PLAN_W, ROOMS, WINDOWS, roomById, type Placement, type Room } from '../home/model';
 import { toneOf } from '../home/tones';
 import { allPlacements, setView, useApp, type AppState } from '../state/store';
 import { fmtKw, fmtTemp, heatColor, roomPower } from '../state/derived';
@@ -52,7 +52,6 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ pts: Map<number, { x: number; y: number }>; start: typeof cam; moved: boolean; d0: number; x0: number; y0: number } | null>(null);
   const wasDragged = useRef(false);
-  const lastTap = useRef<{ id: string; t: number } | null>(null);
   const camRef = useRef(cam);
   camRef.current = cam;
 
@@ -147,17 +146,13 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
     setView({ zoom });
   };
 
-  const zoomBy = (d: number) => { const zoom = clamp(+(view.zoom + d).toFixed(2), 0.5, 1.6); setView({ zoom }); };
   const reset = () => { setView({ rz: -38, rx: 56, zoom: 0.8 }); setCam((c) => ({ ...c, px: 0, py: 0 })); onRoom(null); };
 
   /* ---------- rum ---------- */
+  // Ett tryck öppnar rummet. Inga dubbeltryck att lära sig.
   const tapRoom = (rid: string) => {
-    if (wasDragged.current) return;
-    const now = Date.now(), lt = lastTap.current;
-    lastTap.current = { id: rid, t: now };
-    if (lt && lt.id === rid && now - lt.t < 380) { onRoom(rid); onRsel(rid); onSel(null); lastTap.current = null; return; }
-    if (room && room !== rid) return;
-    onRsel(rid); onSel(null);
+    if (wasDragged.current || room === rid) return;
+    onRoom(rid); onRsel(rid); onSel(null);
   };
 
   const roomStyle = (r: Room): React.CSSProperties => {
@@ -226,8 +221,8 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
   const billboard = tre ? `rotateZ(${-cam.rz}deg) rotateX(${-cam.rx}deg)` : '';
 
   const walls = RR && tre ? glassWalls(RR) : [];
-  const hint = RR ? (tre ? 'Dra för att vrida rummet' : 'Tryck på en symbol för att styra den') : tre ? 'Dra för att vrida · nyp för att zooma · dubbeltryck på ett rum' : 'Dra för att flytta ritningen';
-  const rr = RR ? roomStats(s, RR.id) : null;
+  const moved = Math.abs(cam.rz + 38) > 1 || Math.abs(cam.rx - 56) > 1 || Math.abs(cam.zoom - 0.8) > 0.02 || cam.px !== 0 || cam.py !== 0;
+  const hint = RR ? '' : moved ? '' : 'Tryck på ett rum';
 
   return (
     <div ref={stageRef} className={'stage' + (dragging ? ' is-dragging' : '')} onPointerDown={onDown} onWheel={onWheel}>
@@ -272,23 +267,23 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
         </div>
       </div>
 
-      <div className="zoomknappar" data-ui>
-        <button className="glasknapp" onClick={() => zoomBy(0.15)} aria-label="Zooma in"><Icon name="plus" size={18} /></button>
-        <button className="glasknapp" onClick={() => zoomBy(-0.15)} aria-label="Zooma ut"><Icon name="minus" size={18} /></button>
-        <button className="glasknapp" onClick={reset} aria-label="Återställ vyn"><Icon name="reset" size={16} stroke={1.6} /></button>
+      {/* Våning uppe till vänster; i ett öppnat rum blir det vägen tillbaka. Återställ syns bara när huset vridits. */}
+      <div className="stage-ui" data-ui>
+        {RR ? (
+          <button className="tillbaka-glas tryck" onClick={() => onRoom(null)}><Icon name="back" size={16} stroke={2} />Hela huset</button>
+        ) : (
+          <div className="vaning" role="group" aria-label="Våning">
+            {FLOORS.map((f) => (
+              <button key={f.id} className={'vaning-knapp' + (view.floor === f.id ? ' is-on' : '')} aria-pressed={view.floor === f.id} onClick={() => setView({ floor: f.id })}>
+                {f.id === 'e' ? 'Nedre' : 'Övre'}
+              </button>
+            ))}
+          </div>
+        )}
+        {!RR && moved && <button className="glasknapp" onClick={reset} aria-label="Räta upp huset"><Icon name="reset" size={16} stroke={1.6} /></button>}
       </div>
 
-      {RR && rr && (
-        <div className="rumhuvud" data-ui>
-          <button className="tillbaka-glas tryck" onClick={() => { onRoom(null); }}>
-            <Icon name="back" size={16} stroke={2} />Hela huset
-          </button>
-          <span className="rumhuvud-titel">{RR.name}</span>
-          <span className="rumhuvud-sub">{[rr.temp, rr.lamps.length ? `${rr.lit} av ${rr.lamps.length} lampor tända` : null, `${rr.dv.length} enheter`].filter(Boolean).join(' · ')}</span>
-        </div>
-      )}
-
-      <span className="draghint">{hint}</span>
+      {hint && <span className="draghint">{hint}</span>}
     </div>
   );
 }

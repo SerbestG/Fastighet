@@ -40,7 +40,7 @@ export function LaggTill() {
 
   return (
     <div className="skarm lista-skarm">
-      <Header title="Lägg till enhet" backTo="/meny" backLabel="Meny" status={['Steg 1 av 4 · välj eller skanna', 'Steg 2 av 4 · ansluter', 'Steg 3 av 4 · placera', 'Klart'][step]} />
+      <Header title="Lägg till enhet" status={['Steg 1 av 4 · välj eller skanna', 'Steg 2 av 4 · ansluter', 'Steg 3 av 4 · placera', 'Klart'][step]} />
       <div className="flode">
         {step === 0 && haOnly && (
           <div className="tip in" style={{ margin: 0 }}>
@@ -137,7 +137,7 @@ export function LaggTill() {
       {step === 3 && (
         <div className="knapprad pad-sida">
           <button className="knapp-stor gra tryck" onClick={() => { setStep(0); setTip(null); }}>Lägg till fler</button>
-          <button className="knapp-stor tryck" onClick={() => go('/kontroller')}>Visa på ritningen</button>
+          <button className="knapp-stor tryck" onClick={() => go('/', { replace: true })}>Visa på ritningen</button>
         </div>
       )}
     </div>

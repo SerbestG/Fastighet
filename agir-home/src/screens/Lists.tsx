@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { AgirTip, Chip, Done, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
+import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, markEventDone, patchApp, resetDemo, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, toggleAutomation, togglePerm,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock } from '../state/derived';
@@ -47,12 +48,13 @@ export function Automationer() {
         </button>
       </div>
 
-      {s.customScenes.length > 0 && (
+      {(
         <>
           <SectionLabel>Egna scener</SectionLabel>
+          <div className="ny-scen-rad"><span className="rad-sub">Ställ in ljuset som du vill ha det och spara det som en scen. Den hamnar på Hem.</span><NewScenePill /></div>
           <div className="rader">
             {s.customScenes.map((sc) => (
-              <Row key={sc.id} label={sc.label} sub={`${Object.keys(sc.patches).length} enheter · syns på Hem och Ljus`}
+              <Row key={sc.id} label={sc.label} sub={`${Object.keys(sc.patches).length} enheter · syns på Hem`}
                 right={<button className="chip tryck" onClick={() => { deleteScene(sc.id); toast(`${sc.label} är borttagen.`); }}>Ta bort</button>} />
             ))}
           </div>
@@ -147,7 +149,7 @@ export function Installningar() {
   ];
   return (
     <div className="skarm lista-skarm">
-      <Header title="Inställningar" status={`Villa Agir · ${n} enheter · ${s.online ? 'allt online' : 'offline'}`} backTo="/meny" backLabel="Meny" />
+      <Header title="Inställningar" status={`Villa Agir · ${n} enheter · ${s.online ? 'allt online' : 'offline'}`} />
       <div className="mellan" />
       {s.update !== 'klar' && (
         <div className="tip in">
@@ -173,6 +175,11 @@ export function Installningar() {
           </Link>
         ))}
       </nav>
+      <SectionLabel>Visning</SectionLabel>
+      <div className="rader">
+        <Row label="Visa huset ovanifrån" sub="Platt 2D-ritning i stället för 3D" right={<Switch on={s.view.mode === '2d'} label="Visa huset ovanifrån" onToggle={() => setView({ mode: s.view.mode === '2d' ? '3d' : '2d' })} />} />
+      </div>
+
       <SectionLabel>Aviseringar</SectionLabel>
       <div className="rader">
         {notes.map(([k, label, sub, lock]) => (

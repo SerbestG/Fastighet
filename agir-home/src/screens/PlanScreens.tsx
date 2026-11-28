@@ -1,14 +1,9 @@
-import { useState } from 'react';
 import { PlanScreen } from '../components/PlanScreen';
-import type { Layer } from '../components/FloorPlan';
-import { AgirButton, Header, Pills, RoundLink } from '../components/ui';
-import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, placement, sceneById, setAlarm, useApp, type AppState } from '../state/store';
-import { NewScenePill } from '../components/SceneSaver';
+import { Header, Pills } from '../components/ui';
+import { ALARM_MODES, HOME_SCENES } from '../home/scenes';
+import { allPlacements, applyScene, placement, sceneById, setAlarm, useApp } from '../state/store';
 import { query } from '../router';
 import { fmtNum, fmtTemp, indoorTemp, kwhToday, openWindows, priceNow, totalPower } from '../state/derived';
-
-const unread = (s: AppState) => s.events.some((e) => e.action && !e.done);
 
 function Stat({ dot, children }: { dot?: string; children: React.ReactNode }) {
   return (
@@ -19,74 +14,28 @@ function Stat({ dot, children }: { dot?: string; children: React.ReactNode }) {
   );
 }
 
-const HeaderBell = () => {
-  const dot = useApp(unread);
-  return <RoundLink to="/handelser" label="Händelser" icon="bell" dot={dot} />;
-};
-
+/** Hem: status, scener, huset. Allt annat finns under Agir och Mer. */
 export function Hem() {
   const s = useApp((x) => x);
   const lock = allPlacements(s).find((p) => p.kind === 'lock');
   const olast = lock && s.devices[lock.id] && !s.devices[lock.id].on;
   const win = openWindows(s).length;
   const lugn = olast ? 'Dörren är olåst' : win ? `${win} fönster öppet` : 'Allt är lugnt';
+  // Från Enheter och rum: /?enhet=l1 öppnar enhetens kort direkt.
+  const enhet = query('enhet');
   return (
-    <PlanScreen ctx="hem" layer="hem" nav
+    <PlanScreen ctx="hem" layer="hem" defaultSel={enhet && placement(enhet) ? enhet : null}
       top={
-        <header className="head">
-          <span className="varumarke">AGIR HOME</span>
-          <div className="head-row">
-            <div className="head-text">
-              <span className="status" style={olast || win ? { color: '#F0A030', fontWeight: 600 } : { fontWeight: 600 }}>
-                {lugn} · {fmtTemp(indoorTemp(s))} inne · {fmtTemp(s.outdoor)} ute
-              </span>
-              <h1>Villa Agir</h1>
-            </div>
-            <div className="head-knappar">
-              <RoundLink to="/meny" label="Meny" icon="menu" />
-              <AgirButton />
-            </div>
+        <header className="head hem-head">
+          <div className="head-text">
+            <span className="status" style={olast || win ? { color: 'var(--varn)', fontWeight: 600 } : { fontWeight: 600 }}>
+              {lugn} · {fmtTemp(indoorTemp(s))} inne · {fmtTemp(s.outdoor)} ute
+            </span>
+            <h1>Villa Agir</h1>
           </div>
         </header>
       }
-      chips={<Pills label="Scener" options={[...HOME_SCENES, ...s.customScenes]} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} extra={<NewScenePill />} />}
-    />
-  );
-}
-
-const LAYERS: { id: Layer; label: string }[] = [
-  { id: 'allt', label: 'Allt' }, { id: 'ljus', label: 'Ljus' }, { id: 'klimat', label: 'Klimat' }, { id: 'sakerhet', label: 'Säkerhet' }, { id: 'media', label: 'Media' },
-];
-
-export function Kontroller() {
-  const s = useApp((x) => x);
-  const [layer, setLayer] = useState<Layer>('allt');
-  // Från Enheter och rum: /kontroller?enhet=l1 öppnar enhetens kort direkt.
-  const [enhet] = useState(() => {
-    const id = query('enhet');
-    return id && placement(id) ? id : null;
-  });
-  return (
-    <PlanScreen ctx="kontroller" layer={layer} defaultSel={enhet}
-      top={<Header title="Kontroller" status={`Villa · 186 m² · ${fmtTemp(indoorTemp(s))} inne`} right={<HeaderBell />} />}
-      chips={
-        <div role="group" aria-label="Visa på ritningen" className="lager">
-          {LAYERS.map((l) => (
-            <button key={l.id} className={'lagerknapp' + (layer === l.id ? ' is-on' : '')} aria-pressed={layer === l.id} onClick={() => setLayer(l.id)}>{l.label}</button>
-          ))}
-        </div>
-      }
-    />
-  );
-}
-
-export function Ljus() {
-  const sc = useApp((x) => x.lightScene);
-  const custom = useApp((x) => x.customScenes);
-  return (
-    <PlanScreen ctx="ljus" layer="ljus"
-      top={<Header title="Ljus" status="Tryck på en lampa och dra" right={<HeaderBell />} />}
-      chips={<Pills label="Ljusscener" options={[...LIGHT_SCENES, ...custom]} value={sc} onPick={(id) => applyScene(sceneById(id)!, 'light')} extra={<NewScenePill />} />}
+      chips={<Pills label="Scener" options={[...HOME_SCENES, ...s.customScenes]} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
     />
   );
 }
@@ -96,7 +45,7 @@ export function Klimat() {
   const smart = allPlacements(s).filter((p) => p.kind === 'heat').some((p) => s.devices[p.id]?.mode === 'eco');
   return (
     <PlanScreen ctx="klimat" layer="klimat"
-      top={<Header title="Klimat" status={`Ute ${fmtTemp(s.outdoor)} · elpris ${fmtNum(priceNow(), 2)} kr/kWh`} right={<HeaderBell />} />}
+      top={<Header title="Klimat" status={`Ute ${fmtTemp(s.outdoor)} · elpris ${fmtNum(priceNow(), 2)} kr/kWh`} />}
       chips={
         <div className="stats">
           <Stat dot="#FFB46E">Inne {fmtTemp(indoorTemp(s))}</Stat>
@@ -113,7 +62,7 @@ export function Energi() {
   const kw = totalPower(s);
   return (
     <PlanScreen ctx="energi" layer="energi"
-      top={<Header title="Energi" status="312 kr sparat i november" statusColor="#2CC56F" right={<HeaderBell />} />}
+      top={<Header title="Energi" status="312 kr sparat i november" statusColor="#2CC56F" />}
       chips={
         <div className="stats">
           <Stat dot="#2CC56F">{fmtNum(Math.round(kw * 10) / 10)} kW nu</Stat>
@@ -129,7 +78,7 @@ export function Sakerhet() {
   const alarm = useApp((x) => x.alarm);
   return (
     <PlanScreen ctx="sakerhet" layer="sakerhet"
-      top={<Header title="Säkerhet" status="Larm, lås och kameror" right={<HeaderBell />} />}
+      top={<Header title="Säkerhet" status="Larm, lås och kameror" />}
       chips={<Pills label="Larm" options={ALARM_MODES} value={alarm} onPick={(m) => setAlarm(m)} />}
     />
   );

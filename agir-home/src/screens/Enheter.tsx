@@ -63,7 +63,7 @@ export function Enheter() {
                   const bat = BATTERY_KINDS.includes(p.kind) ? d?.battery ?? 100 : null;
                   const sig = d?.signal ?? 90;
                   return (
-                    <button key={p.id} className="enh-rad tryck" onClick={() => { setView({ floor: p.floor }); go(`/kontroller?enhet=${p.id}`); }}>
+                    <button key={p.id} className="enh-rad tryck" onClick={() => { setView({ floor: p.floor }); go(`/?enhet=${p.id}`); }}>
                       <span className={'enh-ikon' + (active(p.id) ? ' pa' : '')} aria-hidden="true"><Icon name={p.kind} size={17} stroke={1.8} /></span>
                       <span className="enh-text">
                         <span className="enh-namn">{p.name}</span>

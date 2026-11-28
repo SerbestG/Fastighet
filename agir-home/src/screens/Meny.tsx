@@ -1,6 +1,5 @@
 import { Header, Link } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
-import { insightFor } from '../agir/insights';
 import { allPlacements, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
 
@@ -27,11 +26,10 @@ export function Meny() {
     { to: '/installningar', label: 'Inställningar', big: `${P.length} enheter`, sub: s.online ? 'allt online' : 'offline', rgb: '164,166,170', icon: 'gear' },
   ];
 
-  const ins = insightFor(s, 'hem');
 
   return (
     <div className="skarm lista-skarm meny-glod">
-      <Header title="Meny" status="Allt i hemmet, ett tryck bort" />
+      <Header title="Mer" noBack status="Klimat, energi, säkerhet och inställningar" />
 
       <Link to="/hushallet" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
         <span className="hushall-ava" aria-hidden="true">VA</span>
@@ -58,11 +56,6 @@ export function Meny() {
         <Icon name="plus" size={20} stroke={2} />Lägg till enhet eller rum
       </Link>
 
-      <Link to="/agir" className="kort agir-rad tryck" style={{ ['--i' as string]: 7 }}>
-        <span className="agir-rad-ikon" aria-hidden="true"><Icon name="spark" size={16} stroke={1.6} /></span>
-        <span className="agir-rad-text"><span className="tip-label">Agir</span><span>{ins.text}</span></span>
-        <Icon name="chevron" size={18} color="#6C6E72" />
-      </Link>
     </div>
   );
 }
