@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
-import { Energi, Hem, Klimat, Sakerhet } from './screens/PlanScreens';
+import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
+import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
 import { Meny } from './screens/Meny';
 import { Agir } from './screens/Agir';
@@ -13,7 +14,7 @@ import { Anslut } from './screens/Anslut';
 import { Sortiment } from './screens/Sortiment';
 
 const ROUTES: Record<string, () => JSX.Element> = {
-  '/': Hem, '/kontroller': Hem, '/ljus': Hem, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
+  '/': Hem, '/kontroller': Hem, '/ljus': Hem, '/huset': Huset, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
   '/meny': Meny, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
@@ -23,7 +24,7 @@ const TITLES: Record<string, string> = {
   '/': 'Villa Agir', '/kontroller': 'Kontroller', '/ljus': 'Ljus', '/klimat': 'Klimat', '/energi': 'Energi', '/sakerhet': 'Säkerhet',
   '/meny': 'Meny', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
   '/handelser': 'Händelser', '/lagg-till': 'Lägg till enhet', '/valkommen': 'Välkommen', '/enheter': 'Enheter och rum',
-  '/anslut': 'Home Assistant', '/sortiment': 'Sortiment',
+  '/anslut': 'Home Assistant', '/sortiment': 'Sortiment', '/huset': 'Huset',
 };
 
 export function App() {

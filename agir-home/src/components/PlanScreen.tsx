@@ -120,7 +120,7 @@ function AgirCard({ ctx }: { ctx: Context }) {
 const quick = (p: Placement) => isLightLike(p) || ['relay', 'plug', 'media', 'blind'].includes(p.kind);
 
 /** Rummet: alla enheter som stora brickor. Tryck = av/på, pilen = justera. */
-function RoomPanel({ id, onPick, onClose }: { id: string; onPick: (id: string) => void; onClose: () => void }) {
+export function RoomPanel({ id, onPick, onClose }: { id: string; onPick: (id: string) => void; onClose: () => void }) {
   const s = useApp((x) => x);
   const R = roomById(id)!;
   const r = roomStats(s, id);

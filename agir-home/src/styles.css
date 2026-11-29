@@ -525,3 +525,24 @@ html[data-nav='back']::view-transition-new(root) { animation-name: vt-in-b; }
 
 .ny-scen-rad { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 24px 8px; }
 .ny-scen-rad .rad-sub { flex: 1; }
+
+/* ---------- Hem: lugn lista med rummen ---------- */
+.hem .head { padding-top: 10px; }
+.agir-rad-hem { margin: 18px 16px 0; padding: 14px 16px; border-radius: 18px; background: linear-gradient(150deg, rgba(212, 180, 131, 0.14), rgba(212, 180, 131, 0.03)); border: 1px solid rgba(212, 180, 131, 0.16); display: flex; flex-direction: column; gap: 12px; }
+.agir-rad-hem.viktig { border-color: rgba(240, 160, 48, 0.6); background: linear-gradient(150deg, rgba(240, 160, 48, 0.16), rgba(240, 160, 48, 0.04)); }
+.agir-rad-hem-text { display: flex; align-items: flex-start; gap: 10px; border: none; background: transparent; padding: 0; text-align: left; font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--txt); }
+.agir-rad-hem-text svg { flex: none; margin-top: 3px; color: var(--acc); }
+.agir-rad-hem-text span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.agir-rad-hem-knappar { display: flex; gap: 8px; padding-left: 25px; }
+.hem-scener { padding: 16px 24px 0; }
+.rumskort { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 0; }
+.rumkort { position: relative; min-height: 92px; border-radius: 20px; background: var(--kort); border: 1px solid rgba(255, 255, 255, 0.05); transition: background 400ms, border-color 300ms; }
+.rumkort.pa { border-color: rgba(255, 255, 255, 0.09); }
+.rumkort-main { position: absolute; inset: 0; width: 100%; padding: 14px 14px 13px; border: none; border-radius: 20px; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; text-align: left; }
+.rumkort-namn { font-size: 16px; font-weight: 600; padding-right: 40px; }
+.rumkort-sub { font-size: 12px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+.rumkort-varn { font-size: 12px; font-weight: 600; color: var(--varn); }
+.rumkort-kraft { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 19px; border: none; background: var(--kort2); color: var(--dim); display: flex; align-items: center; justify-content: center; transition: background 300ms, color 300ms, box-shadow 300ms; }
+.rumkort-kraft.pa { color: #2A1A08; }
+.visa-huset { width: calc(100% - 32px); margin: 22px 16px 0; min-height: 54px; border-radius: 18px; border: 1px solid rgba(212, 180, 131, 0.3); background: rgba(212, 180, 131, 0.06); color: var(--acc-ljus); display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.rumsark { padding-top: 26px; position: relative; transition: transform 240ms var(--ease); touch-action: none; }

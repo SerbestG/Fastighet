@@ -1,9 +1,8 @@
 import { PlanScreen } from '../components/PlanScreen';
 import { Header, Pills } from '../components/ui';
 import { ALARM_MODES, HOME_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, placement, sceneById, setAlarm, useApp } from '../state/store';
-import { query } from '../router';
-import { fmtNum, fmtTemp, indoorTemp, kwhToday, openWindows, priceNow, totalPower } from '../state/derived';
+import { allPlacements, applyScene, sceneById, setAlarm, useApp } from '../state/store';
+import { fmtNum, fmtTemp, indoorTemp, kwhToday, priceNow, totalPower } from '../state/derived';
 
 function Stat({ dot, children }: { dot?: string; children: React.ReactNode }) {
   return (
@@ -14,27 +13,12 @@ function Stat({ dot, children }: { dot?: string; children: React.ReactNode }) {
   );
 }
 
-/** Hem: status, scener, huset. Allt annat finns under Agir och Mer. */
-export function Hem() {
+/** Huset i 3D – nås från Hem. */
+export function Huset() {
   const s = useApp((x) => x);
-  const lock = allPlacements(s).find((p) => p.kind === 'lock');
-  const olast = lock && s.devices[lock.id] && !s.devices[lock.id].on;
-  const win = openWindows(s).length;
-  const lugn = olast ? 'Dörren är olåst' : win ? `${win} fönster öppet` : 'Allt är lugnt';
-  // Från Enheter och rum: /?enhet=l1 öppnar enhetens kort direkt.
-  const enhet = query('enhet');
   return (
-    <PlanScreen ctx="hem" layer="hem" defaultSel={enhet && placement(enhet) ? enhet : null}
-      top={
-        <header className="head hem-head">
-          <div className="head-text">
-            <span className="status" style={olast || win ? { color: 'var(--varn)', fontWeight: 600 } : { fontWeight: 600 }}>
-              {lugn} · {fmtTemp(indoorTemp(s))} inne · {fmtTemp(s.outdoor)} ute
-            </span>
-            <h1>Villa Agir</h1>
-          </div>
-        </header>
-      }
+    <PlanScreen ctx="hem" layer="hem"
+      top={<Header title="Huset" backTo="/" backLabel="Hem" status={`${fmtTemp(indoorTemp(s))} inne · tryck på ett rum`} />}
       chips={<Pills label="Scener" options={[...HOME_SCENES, ...s.customScenes]} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
     />
   );
