@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { createAdapter } from '../devices';
 import type { AlarmMode, ButtonAction, DeviceKind, DeviceState, DeviceStates } from '../devices/types';
-import { defaultState, isLightLike, PLACEMENTS, roomById, type FloorId, type Placement } from '../home/model';
+import { defaultState, HOME, isLightLike, PLACEMENTS, ROOMS, roomById, type FloorId, type Placement } from '../home/model';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
 import { toast } from '../components/toast';
 import { reloadTo } from '../router';
@@ -61,44 +61,31 @@ export interface AppState {
   view: { floor: FloorId; mode: '2d' | '3d'; rz: number; rx: number; zoom: number };
 }
 
-const APP_KEY = 'agir.app.v1';
-// Demohändelsernas klockslag: idag om tiden redan passerats, annars igår – aldrig i framtiden.
-const today = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1); return d.getTime(); };
+const APP_KEY = 'agir.app.v2';
 
+// Inga påhittade händelser: Agir börjar med att den installerades.
 const SEED_EVENTS: HomeEvent[] = [
-  { id: 'bud', at: today(21, 38), cat: 'sak', title: 'Bud vid porten', sub: 'Kameran ser ett paket. Öppna porten?', action: { label: 'Öppna porten', done: 'Porten öppnad', run: 'port' } },
-  { id: 'las', at: today(21, 12), cat: 'sak', title: 'Ytterdörren låstes', sub: 'Agir låste två minuter efter att alla var inne.', byAgir: true },
-  { id: 'fon', at: today(21, 5), cat: 'klim', title: 'Värmen pausad i barnrummet', sub: 'Fönstret öppnades. Agir startar värmen när det stängs.', byAgir: true },
-  { id: 'ai', at: today(19, 5), cat: 'agir', title: 'Förslag: senare godnatt på fredagar', sub: 'Ni har tänt i barnrummet efter 22 tre fredagar i rad.', action: { label: 'Ändra till 22:30', done: 'Ändrat', run: 'fredag' } },
-  { id: 'hem', at: today(17, 46), cat: 'sak', title: 'Sambo kom hem', sub: 'Hallen tändes och borta-läget stängdes av.', byAgir: true },
-  { id: 'sol', at: today(15, 42), cat: 'klim', title: 'Scenen Kväll startade', sub: 'Solen gick ner.', byAgir: true },
-  { id: 'el', at: today(5, 10), cat: 'energi', title: 'Bilen laddad till 80 %', sub: '14 kr i stället för 41 kr.', byAgir: true },
-  { id: 'golv', at: today(2, 0), cat: 'energi', title: 'Badrumsgolvet förvärmdes', sub: 'Elen kostade 18 öre. Sparade 9 kr.', byAgir: true },
+  { id: 'start', at: Date.now() - 60000, cat: 'agir', title: `Agir Home installerat · ${HOME.name}`, sub: `${PLACEMENTS.length} enheter i ${ROOMS.length} rum är kopplade.` },
 ];
 
 const DEFAULT: AppState = {
   ready: false, online: true, source: '', devices: {}, alarm: 'off', outdoor: -3, price: 0.42,
   scene: 'hemma', lightScene: 'dag', extra: [], events: SEED_EVENTS,
   automations: [
-    { id: 'a1', name: 'Godnatt', sub: '23:00 · släck, lås, larm hemma, 19° i sovrummet', on: true },
-    { id: 'a2', name: 'Sista personen går', sub: 'Borta-läge, lås, larm på, 17°', on: true },
-    { id: 'a3', name: 'Billig el', sub: 'Under 50 öre · värm golv, ladda bilen, kör tvätten', on: true },
-    { id: 'a4', name: 'Läcka upptäckt', sub: 'Stäng vattnet och larma alla vuxna', on: true },
-    { id: 'a5', name: 'Solnedgång', sub: 'Starta scenen Kväll', on: true },
+    { id: 'a1', name: 'Godnatt', sub: '23:00 · släck, lås och sänk värmen i sovrummet', on: true },
+    { id: 'a2', name: 'När ni går', sub: 'Borta: släck allt, lås och larma', on: true },
+    { id: 'a3', name: 'Billig el', sub: 'Värm golven när elen är som billigast', on: true },
+    { id: 'a4', name: 'Läcka i badrummet', sub: 'Stäng vattnet och skicka en notis', on: true },
+    { id: 'a5', name: 'Solnedgång', sub: 'Tänd utebelysningen på altanen', on: true },
   ],
   members: [
-    { id: 'du', name: 'Du', initial: 'D', role: 'Ägare', color: '#D4B483', desc: 'Ägare · kan ändra allt och bjuda in' },
-    { id: 'sambo', name: 'Sambo', initial: 'S', role: 'Vuxen', color: '#2CC56F', desc: 'Vuxen · samma som du, utom att ta bort hemmet' },
-    { id: 'barn', name: 'Barn', initial: 'B', role: 'Barn', color: '#F0A030', desc: 'Barn · styr sitt eget rum från telefon eller klocka' },
-    { id: 'gast', name: 'Mormor', initial: 'M', role: 't.o.m. sön', color: '#8E6FD8', desc: 'Gäst · tillgång till och med söndag 23:59' },
+    { id: 'du', name: 'Du', initial: 'D', role: 'Ägare', color: '#EDEDED', desc: 'Ägare · kan ändra allt och bjuda in' },
   ],
   perms: {
     du: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
-    sambo: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
-    barn: { ljus: true, varme: true, las: false, larm: false, kamera: false, ladd: false },
-    gast: { ljus: true, varme: true, las: true, larm: false, kamera: false, ladd: false },
   },
-  onboarded: false, wake: '06:30', comfort: 22, dismissed: [], snooze: {}, timers: {}, autoLockAt: null, local: {},
+
+  onboarded: false, wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor'], snooze: {}, timers: {}, autoLockAt: null, local: {},
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
@@ -389,7 +376,7 @@ const SEED_RULES: Record<string, { when: string; dos: string[] }> = {
   a2: { when: 'leave', dos: ['las'] },
   a3: { when: 'cheap', dos: ['cheap'] },
   a4: { when: 'leak', dos: ['water-off'] },
-  a5: { when: 'sun', dos: ['scene:middag'] },
+  a5: { when: 'sun', dos: ['ute'] },
 };
 const rule = (a: Automation) => (a.when ? { when: a.when, dos: a.dos ?? [] } : SEED_RULES[a.id]);
 
@@ -402,7 +389,8 @@ function runAction(d: string) {
   if (d.startsWith('scene:')) { const sc = sceneById(d.slice(6)); if (sc) applyScene(sc, LIGHT_SCENES.includes(sc) ? 'light' : 'home'); return; }
   if (d.startsWith('plug-off:')) { setDevice(d.slice(9), { on: false }); return; }
   switch (d) {
-    case 'hall': { const l = P.find((p) => p.room === 'hall' && isLightLike(p)); if (l) setDevice(l.id, { on: true, value: 60 }); return; }
+    case 'hall': { const l = P.find((p) => p.room === 'entre' && isLightLike(p)); if (l) setDevice(l.id, { on: true, value: 60 }); return; }
+    case 'ute': P.filter((p) => p.room === 'altan' && (p.kind === 'relay' || isLightLike(p))).forEach((p) => setDevice(p.id, { on: true })); return;
     // Höj till komforttemperaturen – inte +1° varje gång, så att det aldrig drar iväg.
     case 'varme': P.filter((p) => p.kind === 'heat').forEach((p) => { const st = state.devices[p.id]; if (st && st.value < state.comfort) setDevice(p.id, { on: true, mode: 'comfort', value: state.comfort }); }); return;
     case 'pers': P.filter((p) => p.kind === 'blind').forEach((p) => setDevice(p.id, { on: true, value: 0 })); return;
@@ -449,7 +437,7 @@ export function togglePerm(member: string, key: PermKey) {
 }
 
 export function resetDemo() {
-  try { localStorage.removeItem(APP_KEY); localStorage.removeItem('agir.mock.v1'); } catch { /* ignoreras */ }
+  try { localStorage.removeItem(APP_KEY); localStorage.removeItem('agir.mock.v2'); } catch { /* ignoreras */ }
   reloadTo('/');
 }
 

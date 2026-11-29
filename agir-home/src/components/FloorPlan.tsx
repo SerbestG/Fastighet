@@ -271,7 +271,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
       <div className="stage-ui" data-ui>
         {RR ? (
           <button className="tillbaka-glas tryck" onClick={() => onRoom(null)}><Icon name="back" size={16} stroke={2} />Hela huset</button>
-        ) : (
+        ) : FLOORS.length > 1 ? (
           <div className="vaning" role="group" aria-label="Våning">
             {FLOORS.map((f) => (
               <button key={f.id} className={'vaning-knapp' + (view.floor === f.id ? ' is-on' : '')} aria-pressed={view.floor === f.id} onClick={() => setView({ floor: f.id })}>
@@ -279,7 +279,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
               </button>
             ))}
           </div>
-        )}
+        ) : <span />}
         {!RR && moved && <button className="glasknapp" onClick={reset} aria-label="Räta upp huset"><Icon name="reset" size={16} stroke={1.6} /></button>}
       </div>
 

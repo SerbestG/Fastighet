@@ -8,13 +8,14 @@ import {
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock } from '../state/derived';
+import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
 
 /* ---------------- Automationer ---------------- */
 
 const WHEN = { hem: 'Jag kommer hem', klocka: 'Kl 07:00', dorr: 'Dörren låses upp', sol: 'Solnedgång', pris: 'Billig el' } as const;
 const WHEN_RULE: Record<keyof typeof WHEN, string> = { hem: 'home', klocka: 'time:07:00', dorr: 'door', sol: 'sun', pris: 'cheap' };
-const DO = { hall: 'Tänd hallen', varme: 'Höj värmen', pers: 'Persienner ner', musik: 'Spela musik', las: 'Lås dörren' } as const;
+const DO = { hall: 'Tänd i entrén', varme: 'Höj värmen', pers: 'Persienner ner', musik: 'Spela musik', las: 'Lås dörren' } as const;
 
 export function Automationer() {
   const s = useApp((x) => x);
@@ -94,7 +95,7 @@ export function Hushallet() {
   const p = s.perms[sel];
   return (
     <div className="skarm lista-skarm">
-      <Header title="Hushållet" status={`${s.members.length} personer · Barn hemma · Sambo 12 min bort`} />
+      <Header title="Hushållet" status={`${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'} · ${HOME.name}`} />
       <div className="medlemmar">
         {s.members.map((x) => (
           <button key={x.id} className="medlem tryck" aria-pressed={sel === x.id} onClick={() => setSel(x.id)}>
@@ -136,7 +137,7 @@ export function Installningar() {
   const [sure, setSure] = useState(false);
   const menu: [string, IconName, string, string][] = [
     ['/hushallet', 'people', 'Hushållet', `${s.members.length} personer · 1 gäst`],
-    ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · 13 rum · batteri och signal`],
+    ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · ${ROOMS.length} rum · batteri och signal`],
     ['/automationer', 'clock', 'Automationer', `${s.automations.filter((a) => a.on).length} aktiva`],
     ['/anslut', 'home', 'Home Assistant', ha ? `Ansluten · ${Object.keys(ha.map).length} riktiga enheter` : 'Koppla in riktiga enheter'],
     ['/sortiment', 'spark', 'Agir-sortimentet', 'Dimrar, reläer, LED, sensorer · boka elektriker'],
@@ -149,7 +150,7 @@ export function Installningar() {
   ];
   return (
     <div className="skarm lista-skarm">
-      <Header title="Inställningar" status={`Villa Agir · ${n} enheter · ${s.online ? 'allt online' : 'offline'}`} />
+      <Header title="Inställningar" status={`${HOME.name} · ${n} enheter · ${s.online ? 'allt online' : 'offline'}`} />
       <div className="mellan" />
       {s.update !== 'klar' && (
         <div className="tip in">

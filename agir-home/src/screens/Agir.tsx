@@ -93,6 +93,7 @@ export function Agir() {
 
       <span className="logg-rubrik">Det här har Agir gjort själv idag</span>
       <div className="logg">
+        {log.length === 0 && <span className="tom">Inget än. Agir lär sig huset från i dag och säger till när den har gjort något själv.</span>}
         {log.map((e) => (
           <div key={e.id} className="logg-rad">
             <span className="logg-tid">{clock(e.at)}</span>

@@ -1,7 +1,7 @@
 import { roomById } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { allPlacements, applyScene, logEvent, setDevice, type AppState } from '../state/store';
-import { fmtNum, fmtTemp, lightsOn, openWindows, priceNow, PRICE_CURVE, totalPower } from '../state/derived';
+import { PRICE_CURVE, fmtNum, fmtTemp, indoorTemp, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export type Context = 'hem' | 'kontroller' | 'ljus' | 'klimat' | 'energi' | 'sakerhet';
 
@@ -103,23 +103,28 @@ export function insightFor(s: AppState, ctx: Context): Insight {
   const pick = out.filter((i) => i.prio >= 90 || (!s.dismissed.includes(i.id) && !((s.snooze?.[i.id] ?? 0) > now))).filter((i) => !i.ctx || i.ctx.includes(ctx)).sort((a, b) => b.prio - a.prio)[0];
   if (pick) return { ...pick, urgent: pick.prio >= 90 };
 
+  // Inget att åtgärda: en lugn, sann sammanfattning – aldrig påhittad historik.
   const c = cheapestHours();
+  const lockOk = !lock || s.devices[lock.id]?.on;
+  const litNow = lightsOn(s);
+  const litRooms = [...new Set(litNow.map((p) => roomById(p.room)?.def ?? ''))];
+  const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a[a.length - 1]}`);
+  const godnatt = s.automations.find((a) => a.id === 'a1' && a.on);
   switch (ctx) {
     case 'ljus':
-      return { id: 'ljus', text: 'Jag dimmar vardagsrummet till 30 % klockan 21:30, som ni brukar. Hallen tänds automatiskt när någon kommer hem.' };
+      return { id: 'ljus', text: litNow.length ? `Det lyser i ${list(litRooms)}. Säg "gör det mysigt" så dämpar jag.` : 'Allt ljus är släckt.' };
     case 'klimat':
-      return { id: 'klimat', text: `Badrummet förvärms ${hh(c.from)}:10, när elen är billigast. Alla fönster är stängda, så golvvärmen går som vanligt.` };
+      return { id: 'klimat', text: `${fmtTemp(indoorTemp(s))} inne. Golvvärmen går helst ${hh(c.from)}–${hh(c.to)}, när elen kostar ${ore(c.price)}.` };
     case 'energi':
-      return { id: 'energi', text: `Bilen laddas ${hh(c.from)}–${hh(c.to)} när elen kostar ${ore(c.price)}. Just nu drar huset ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW${totalPower(s) > 1.5 ? ' – köket mest, diskmaskinen är igång' : ''}.` };
+      return { id: 'energi', text: `Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu. Elen är billigast ${hh(c.from)}–${hh(c.to)}, då lägger jag golvvärmen.` };
     case 'sakerhet':
-      if (s.alarm === 'full') return { id: 'larm-full', text: 'Fullt larm är på. Rörelse i huset larmar direkt till dig och larmcentralen.' };
+      if (s.alarm === 'full') return { id: 'larm-full', text: 'Fullt larm är på. Rörelse i huset larmar direkt till dig.' };
       if (s.alarm === 'perimeter') return { id: 'larm-skal', text: 'Skalskyddet är på. Dörrar och fönster larmar, ni kan röra er fritt inne.' };
-      return { id: 'sak', text: 'Ytterdörren är låst. Senaste rörelse vid entrén 21:38 – ett bud. Inga läckor.' };
+      return { id: 'sak', text: `Ytterdörren är ${lockOk ? 'låst' : 'olåst'}, alla fönster är stängda och inga läckor.` };
     default:
-      if (s.scene === 'borta') return { id: 'borta', text: 'Huset är låst och larmat. Jag tänder lite då och då så det ser ut som att någon är hemma.' };
-      if (s.scene === 'natt') return { id: 'natt', text: 'God natt. Allt är låst och hallen lyser svagt om någon går upp.' };
-      if (s.scene === 'film') return { id: 'film', text: 'Trevlig film. Jag tänder hallen svagt om någon går upp under filmen.' };
-      return { id: 'lugnt', text: `Ytterdörren är låst. Köksgolvet förvärms klockan ${c.from === 2 ? 'två' : hh(c.from)}, när elen kostar ${ore(c.price)}.` };
+      if (s.scene === 'borta') return { id: 'borta', text: 'Huset är låst och larmat, och allt ljus är släckt.' };
+      if (s.scene === 'natt') return { id: 'natt', text: 'God natt. Allt är låst och entrén lyser svagt om någon går upp.' };
+      return { id: 'lugnt', text: `Allt är lugnt. ${lockOk ? 'Dörren är låst' : 'Dörren är olåst'}${litNow.length ? `, det lyser i ${list(litRooms)}` : ', allt är släckt'}${godnatt ? ' och Godnatt körs kl 23' : ''}.` };
   }
 }
 

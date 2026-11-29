@@ -2,14 +2,14 @@ import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { allPlacements, applyScene, getState, logEvent, setAlarm, setDevice, setMany } from '../state/store';
-import { fmtNum, fmtTemp, indoorTemp, lightsOn, openWindows, priceNow, PRICE_CURVE } from '../state/derived';
+import { PRICE_CURVE, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export interface Reply { title: string; detail: string }
 
 const ROOM_WORDS: [string, string][] = [
-  ['vardagsrum', 'vard'], ['kök', 'kok'], ['matplats', 'mat'], ['matbord', 'mat'], ['hall', 'hall'], ['wc', 'wc'], ['toa', 'wc'],
-  ['arbetsrum', 'arb'], ['kontor', 'arb'], ['tvätt', 'tvatt'], ['entré', 'entre'], ['sovrum', 'sov'], ['badrum', 'bad'],
-  ['klädkammare', 'klad'], ['barnrum', 'barn'], ['allrum', 'all'],
+  ['vardagsrum', 'kok'], ['kök', 'kok'], ['matbord', 'kok'], ['hall', 'entre'], ['entré', 'entre'], ['dörr', 'entre'],
+  ['sovrum', 'sov'], ['badrum', 'bad'], ['toa', 'bad'], ['wc', 'bad'], ['dusch', 'bad'],
+  ['altan', 'altan'], ['ute', 'altan'], ['terass', 'altan'], ['trädgård', 'altan'],
 ];
 
 function findRooms(t: string) {
@@ -28,7 +28,9 @@ export function handle(input: string): Reply {
   const s = getState();
   const P = allPlacements(s);
   const rooms = findRooms(t);
-  const inRooms = (kind: string) => P.filter((p) => (kind === 'light' ? isLightLike(p) : p.kind === kind) && (rooms.length === 0 || rooms.includes(p.room)));
+  // Ljus = lampor, LED-lister och reläer som styr belysning (utebelysningen på altanen).
+  const isLight = (p: (typeof P)[number]) => isLightLike(p) || (p.kind === 'relay' && /belysning|lampa|ljus/i.test(p.name));
+  const inRooms = (kind: string) => P.filter((p) => (kind === 'light' ? isLight(p) : p.kind === kind) && (rooms.length === 0 || rooms.includes(p.room)));
 
   // Enheter som nämns vid namn: "stäng av fläkten", "sätt på kaffebryggaren", "tänd ledlisten".
   const named = P.filter((p) => ['relay', 'plug', 'strip'].includes(p.kind)).find((p) => {
@@ -49,17 +51,17 @@ export function handle(input: string): Reply {
   }
 
   if (/mysig|myspys|mys/.test(t)) {
-    setMany({ l1: { on: true, value: 30, tone: 'warm' }, l3: { on: true, value: 25, tone: 'warm' }, l2: { on: false }, b1: { on: true, value: 0 }, m1: { on: true, value: 20 } });
-    const h = s.devices.h1; if (h) setDevice('h1', { value: Math.min(30, h.value + 0.5), mode: 'comfort', on: true });
-    return { title: 'Nu är det mysigt.', detail: 'Vardagsrum 30 % och varmt ljus, persiennerna ner, lugn musik på 20 %. Jag höjde golvvärmen en halv grad.' };
+    setMany({ l2: { on: true, value: 30, tone: 'warm' }, st1: { on: true, value: 25, tone: 'warm' }, l4: { on: true, value: 10, tone: 'warm' }, m1: { on: true, value: 20 } });
+    const h = s.devices.h2; if (h) setDevice('h2', { value: Math.min(30, h.value + 0.5), mode: 'comfort', on: true });
+    return { title: 'Nu är det mysigt.', detail: 'Köket på 30 % i varmt ljus, LED-listen dämpad och lugn musik på 20 %. Jag höjde golvvärmen en halv grad.' };
   }
   if (/jag går|går nu|hej då|borta/.test(t) && !/larm/.test(t)) {
     applyScene(scene('borta'));
-    return { title: 'Ha det bra.', detail: 'Jag har släckt allt, låst och slagit på larmet. Värmen sänks till 17° och är tillbaka till 22° när du kommer hem.' };
+    return { title: 'Ha det bra.', detail: 'Jag har släckt allt, stängt av fläkten och kaffebryggaren, låst och slagit på larmet.' };
   }
   if (/god ?natt|sova|lägga oss/.test(t) && !/larm/.test(t)) {
     applyScene(scene('natt'));
-    return { title: 'Godnatt.', detail: 'Allt är släckt utom hallen på 5 %, dörren är låst och skalskyddet är på.' };
+    return { title: 'Godnatt.', detail: 'Allt är släckt utom entrén på 5 %, dörren är låst och skalskyddet är på.' };
   }
   if (/film|bio/.test(t)) {
     applyScene(scene('film'));
@@ -71,11 +73,12 @@ export function handle(input: string): Reply {
   }
 
   if (/sparat|spara/.test(t)) {
-    return { title: '312 kr i november.', detail: 'Mest på golvvärmen i badrummet och bilens nattladdning. Prognosen för december är ungefär 1 080 kr.' };
+    // Ärligt: Agir har inte data för en besparing än – visa det som faktiskt mäts.
+    return { title: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.`, detail: `Ungefär ${Math.round(kwhToday(s))} kWh idag. Hur mycket ni sparar kan jag räkna ut när jag har följt huset en månad.` };
   }
   if (/elpris|kostar elen|elen kostar|billig/.test(t)) {
     const min = Math.min(...PRICE_CURVE), h = PRICE_CURVE.indexOf(min);
-    return { title: `${fmtNum(priceNow(), 2)} kr/kWh just nu.`, detail: `Billigast i natt runt ${String(h).padStart(2, '0')}:00, ${Math.round(min * 100)} öre. Jag lägger golvvärme och laddning där.` };
+    return { title: `${fmtNum(priceNow(), 2)} kr/kWh just nu.`, detail: `Billigast i natt runt ${String(h).padStart(2, '0')}:00, ${Math.round(min * 100)} öre. Då lägger jag golvvärmen.` };
   }
 
   if (/vatt(en|n)/.test(t)) {
@@ -160,4 +163,4 @@ export function handle(input: string): Reply {
   return { title: 'Det kan jag inte än.', detail: 'Prova "släck i köket", "22 grader i badrummet", "lås dörren" eller "godnatt".' };
 }
 
-export const SUGGESTIONS = ['Gör det mysigt', 'Jag går nu', 'Hur mycket har vi sparat?', 'Godnatt'];
+export const SUGGESTIONS = ['Gör det mysigt', 'Jag går nu', 'Vad kostar elen?', 'Godnatt'];

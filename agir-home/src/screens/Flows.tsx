@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AgirTip, Chip, Done, Header, Switch } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { GlowSlider } from '../components/GlowSlider';
-import { FLOORS, isLightLike, ROOMS } from '../home/model';
+import { FLOORS, HOME, isLightLike, ROOMS } from '../home/model';
 import { ALL_PRODUCTS, CATALOG, type Product } from '../home/catalog';
 import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice, setMany, setView } from '../state/store';
 import { fmtTemp } from '../state/derived';
@@ -146,7 +146,8 @@ export function LaggTill() {
 
 /* ---------------- Välkommen ---------------- */
 
-const TILES: [number, number, number, number, boolean][] = [[0, 0, 200, 170, true], [200, 0, 150, 120, true], [200, 120, 150, 100, false], [0, 170, 110, 90, true], [110, 170, 90, 90, false], [0, 260, 200, 120, false], [200, 220, 150, 80, false], [200, 300, 150, 80, true]];
+// Djurhudens planlösning: sovrum, kök & vardagsrum, badrum, entré och altan.
+const TILES: [number, number, number, number, boolean][] = [[0, 23, 135, 224, false], [135, 23, 112, 224, true], [247, 23, 103, 107, false], [247, 130, 103, 117, true], [147, 247, 203, 110, false]];
 
 export function Valkommen() {
   const [step, setStep] = useState(0);
@@ -174,7 +175,7 @@ export function Valkommen() {
     go('/', { replace: true });
   };
 
-  const prefs: [keyof typeof pref, string, string][] = [['borta', 'När sista personen går', 'Släck, lås och sänk värmen'], ['natt', 'Godnatt', 'Kl 23 släcks allt utom hallen'], ['sol', 'Mjuk väckning', 'Ljuset tonas upp 20 min innan']];
+  const prefs: [keyof typeof pref, string, string][] = [['borta', 'När sista personen går', 'Släck allt, lås och larma'], ['natt', 'Godnatt', 'Kl 23 släcks allt utom entrén'], ['sol', 'Mjuk väckning', 'Ljuset tonas upp 20 min innan']];
   const invs: [keyof typeof inv, string, string][] = [['sambo', 'Sambo eller partner', 'Full behörighet'], ['barn', 'Barn', 'Styr sitt eget rum'], ['gast', 'Gäst eller familj', 'Tidsbegränsad tillgång']];
 
   return (
@@ -197,9 +198,9 @@ export function Valkommen() {
               ))}
             </div>
           </div>
-          <span className="valk-kicker">Villa Agir · 186 m²</span>
+          <span className="valk-kicker">{HOME.name} · {HOME.area}</span>
           <h1 className="valk-h1">Välkommen hem</h1>
-          <span className="valk-ingress">Ditt hem är redan smart. {allPlacements(getState()).length} enheter i 13 rum är installerade och testade.</span>
+          <span className="valk-ingress">Ditt hem är redan smart. {allPlacements(getState()).length} enheter i {ROOMS.length} rum är installerade och testade.</span>
           <div className="flex1" />
           <button className="knapp-stor tryck" onClick={next}>Kom igång</button>
           <span className="valk-fot">Tar under en minut</span>

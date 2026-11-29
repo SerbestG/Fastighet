@@ -1,7 +1,7 @@
 import type { AdapterEvent, AlarmMode, DeviceAdapter, DeviceState, DeviceStates, Snapshot } from './types';
 import { INITIAL_STATES } from '../home/model';
 
-const KEY = 'agir.mock.v1';
+const KEY = 'agir.mock.v2';
 
 interface Saved { devices: DeviceStates; alarm: AlarmMode }
 

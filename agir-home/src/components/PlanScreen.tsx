@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { insightFor, summaryLine, type Context } from '../agir/insights';
 import { isLightLike, roomById, type Placement } from '../home/model';
-import { toneOf } from '../home/tones';
 import { deviceStatus } from '../state/derived';
 import { placement, setDevice, snooze, useApp } from '../state/store';
 import { DeviceSheet } from './DeviceSheet';
 import { FloorPlan, roomStats, type Layer } from './FloorPlan';
 import { Icon } from './Icon';
+import { Switch } from './ui';
 
 interface Props {
   ctx: Context;
@@ -148,20 +148,19 @@ export function RoomPanel({ id, onPick, onClose }: { id: string; onPick: (id: st
           <button className="stang" onClick={onClose} aria-label="Stäng rummet"><Icon name="close" size={16} stroke={1.5} /></button>
         </div>
       </div>
-      <div className="brickor">
+      <div className="linjer i-ark">
         {r.dv.map((p) => {
           const d = s.devices[p.id];
-          const on = !!d && (p.kind === 'blind' ? d.value > 0 : quick(p) ? d.on : true);
-          const lit = isLightLike(p) && d?.on;
-          const t = lit ? toneOf(d.tone) : null;
+          const on = !!d && (p.kind === 'blind' ? d.value > 0 : d.on);
           return (
-            <div key={p.id} className={'bricka' + (quick(p) && on ? ' pa' : '')} style={t ? { boxShadow: `inset 0 0 0 1px rgba(${t.rgb},0.35), 0 0 24px rgba(${t.rgb},0.18)` } : undefined}>
-              <button className="bricka-main tryck" onClick={() => (quick(p) ? toggle(p) : onPick(p.id))}
-                aria-pressed={quick(p) ? on : undefined} aria-label={`${p.name}, ${deviceStatus(p, s)}${quick(p) ? '. Tryck för att slå ' + (on ? 'av' : 'på') : ''}`}>
-                <span className="bricka-ikon" style={t ? { background: t.hex, color: '#2A1A08' } : undefined}><Icon name={p.kind} size={17} stroke={1.8} /></span>
-                <span className="bricka-text"><span className="bricka-namn">{p.name}</span><span className="bricka-sub">{deviceStatus(p, s)}</span></span>
+            <div key={p.id} className="linje">
+              <button className="linje-main" onClick={() => onPick(p.id)} aria-label={`${p.name}, ${deviceStatus(p, s)}. Justera`}>
+                <span className="linje-namn">{p.name}</span>
+                <span className="linje-status">{deviceStatus(p, s)}</span>
               </button>
-              {quick(p) && <button className="bricka-mer tryck" onClick={() => onPick(p.id)} aria-label={`Justera ${p.name}`}><Icon name="chevron" size={16} stroke={2} /></button>}
+              {quick(p)
+                ? <Switch on={on} label={`${p.name} ${on ? 'av' : 'på'}`} onToggle={() => toggle(p)} />
+                : <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
             </div>
           );
         })}

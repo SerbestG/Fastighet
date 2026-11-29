@@ -46,7 +46,7 @@ export function Energi() {
   const kw = totalPower(s);
   return (
     <PlanScreen ctx="energi" layer="energi"
-      top={<Header title="Energi" status="312 kr sparat i november" statusColor="#2CC56F" />}
+      top={<Header title="Energi" status={`${Math.round(kwhToday(s))} kWh idag`} />}
       chips={
         <div className="stats">
           <Stat dot="#2CC56F">{fmtNum(Math.round(kw * 10) / 10)} kW nu</Stat>

@@ -1,4 +1,5 @@
 import { Header, Link } from '../components/ui';
+import { HOME } from '../home/model';
 import { Icon, type IconName } from '../components/Icon';
 import { allPlacements, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
@@ -18,7 +19,7 @@ export function Meny() {
   const alarmTxt = s.alarm === 'off' ? 'avlarmat' : s.alarm === 'perimeter' ? 'skalskydd' : 'larmat';
 
   const tiles: Tile[] = [
-    { to: '/energi', label: 'Energi', big: '312 kr', sub: `sparat i nov · ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW nu`, rgb: '44,197,111', icon: 'bolt' },
+    { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
     { to: '/automationer', label: 'Automationer', big: `${active} aktiva`, sub: 'Godnatt kl 23:00', rgb: '212,180,131', icon: 'clock' },
     { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `ute ${fmtTemp(s.outdoor)} · ${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
@@ -32,8 +33,8 @@ export function Meny() {
       <Header title="Mer" noBack status="Klimat, energi, säkerhet och inställningar" />
 
       <Link to="/hushallet" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
-        <span className="hushall-ava" aria-hidden="true">VA</span>
-        <span className="hushall-text"><span className="hushall-namn">Villa Agir</span><span className="rad-sub">Ägare · {s.members.length} personer</span></span>
+        <span className="hushall-ava" aria-hidden="true">{HOME.short.slice(0, 2).toUpperCase()}</span>
+        <span className="hushall-text"><span className="hushall-namn">{HOME.name}</span><span className="rad-sub">Ägare · {s.members.length} {s.members.length === 1 ? 'person' : 'personer'}</span></span>
         <span className="avatarer" aria-hidden="true">{s.members.map((m) => <span key={m.id} style={{ background: m.color }} />)}</span>
       </Link>
 

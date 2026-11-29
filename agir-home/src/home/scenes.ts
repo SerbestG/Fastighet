@@ -14,29 +14,29 @@ export interface Scene {
 
 const off = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { on: false }]));
 
-/** Scener på Hem. */
+/** Scener på Hem – för Djurhuden 8. */
 export const HOME_SCENES: Scene[] = [
-  { id: 'hemma', label: 'Hemma', dot: '#FFB35C', say: 'Välkommen hem. Hallen och köket är tända och larmet är avstängt.',
-    patches: { l1: { on: true, value: 70 }, l2: { on: true, value: 100 }, l4: { on: true, value: 40 }, l6: { on: true, value: 60 }, l8: { on: true, value: 80 }, k1: { on: true } },
+  { id: 'hemma', label: 'Hemma', dot: '#FFB35C', say: 'Välkommen hem. Köket och entrén är tända och larmet är avstängt.',
+    patches: { l2: { on: true, value: 70 }, st1: { on: true, value: 50 }, l4: { on: true, value: 40 }, k1: { on: true } },
     alarm: 'off' },
-  { id: 'borta', label: 'Borta', dot: '#E6CFA6', say: 'Huset är låst och larmat. Jag tänder lite då och då så det ser ut som att någon är hemma.',
-    patches: { ...off('m1', 'm2'), k1: { on: true } }, offOthers: true, alarm: 'full' },
-  { id: 'natt', label: 'Natt', dot: '#A78BFA', say: 'God natt. Allt är låst och hallen lyser svagt om någon går upp.',
-    patches: { l4: { on: true, value: 5 }, k1: { on: true }, b1: { on: true, value: 0 }, b2: { on: true, value: 0 }, m1: { on: false }, m2: { on: false } }, offOthers: true,
+  { id: 'borta', label: 'Borta', dot: '#E6CFA6', say: 'Huset är låst och larmat, och allt ljus är släckt.',
+    patches: { ...off('m1', 'r1', 'p2'), k1: { on: true } }, offOthers: true, alarm: 'full' },
+  { id: 'natt', label: 'Natt', dot: '#A78BFA', say: 'God natt. Allt är låst och entrén lyser svagt om någon går upp.',
+    patches: { l4: { on: true, value: 5 }, k1: { on: true }, b1: { on: true, value: 0 }, m1: { on: false } }, offOthers: true,
     alarm: 'perimeter' },
-  { id: 'film', label: 'Film', dot: '#F472B6', say: 'Filmdags. Vardagsrummet är nedsläckt och persiennerna nere.',
-    patches: { l1: { on: true, value: 15, tone: 'warm' }, l2: { on: true, value: 10 }, l3: { on: false }, l4: { on: false }, b1: { on: true, value: 0 }, m1: { on: true, value: 60 } } },
+  { id: 'film', label: 'Film', dot: '#F472B6', say: 'Filmdags. Köket är nedsläckt och högtalaren på.',
+    patches: { l2: { on: true, value: 15, tone: 'warm' }, st1: { on: true, value: 10, tone: 'warm' }, l4: { on: false }, l1: { on: false }, m1: { on: true, value: 60 } } },
 ];
 
-/** Ljusscener på Ljus-skärmen. */
+/** Ljusscener – används av automationer. */
 export const LIGHT_SCENES: Scene[] = [
-  { id: 'morgon', label: 'Morgon', dot: '#FFE2B8', say: 'Mjukt morgonljus i kök, vardagsrum och hall.',
-    patches: { l1: { on: true, value: 40, tone: 'neutral' }, l2: { on: true, value: 80, tone: 'neutral' }, l3: { on: true, value: 50 }, l4: { on: true, value: 30 }, l6: { on: true, value: 60, tone: 'cool' } } },
-  { id: 'dag', label: 'Dag', dot: '#FFFFFF', say: 'Fullt dagsljus där ni brukar vara.',
-    patches: { l1: { on: true, value: 70 }, l2: { on: true, value: 100 }, l4: { on: true, value: 40 }, l6: { on: true, value: 60 }, l8: { on: true, value: 80 } } },
-  { id: 'middag', label: 'Middag', dot: '#FFB35C', say: 'Varmt ljus över matbordet, dämpat runt omkring.',
-    patches: { l1: { on: true, value: 40, tone: 'warm' }, l2: { on: true, value: 90 }, l3: { on: true, value: 80, tone: 'warm' }, l4: { on: true, value: 20 } } },
-  { id: 'lnatt', label: 'Natt', dot: '#A78BFA', say: 'Allt släckt utom hallen på 5 %.',
+  { id: 'morgon', label: 'Morgon', dot: '#FFE2B8', say: 'Mjukt morgonljus i köket och entrén.',
+    patches: { l2: { on: true, value: 50, tone: 'neutral' }, st1: { on: true, value: 60 }, l4: { on: true, value: 30 } } },
+  { id: 'dag', label: 'Dag', dot: '#FFFFFF', say: 'Fullt ljus i köket.',
+    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } } },
+  { id: 'middag', label: 'Middag', dot: '#FFB35C', say: 'Varmt ljus i köket, dämpat i entrén.',
+    patches: { l2: { on: true, value: 60, tone: 'warm' }, st1: { on: true, value: 40, tone: 'warm' }, l4: { on: true, value: 20 } } },
+  { id: 'lnatt', label: 'Natt', dot: '#A78BFA', say: 'Allt släckt utom entrén på 5 %.',
     patches: { l4: { on: true, value: 5 } }, offOthers: true },
 ];
 

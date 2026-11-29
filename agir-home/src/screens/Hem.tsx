@@ -1,41 +1,36 @@
 import { useState } from 'react';
 import { insightFor } from '../agir/insights';
 import { Icon } from '../components/Icon';
-import { Pills } from '../components/ui';
+import { Switch } from '../components/ui';
 import { RoomModal } from '../components/RoomModal';
-import { FLOORS, isLightLike, ROOMS, type Room } from '../home/model';
+import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { toneOf } from '../home/tones';
 import { go, query } from '../router';
-import { allPlacements, applyScene, placement, sceneById, setDevice, snooze, useApp, type AppState } from '../state/store';
-import { deviceStatus, fmtTemp, indoorTemp } from '../state/derived';
+import { allPlacements, applyScene, placement, sceneById, setAlarm, setDevice, snooze, useApp, type AppState } from '../state/store';
+import { deviceStatus, fmtNum, fmtTemp, indoorTemp } from '../state/derived';
 
 const greeting = () => {
   const h = new Date().getHours();
   return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 17 ? 'God dag' : 'God kväll';
 };
 
-/** Det rummet säger om sig självt: temperatur, ljus och sådant som behöver åtgärdas. */
-function roomSummary(s: AppState, r: Room) {
+/** Det rummet säger om sig självt, och vilken strömbrytare raden har. */
+function roomRow(s: AppState, r: Room) {
   const dv = allPlacements(s).filter((p) => p.room === r.id);
-  const lamps = dv.filter((p) => isLightLike(p));
+  const lamps = dv.filter((p) => isLightLike(p) || (p.kind === 'relay' && r.id === 'altan'));
   const lit = lamps.filter((p) => s.devices[p.id]?.on);
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
+  const level = lit.filter((p) => p.kind !== 'relay').map((p) => s.devices[p.id].value);
+  const ljus = !lamps.length ? null : !lit.length ? 'Av' : level.length ? `${Math.round(level.reduce((a, b) => a + b, 0) / level.length)} %` : 'På';
   const warn = dv.find((p) => {
     const d = s.devices[p.id];
-    return d && ((p.kind === 'window' && !d.on) || (p.kind === 'lock' && !d.on) || (p.kind === 'leak' && d.alert));
+    return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert));
   });
-  const warnText = warn ? (warn.kind === 'window' ? 'Fönster öppet' : warn.kind === 'lock' ? 'Olåst' : 'Läcka!') : null;
-  const level = lit.length ? lit.reduce((a, p) => a + s.devices[p.id].value, 0) / lit.length / 100 : 0;
-  const tone = lit.length ? toneOf(s.devices[lit[0].id].tone) : null;
-  // Rum utan lampor och värme: visa det viktigaste de har – låset, läckagevakten, fläkten.
-  const key = !lamps.length && !temp ? dv.find((p) => ['lock', 'leak', 'relay', 'charger', 'media', 'plug'].includes(p.kind)) : undefined;
-  const keyText = key ? `${key.kind === 'relay' || key.kind === 'plug' ? key.name + ' ' : ''}${deviceStatus(key, s).toLowerCase()}`.replace(/^./, (c) => c.toUpperCase()) : null;
-  return { dv, lamps, lit, temp, warnText, level, tone, keyText };
+  return { lamps, on: lit.length > 0, sub: [ljus, temp].filter(Boolean).join(' · '), warn: warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka') : null };
 }
 
-/** Hem: hälsning, en rad från Agir, scener och rummen. 3D-huset är en knapp bort. */
+/** Hem i stil 4: svart, rent, en siffra och vanliga strömbrytare. Agir talar i en mening. */
 export function Hem() {
   const s = useApp((x) => x);
   const ins = insightFor(s, 'hem');
@@ -44,67 +39,75 @@ export function Hem() {
     const p = fromList ? placement(fromList) : undefined;
     return p ? { room: p.room, sel: p.id } : null;
   });
+  const P = allPlacements(s);
+  const lock = P.find((p) => p.kind === 'lock');
+  const locked = lock ? !!s.devices[lock.id]?.on : true;
+  const [whole, dec] = fmtNum(Math.round(indoorTemp(s) * 10) / 10, 1).split(',');
 
   return (
-    <div className="skarm lista-skarm hem">
-      <header className="head">
-        <div className="head-text">
-          <span className="status">{greeting()} · {fmtTemp(indoorTemp(s))} inne · {fmtTemp(s.outdoor)} ute</span>
-          <h1>Villa Agir</h1>
-        </div>
+    <div className="skarm lista-skarm hem4">
+      <header className="hem4-topp">
+        <span className={'hem4-rad' + (ins.urgent ? ' varn' : '')}>{HOME.name} · {ins.urgent ? 'Behöver åtgärdas' : 'Allt är lugnt'}</span>
+        <h1>{greeting()}</h1>
       </header>
 
-      <div className={'agir-rad-hem' + (ins.urgent ? ' viktig' : '')}>
-        <button className="agir-rad-hem-text" onClick={() => go('/agir', { replace: true })}>
-          <Icon name="spark" size={15} stroke={1.8} />
-          <span>{ins.text}</span>
-        </button>
+      <div className="hem4-siffra" aria-label={`${fmtTemp(indoorTemp(s))} inne`}>
+        <span>{whole}<small>,{dec ?? '0'}</small></span><sup>°</sup>
+        <span className="hem4-ute">inne<br />{fmtTemp(s.outdoor)} ute</span>
+      </div>
+
+      <div className="hem4-agir">
+        <p><span className="hem4-prick" aria-hidden="true" />{ins.text}</p>
         {ins.action && (
-          <div className="agir-rad-hem-knappar">
-            <button className="knapp-acc liten tryck" onClick={ins.action.run}>{ins.action.label}</button>
-            {!ins.urgent && <button className="knapp-ghost liten tryck" onClick={() => snooze(ins.id)}>Inte nu</button>}
+          <div className="hem4-agir-knappar">
+            <button className="textknapp stark" onClick={ins.action.run}>{ins.action.label}</button>
+            {!ins.urgent && <button className="textknapp" onClick={() => snooze(ins.id)}>Inte nu</button>}
           </div>
         )}
       </div>
 
-      <div className="hem-scener">
-        <Pills label="Scener" options={[...HOME_SCENES, ...s.customScenes]} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />
+      <div className="hem4-scener" role="group" aria-label="Scener">
+        {[...HOME_SCENES, ...s.customScenes].map((sc) => (
+          <button key={sc.id} className={'scenknapp' + (s.scene === sc.id ? ' is-on' : '')} aria-pressed={s.scene === sc.id} onClick={() => applyScene(sceneById(sc.id)!)}>{sc.label}</button>
+        ))}
       </div>
 
-      {FLOORS.map((f) => (
-        <section key={f.id} aria-label={f.label}>
-          <span className="sektion">{f.label}</span>
-          <div className="rumskort">
-            {ROOMS.filter((r) => r.floor === f.id).map((r) => {
-              const m = roomSummary(s, r);
-              if (!m.dv.length) return null;
-              const on = m.lit.length > 0;
-              const glow = m.tone ? { background: `radial-gradient(120% 110% at 0% 0%, rgba(${m.tone.rgb},${(0.1 + m.level * 0.28).toFixed(2)}), rgba(${m.tone.rgb},0) 70%), var(--kort)` } : undefined;
-              const sub = [m.temp, m.lamps.length ? (on ? `${m.lit.length} ${m.lit.length === 1 ? 'tänd' : 'tända'}` : 'Släckt') : null, m.keyText].filter(Boolean).join(' · ');
-              return (
-                <div key={r.id} className={'rumkort' + (on ? ' pa' : '')} style={glow}>
-                  <button className="rumkort-main tryck" onClick={() => setOpen({ room: r.id, sel: null })} aria-label={`${r.name}, ${sub}${m.warnText ? ', ' + m.warnText : ''}`}>
-                    <span className="rumkort-namn">{r.name}</span>
-                    <span className="rumkort-sub">{sub || `${m.dv.length} ${m.dv.length === 1 ? 'enhet' : 'enheter'}`}</span>
-                    {m.warnText && <span className="rumkort-varn">{m.warnText}</span>}
-                  </button>
-                  {m.lamps.length > 0 && (
-                    <button className={'rumkort-kraft tryck' + (on ? ' pa' : '')} aria-pressed={on} aria-label={on ? `Släck ${r.def}` : `Tänd ${r.def}`}
-                      style={on && m.tone ? { background: m.tone.hex, boxShadow: `0 0 18px rgba(${m.tone.rgb},0.5)` } : undefined}
-                      onClick={() => m.lamps.forEach((l) => setDevice(l.id, { on: !on, value: s.devices[l.id]?.value || 70 }))}>
-                      <Icon name="power" size={17} stroke={2.2} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+      <div className="linjer">
+        {ROOMS.map((r) => {
+          const m = roomRow(s, r);
+          return (
+            <div key={r.id} className="linje">
+              <button className="linje-main" onClick={() => setOpen({ room: r.id, sel: null })} aria-label={`${r.name}, ${m.sub}${m.warn ? ', ' + m.warn : ''}. Öppna`}>
+                <span className="linje-namn">{r.name}</span>
+                <span className={'linje-status' + (m.warn ? ' varn' : '')}>{m.warn ?? m.sub}</span>
+              </button>
+              {m.lamps.length > 0
+                ? <Switch on={m.on} label={m.on ? `Släck ${r.def}` : `Tänd ${r.def}`} onToggle={() => m.lamps.forEach((l) => setDevice(l.id, { on: !m.on, ...(isLightLike(l) ? { value: s.devices[l.id]?.value || 70 } : {}) }))} />
+                : <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
+            </div>
+          );
+        })}
+        {lock && (
+          <div className="linje">
+            <button className="linje-main" onClick={() => setOpen({ room: lock.room, sel: lock.id })}>
+              <span className="linje-namn">{lock.name}</span>
+              <span className={'linje-status' + (locked ? '' : ' varn')}>{deviceStatus(lock, s)}</span>
+            </button>
+            <Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />
           </div>
-        </section>
-      ))}
-
-      <button className="visa-huset tryck" onClick={() => go('/huset')}>
-        <Icon name="grid" size={18} stroke={1.7} />Visa huset i 3D
-      </button>
+        )}
+        <div className="linje">
+          <button className="linje-main" onClick={() => go('/sakerhet')}>
+            <span className="linje-namn">Larm</span>
+            <span className="linje-status">{s.alarm === 'off' ? 'Av' : s.alarm === 'perimeter' ? 'Skalskydd' : 'Fullt larm'}</span>
+          </button>
+          <Switch on={s.alarm !== 'off'} label={s.alarm === 'off' ? 'Slå på larmet' : 'Stäng av larmet'} onToggle={() => setAlarm(s.alarm === 'off' ? 'full' : 'off')} />
+        </div>
+        <button className="linje linje-lank" onClick={() => go('/huset')}>
+          <span className="linje-namn">Visa huset i 3D</span>
+          <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />
+        </button>
+      </div>
 
       {open && <RoomModal room={open.room} sel={open.sel} onClose={() => setOpen(null)} />}
     </div>
