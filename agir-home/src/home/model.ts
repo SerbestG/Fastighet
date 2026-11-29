@@ -97,6 +97,7 @@ export const PLACEMENTS: Placement[] = [
   p('k1', 'lock', 'entre', 322, 205, 'Ytterdörr', 'Smart lås'),
   p('r2', 'relay', 'altan', 200, 270, 'Utebelysning', 'Agir Relä R1'),
   p('c1', 'camera', 'altan', 318, 255, 'Kamera'),
+  p('e1', 'charger', 'altan', 262, 300, 'Laddbox', 'Agir Laddbox'),
 ];
 
 const S = (on: boolean, value: number, extra: Partial<DeviceState> = {}): DeviceState => ({ on, value, ...extra });
@@ -109,6 +110,7 @@ export const INITIAL_STATES: DeviceStates = {
   l3: S(false, 80, { tone: 'neutral' }), r1: S(false, 0), h3: S(true, 23, { mode: 'comfort', reading: 22.6 }), s1: S(true, 0, { battery: 97 }),
   l4: S(true, 30, { tone: 'warm' }), mo1: S(true, 2, { lux: 12, battery: 99 }), bt1: S(true, 0, { mode: 'allt-av', battery: 100 }), k1: S(true, 0),
   r2: S(false, 0), c1: S(true, 0),
+  e1: S(true, 80, { mode: 'smart' }),
 };
 
 /** Standardläge för en ny enhet av ett visst slag. */

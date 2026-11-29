@@ -7,7 +7,13 @@ import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { go, query } from '../router';
 import { allPlacements, applyScene, placement, sceneById, setAlarm, setDevice, snooze, useApp, type AppState } from '../state/store';
-import { deviceStatus, fmtNum, fmtTemp, indoorTemp } from '../state/derived';
+import { deviceStatus, fmtNum, fmtTemp, indoorTemp, PRICE_CURVE } from '../state/derived';
+
+/** Billigaste timmarna i natt, t.ex. "02–05". */
+const cheap = () => {
+  const s = PRICE_CURVE.map((p, h) => ({ p, h })).sort((a, b) => a.p - b.p).slice(0, 3).map((x) => x.h).sort((a, b) => a - b);
+  return `${String(s[0]).padStart(2, '0')}–${String(s[s.length - 1] + 1).padStart(2, '0')}`;
+};
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -41,6 +47,7 @@ export function Hem() {
   });
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
+  const charger = P.find((p) => p.kind === 'charger');
   const locked = lock ? !!s.devices[lock.id]?.on : true;
   const [whole, dec] = fmtNum(Math.round(indoorTemp(s) * 10) / 10, 1).split(',');
 
@@ -48,7 +55,7 @@ export function Hem() {
     <div className="skarm lista-skarm hem4">
       <header className="hem4-topp">
         <span className={'hem4-rad' + (ins.urgent ? ' varn' : '')}>{HOME.name} · {ins.urgent ? 'Behöver åtgärdas' : 'Allt är lugnt'}</span>
-        <h1>{greeting()}</h1>
+        <h1>{greeting()}{s.ownerName ? `, ${s.ownerName}` : ''}</h1>
       </header>
 
       <div className="hem4-siffra" aria-label={`${fmtTemp(indoorTemp(s))} inne`}>
@@ -96,6 +103,19 @@ export function Hem() {
             <Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />
           </div>
         )}
+        {charger && s.devices[charger.id] && (() => {
+          const d = s.devices[charger.id];
+          const charging = d.mode !== 'pause';
+          return (
+            <div className="linje">
+              <button className="linje-main" onClick={() => setOpen({ room: charger.room, sel: charger.id })}>
+                <span className="linje-namn">Laddbox</span>
+                <span className="linje-status">{!d.on ? 'Ingen bil' : d.mode === 'now' ? `Laddar nu · ${d.value} %` : d.mode === 'pause' ? 'Pausad' : `Smart · ${cheap()} · ${d.value} %`}</span>
+              </button>
+              <Switch on={charging} label={charging ? 'Pausa laddningen' : 'Starta smart laddning'} onToggle={() => setDevice(charger.id, { mode: charging ? 'pause' : 'smart' })} />
+            </div>
+          );
+        })()}
         <div className="linje">
           <button className="linje-main" onClick={() => go('/sakerhet')}>
             <span className="linje-namn">Larm</span>

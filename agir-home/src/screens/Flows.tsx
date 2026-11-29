@@ -152,6 +152,7 @@ const TILES: [number, number, number, number, boolean][] = [[0, 23, 135, 224, fa
 export function Valkommen() {
   const [step, setStep] = useState(0);
   const [wake, setWake] = useState(getState().wake);
+  const [namn, setNamn] = useState(getState().ownerName);
   const [temp, setTemp] = useState(getState().comfort);
   const [pref, setPref] = useState({ borta: true, natt: true, sol: true });
   const [inv, setInv] = useState({ sambo: true, barn: false, gast: false });
@@ -169,7 +170,7 @@ export function Valkommen() {
       addAutomation('Mjuk väckning', `${at} · sovrummet tonas upp inför ${wake}`, `time:${at}`, ['wake']);
     }
     patchApp({
-      onboarded: true, wake, comfort: temp,
+      onboarded: true, wake, comfort: temp, ownerName: namn.trim().split(/\s+/)[0] ?? '',
       automations: getState().automations.map((a) => (a.id === 'a1' ? { ...a, on: pref.natt } : a.id === 'a2' ? { ...a, on: pref.borta } : a)),
     });
     go('/', { replace: true });
@@ -201,6 +202,11 @@ export function Valkommen() {
           <span className="valk-kicker">{HOME.name} · {HOME.area}</span>
           <h1 className="valk-h1">Välkommen hem</h1>
           <span className="valk-ingress">Ditt hem är redan smart. {allPlacements(getState()).length} enheter i {ROOMS.length} rum är installerade och testade.</span>
+          <label className="falt valk-namn">
+            <span className="mini-label">VAD HETER DU?</span>
+            <input className="agir-input" id="fornamn" value={namn} onChange={(e) => setNamn(e.target.value)} placeholder="Förnamn" autoComplete="given-name" enterKeyHint="next"
+              onKeyDown={(e) => { if (e.key === 'Enter') next(); }} />
+          </label>
           <div className="flex1" />
           <button className="knapp-stor tryck" onClick={next}>Kom igång</button>
           <span className="valk-fot">Tar under en minut</span>

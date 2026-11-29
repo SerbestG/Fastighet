@@ -116,6 +116,7 @@ export function insightFor(s: AppState, ctx: Context): Insight {
     case 'klimat':
       return { id: 'klimat', text: `${fmtTemp(indoorTemp(s))} inne. Golvvärmen går helst ${hh(c.from)}–${hh(c.to)}, när elen kostar ${ore(c.price)}.` };
     case 'energi':
+      if (charger && d[charger.id]?.on && d[charger.id].mode === 'smart') return { id: 'energi', text: `Bilen laddas ${hh(c.from)}–${hh(c.to)} när elen kostar ${ore(c.price)}. Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.` };
       return { id: 'energi', text: `Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu. Elen är billigast ${hh(c.from)}–${hh(c.to)}, då lägger jag golvvärmen.` };
     case 'sakerhet':
       if (s.alarm === 'full') return { id: 'larm-full', text: 'Fullt larm är på. Rörelse i huset larmar direkt till dig.' };

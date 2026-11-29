@@ -178,6 +178,9 @@ export function Installningar() {
       </nav>
       <SectionLabel>Visning</SectionLabel>
       <div className="rader">
+        <Row label="Ditt namn" sub="Står i hälsningen på Hem" right={
+          <input className="agir-input namnfalt" id="namn" aria-label="Ditt namn" value={s.ownerName} placeholder="Förnamn" autoComplete="given-name"
+            onChange={(e) => patchApp({ ownerName: e.target.value.slice(0, 24) })} />} />
         <Row label="Visa huset ovanifrån" sub="Platt 2D-ritning i stället för 3D" right={<Switch on={s.view.mode === '2d'} label="Visa huset ovanifrån" onToggle={() => setView({ mode: s.view.mode === '2d' ? '3d' : '2d' })} />} />
       </div>
 

@@ -43,6 +43,8 @@ export interface AppState {
   members: Member[];
   perms: Record<string, Record<PermKey, boolean>>;
   onboarded: boolean;
+  /** Förnamnet på den som äger appen – står i hälsningen. Frågas i välkomstguiden. */
+  ownerName: string;
   wake: string;
   comfort: number;
   dismissed: string[];
@@ -85,14 +87,14 @@ const DEFAULT: AppState = {
     du: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
   },
 
-  onboarded: false, wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor'], snooze: {}, timers: {}, autoLockAt: null, local: {},
+  onboarded: false, ownerName: '', wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor'], snooze: {}, timers: {}, autoLockAt: null, local: {},
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local'];
 
 function loadApp(): AppState {
   try {
