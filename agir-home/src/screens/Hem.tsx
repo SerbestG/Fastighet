@@ -7,13 +7,9 @@ import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { go, query } from '../router';
 import { allPlacements, applyScene, placement, sceneById, setAlarm, setDevice, snooze, useApp, type AppState } from '../state/store';
-import { deviceStatus, fmtNum, fmtTemp, indoorTemp, PRICE_CURVE } from '../state/derived';
+import { deviceStatus, fmtNum, fmtTemp, indoorTemp, cheapestWindow } from '../state/derived';
 
-/** Billigaste timmarna i natt, t.ex. "02–05". */
-const cheap = () => {
-  const s = PRICE_CURVE.map((p, h) => ({ p, h })).sort((a, b) => a.p - b.p).slice(0, 3).map((x) => x.h).sort((a, b) => a - b);
-  return `${String(s[0]).padStart(2, '0')}–${String(s[s.length - 1] + 1).padStart(2, '0')}`;
-};
+const cheap = () => cheapestWindow().label;
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -60,7 +56,7 @@ export function Hem() {
 
       <div className="hem4-siffra" aria-label={`${fmtTemp(indoorTemp(s))} inne`}>
         <span>{whole}<small>,{dec ?? '0'}</small></span><sup>°</sup>
-        <span className="hem4-ute">inne<br />{fmtTemp(s.outdoor)} ute</span>
+        <span className="hem4-ute">inne{s.outdoor !== null && <><br />{fmtTemp(s.outdoor)} ute</>}</span>
       </div>
 
       <div className="hem4-agir">

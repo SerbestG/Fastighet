@@ -4,7 +4,7 @@ import type { ButtonAction, ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
 import { BUTTON_ACTIONS, placement, pressButton, setDevice, useApp } from '../state/store';
-import { clock, devicePower, fmtKw, fmtNum, fmtTemp, PRICE_CURVE } from '../state/derived';
+import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
 import { Icon } from './Icon';
 import { Pills, Switch } from './ui';
@@ -36,10 +36,7 @@ function TimerChip({ until, onSet }: { until?: number; onSet: (at: number | unde
   );
 }
 
-const cheapWindow = () => {
-  const s = PRICE_CURVE.map((p, h) => ({ p, h })).sort((a, b) => a.p - b.p).slice(0, 3).map((x) => x.h).sort((a, b) => a - b);
-  return `${String(s[0]).padStart(2, '0')}–${String(s[s.length - 1] + 1).padStart(2, '0')}`;
-};
+const cheapWindow = () => { const c = cheapestWindow(); return `${c.when} ${c.label}`; };
 
 export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const s = useApp((x) => x);

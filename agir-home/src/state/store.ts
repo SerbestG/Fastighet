@@ -5,6 +5,7 @@ import { defaultState, HOME, isLightLike, PLACEMENTS, ROOMS, roomById, type Floo
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
 import { toast } from '../components/toast';
 import { reloadTo } from '../router';
+import { fetchOutdoor, fetchPrices, geocode, type Place, type Region } from '../live';
 
 export type EventCat = 'sak' | 'klim' | 'energi' | 'agir';
 export interface HomeEvent {
@@ -33,7 +34,11 @@ export interface AppState {
   source: string;
   devices: DeviceStates;
   alarm: AlarmMode;
-  outdoor: number;
+  /** Utetemperatur från vädret för hemmets ort – null tills en ort är vald och vädret hämtats. */
+  outdoor: number | null;
+  place: Place | null;
+  region: Region;
+  prices: { today: number[] | null; tomorrow: number[] | null; at: number };
   price: number;
   scene: string | null;
   lightScene: string | null;
@@ -71,7 +76,7 @@ const SEED_EVENTS: HomeEvent[] = [
 ];
 
 const DEFAULT: AppState = {
-  ready: false, online: true, source: '', devices: {}, alarm: 'off', outdoor: -3, price: 0.42,
+  ready: false, online: true, source: '', devices: {}, alarm: 'off', outdoor: null, place: null, region: 'SE3', prices: { today: null, tomorrow: null, at: 0 }, price: 0.42,
   scene: 'hemma', lightScene: 'dag', extra: [], events: SEED_EVENTS,
   automations: [
     { id: 'a1', name: 'Godnatt', sub: '23:00 · släck, lås och sänk värmen i sovrummet', on: true },
@@ -94,7 +99,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region'];
 
 function loadApp(): AppState {
   try {
@@ -146,6 +151,8 @@ export async function boot() {
     for (const [id, at] of Object.entries(state.timers)) if (devices[id]) devices[id] = { ...devices[id], timerUntil: at };
     set({ ready: true, source: adapter.label, devices, alarm: snap.alarm, outdoor: snap.outdoor ?? state.outdoor, price: snap.pricePerKwh ?? state.price });
     resumeTimers();
+    void refreshLive();
+    window.setInterval(() => void refreshLive(), 15 * 60000);
     // iOS pausar sidan i bakgrunden – kör det som hunnit gå ut när appen öppnas igen.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeTimers(); });
   } catch {
@@ -461,4 +468,32 @@ export function saveScene(label: string, ids: string[], dot: string) {
 
 export function deleteScene(id: string) {
   set((s) => ({ customScenes: s.customScenes.filter((x) => x.id !== id), scene: s.scene === id ? null : s.scene, lightScene: s.lightScene === id ? null : s.lightScene }));
+}
+
+/* ---------- riktiga data: spotpris och väder ---------- */
+
+/** Hämtar dagens och morgondagens spotpris samt utetemperaturen. Misslyckas något behålls det gamla. */
+export async function refreshLive() {
+  const today = new Date(), tomorrow = new Date(Date.now() + 86400000);
+  try {
+    const [a, b] = await Promise.all([fetchPrices(state.region, today), fetchPrices(state.region, tomorrow).catch(() => null)]);
+    set({ prices: { today: a?.hours ?? null, tomorrow: b?.hours ?? null, at: Date.now() } });
+  } catch { /* offline eller spärrat – appen räknar med ett typiskt dygn */ }
+  if (state.place) {
+    try { set({ outdoor: Math.round((await fetchOutdoor(state.place)) * 10) / 10 }); } catch { /* behåll senaste */ }
+  }
+}
+
+export function setRegion(region: Region) {
+  set({ region, prices: { today: null, tomorrow: null, at: 0 } });
+  void refreshLive();
+}
+
+/** Sätter hemmets ort för vädret. Returnerar ortens namn, eller null om den inte hittades. */
+export async function setPlace(name: string) {
+  const p = await geocode(name);
+  if (!p) return null;
+  set({ place: p, outdoor: null });
+  void refreshLive();
+  return p.name;
 }

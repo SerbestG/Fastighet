@@ -2,7 +2,7 @@ import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { allPlacements, applyScene, getState, logEvent, setAlarm, setDevice, setMany } from '../state/store';
-import { PRICE_CURVE, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
+import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export interface Reply { title: string; detail: string }
 
@@ -77,8 +77,8 @@ export function handle(input: string): Reply {
     return { title: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.`, detail: `Ungefär ${Math.round(kwhToday(s))} kWh idag. Hur mycket ni sparar kan jag räkna ut när jag har följt huset en månad.` };
   }
   if (/elpris|kostar elen|elen kostar|billig/.test(t)) {
-    const min = Math.min(...PRICE_CURVE), h = PRICE_CURVE.indexOf(min);
-    return { title: `${fmtNum(priceNow(), 2)} kr/kWh just nu.`, detail: `Billigast i natt runt ${String(h).padStart(2, '0')}:00, ${Math.round(min * 100)} öre. Då lägger jag golvvärmen.` };
+    const c = cheapestWindow(), live = priceHours().live;
+    return { title: `${fmtNum(priceNow(), 2)} kr/kWh just nu.`, detail: `${live ? 'Spotpris' : 'Uppskattat'}, exkl. moms och nät. Billigast ${c.when} ${c.label}, ${Math.round(c.price * 100)} öre. Då lägger jag golvvärmen${allPlacements(s).some((p) => p.kind === 'charger') ? ' och laddningen' : ''}.` };
   }
 
   if (/vatt(en|n)/.test(t)) {
@@ -131,11 +131,11 @@ export function handle(input: string): Reply {
       const temp = (id: string) => s.devices[id]?.reading ?? 21;
       if (rooms.length) {
         const r = heats.map((h) => `${fmtTemp(temp(h.id))} i ${roomName(h.room)}`).join(', ');
-        return { title: r[0].toUpperCase() + r.slice(1) + '.', detail: `Ute är det ${fmtTemp(s.outdoor)}.` };
+        return { title: r[0].toUpperCase() + r.slice(1) + '.', detail: s.outdoor !== null ? `Ute är det ${fmtTemp(s.outdoor)}.` : '' };
       }
       const sorted = [...heats].sort((a, b) => temp(b.id) - temp(a.id));
       const hi = sorted[0], lo = sorted[sorted.length - 1];
-      return { title: `${fmtTemp(indoorTemp(s))} inne.`, detail: `Varmast i ${roomName(hi.room)} ${fmtTemp(temp(hi.id))}, svalast i ${roomName(lo.room)} ${fmtTemp(temp(lo.id))}. Ute är det ${fmtTemp(s.outdoor)}.` };
+      return { title: `${fmtTemp(indoorTemp(s))} inne.`, detail: `Varmast i ${roomName(hi.room)} ${fmtTemp(temp(hi.id))}, svalast i ${roomName(lo.room)} ${fmtTemp(temp(lo.id))}.${s.outdoor !== null ? ` Ute är det ${fmtTemp(s.outdoor)}.` : ''}` };
     }
     const delta = /varmare|höj/.test(t) ? 1 : /kallare|sänk/.test(t) ? -1 : 0;
     const patch = (st: DeviceState): Partial<DeviceState> => ({ on: true, mode: 'comfort', value: Math.max(15, Math.min(30, n !== null ? Math.round(n * 2) / 2 : st.value + delta)) });

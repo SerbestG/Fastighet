@@ -4,10 +4,11 @@ import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, toggleAutomation, togglePerm,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
-import { clock } from '../state/derived';
+import { clock, fmtTemp } from '../state/derived';
+import { REGIONS, type Region } from '../live';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
 
@@ -130,13 +131,33 @@ export function Hushallet() {
 
 /* ---------------- Inställningar ---------------- */
 
+function OrtRad() {
+  const place = useApp((x) => x.place);
+  const outdoor = useApp((x) => x.outdoor);
+  const [v, setV] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const spara = async () => {
+    if (!v.trim()) return;
+    setMsg('Söker …');
+    try { const n = await setPlace(v.trim()); setMsg(n ? null : 'Hittade ingen ort med det namnet'); if (n) { setV(''); toast(`Vädret hämtas nu för ${n}.`); } }
+    catch { setMsg('Kunde inte söka just nu'); }
+  };
+  return (
+    <Row label="Ort" sub={msg ?? (place ? `${place.name}${outdoor !== null ? ` · ${fmtTemp(outdoor)} ute` : ''}` : 'För riktig utetemperatur')} right={
+      <form onSubmit={(e) => { e.preventDefault(); void spara(); }}>
+        <input className="agir-input namnfalt" id="ort" aria-label="Ort" value={v} placeholder={place ? 'Byt ort' : 'T.ex. Hudiksvall'} enterKeyHint="search"
+          onChange={(e) => setV(e.target.value.slice(0, 40))} onBlur={() => void spara()} />
+      </form>} />
+  );
+}
+
 export function Installningar() {
   const s = useApp((x) => x);
   const n = allPlacements(s).length;
   const ha = loadHAConfig();
   const [sure, setSure] = useState(false);
   const menu: [string, IconName, string, string][] = [
-    ['/hushallet', 'people', 'Hushållet', `${s.members.length} personer · 1 gäst`],
+    ['/hushallet', 'people', 'Hushållet', `${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'}`],
     ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · ${ROOMS.length} rum · batteri och signal`],
     ['/automationer', 'clock', 'Automationer', `${s.automations.filter((a) => a.on).length} aktiva`],
     ['/anslut', 'home', 'Home Assistant', ha ? `Ansluten · ${Object.keys(ha.map).length} riktiga enheter` : 'Koppla in riktiga enheter'],
@@ -152,21 +173,6 @@ export function Installningar() {
     <div className="skarm lista-skarm">
       <Header title="Inställningar" status={`${HOME.name} · ${n} enheter · ${s.online ? 'allt online' : 'offline'}`} />
       <div className="mellan" />
-      {s.update !== 'klar' && (
-        <div className="tip in">
-          <div className="tip-body upd">
-            <Icon name="download" size={26} color="#C9CACD" />
-            <div className="upd-text">
-              <span className="upd-titel">Ny uppdatering</span>
-              <span className="tip-text dim">{s.update === 'natt' ? 'Agir Hub 2.4 installeras i natt kl 03:00. Allt fungerar som vanligt under tiden.' : 'Agir Hub 2.4 finns. Bättre elprisprognoser, snabbare lås och stöd för fler laddboxar.'}</span>
-            </div>
-          </div>
-          <div className="tip-knappar">
-            <button className="tryck" onClick={() => patchApp({ update: 'natt' })}>{s.update === 'natt' ? 'Planerad 03:00 ✓' : 'Installera i natt'}</button>
-            <button className="tryck tip-nej" onClick={() => { patchApp({ update: 'klar' }); toast('Agir Hub är uppdaterad till 2.4.'); }}>Installera nu</button>
-          </div>
-        </div>
-      )}
       <nav className="meny-lista">
         {menu.map(([to, icon, label, sub]) => (
           <Link key={label} to={to} className="meny-rad tryck">
@@ -181,6 +187,11 @@ export function Installningar() {
         <Row label="Ditt namn" sub="Står i hälsningen på Hem" right={
           <input className="agir-input namnfalt" id="namn" aria-label="Ditt namn" value={s.ownerName} placeholder="Förnamn" autoComplete="given-name"
             onChange={(e) => patchApp({ ownerName: e.target.value.slice(0, 24) })} />} />
+        <Row label="Elområde" sub="För riktiga spotpriser" right={
+          <select className="agir-input namnfalt" aria-label="Elområde" value={s.region} onChange={(e) => setRegion(e.target.value as Region)}>
+            {REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>} />
+        <OrtRad />
         <Row label="Visa huset ovanifrån" sub="Platt 2D-ritning i stället för 3D" right={<Switch on={s.view.mode === '2d'} label="Visa huset ovanifrån" onToggle={() => setView({ mode: s.view.mode === '2d' ? '3d' : '2d' })} />} />
       </div>
 

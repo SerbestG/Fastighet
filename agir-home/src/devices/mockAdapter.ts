@@ -36,7 +36,7 @@ export class MockAdapter implements DeviceAdapter {
       if (s.signal === undefined) s.signal = 58 + ([...id].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 40);
     }
     this.timer = window.setInterval(() => this.tick(), 6000);
-    return { devices: structuredClone(this.state.devices), alarm: this.state.alarm, outdoor: -3, pricePerKwh: 0.42 };
+    return { devices: structuredClone(this.state.devices), alarm: this.state.alarm };
   }
 
   disconnect() { window.clearInterval(this.timer); }

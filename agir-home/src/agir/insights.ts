@@ -1,7 +1,7 @@
 import { roomById } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { allPlacements, applyScene, logEvent, setDevice, type AppState } from '../state/store';
-import { PRICE_CURVE, fmtNum, fmtTemp, indoorTemp, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
+import { cheapestWindow, fmtNum, fmtTemp, indoorTemp, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export type Context = 'hem' | 'kontroller' | 'ljus' | 'klimat' | 'energi' | 'sakerhet';
 
@@ -13,12 +13,8 @@ export interface Insight {
   urgent?: boolean;
 }
 
-const cheapestHours = () => {
-  const sorted = PRICE_CURVE.map((p, h) => ({ p, h })).sort((a, b) => a.p - b.p).slice(0, 3).map((x) => x.h).sort((a, b) => a - b);
-  return { from: sorted[0], to: sorted[sorted.length - 1] + 1, price: Math.min(...PRICE_CURVE) };
-};
+const cheapestHours = () => cheapestWindow();
 const ore = (kr: number) => Math.round(kr * 100) + ' öre';
-const hh = (h: number) => String(h).padStart(2, '0');
 
 /**
  * Agir tittar på hemmet just nu och väljer det viktigaste att säga.
@@ -59,7 +55,7 @@ export function insightFor(s: AppState, ctx: Context): Insight {
   if (charger && d[charger.id]?.mode === 'now' && price > 0.9) {
     const c = cheapestHours();
     out.push({ id: 'dyrladd', prio: 70, ctx: ['hem', 'energi'],
-      text: `Elen kostar ${fmtNum(price, 2)} kr just nu. Laddar jag i stället ${hh(c.from)}–${hh(c.to)} sparar ni ungefär ${Math.round((price - c.price) * 30)} kr.`,
+      text: `Elen kostar ${fmtNum(price, 2)} kr just nu. Laddar jag i stället ${c.when} ${c.label} sparar ni ungefär ${Math.round((price - c.price) * 30)} kr.`,
       action: { label: 'Ladda smart', run: () => setDevice(charger.id, { mode: 'smart' }) } });
   }
 
@@ -114,10 +110,10 @@ export function insightFor(s: AppState, ctx: Context): Insight {
     case 'ljus':
       return { id: 'ljus', text: litNow.length ? `Det lyser i ${list(litRooms)}. Säg "gör det mysigt" så dämpar jag.` : 'Allt ljus är släckt.' };
     case 'klimat':
-      return { id: 'klimat', text: `${fmtTemp(indoorTemp(s))} inne. Golvvärmen går helst ${hh(c.from)}–${hh(c.to)}, när elen kostar ${ore(c.price)}.` };
+      return { id: 'klimat', text: `${fmtTemp(indoorTemp(s))} inne. Golvvärmen går helst ${c.when} ${c.label}, när elen kostar ${ore(c.price)}.` };
     case 'energi':
-      if (charger && d[charger.id]?.on && d[charger.id].mode === 'smart') return { id: 'energi', text: `Bilen laddas ${hh(c.from)}–${hh(c.to)} när elen kostar ${ore(c.price)}. Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.` };
-      return { id: 'energi', text: `Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu. Elen är billigast ${hh(c.from)}–${hh(c.to)}, då lägger jag golvvärmen.` };
+      if (charger && d[charger.id]?.on && d[charger.id].mode === 'smart') return { id: 'energi', text: `Bilen laddas ${c.when} ${c.label} när elen kostar ${ore(c.price)}. Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.` };
+      return { id: 'energi', text: `Huset drar ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu. Elen är billigast ${c.when} ${c.label}, då lägger jag golvvärmen.` };
     case 'sakerhet':
       if (s.alarm === 'full') return { id: 'larm-full', text: 'Fullt larm är på. Rörelse i huset larmar direkt till dig.' };
       if (s.alarm === 'perimeter') return { id: 'larm-skal', text: 'Skalskyddet är på. Dörrar och fönster larmar, ni kan röra er fritt inne.' };
