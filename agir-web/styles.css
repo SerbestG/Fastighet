@@ -247,3 +247,40 @@ details p { padding: 0 0 24px; color: var(--dim); max-width: 64ch; }
   .anim .in { opacity: 0; transform: translateY(18px); transition: opacity 800ms ease, transform 800ms cubic-bezier(.2, .7, .2, 1); }
   .anim .in.syns { opacity: 1; transform: none; }
 }
+
+/* Prisräknare */
+.raknare { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 16px; margin-top: 48px; align-items: start; }
+.r-val { background: var(--elfenben); border: 1px solid var(--linje); border-radius: 2px; padding: 8px 28px 12px; }
+.r-etikett { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sten); }
+.r-snabb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 18px 0; border-bottom: 1px solid var(--linje); }
+.r-snabb .r-etikett { margin-right: 8px; }
+.r-snabb button { min-height: 40px; padding: 0 14px; border: 1px solid var(--linje); border-radius: 2px; background: transparent; font: inherit; font-size: 14px; color: var(--text); cursor: pointer; }
+.r-snabb button.is-on { background: var(--grafit); border-color: var(--grafit); color: var(--elfenben); }
+.r-rad { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--linje); }
+.r-rad:last-child { border-bottom: none; }
+.r-rad b { font-weight: 500; font-size: 16px; }
+.r-rad small { grid-column: 1; font-size: 14px; color: var(--dim); }
+.r-styr { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
+.r-styr button { width: 44px; height: 44px; border: 1px solid var(--linje); border-radius: 2px; background: transparent; font: inherit; font-size: 20px; color: var(--text); cursor: pointer; }
+.r-styr button:disabled { opacity: 0.35; cursor: default; }
+.r-styr output { min-width: 40px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+.r-vaxla { width: 52px; height: 30px; border-radius: 2px; border: none; padding: 3px; background: var(--linje); cursor: pointer; }
+.r-vaxla span { display: block; width: 24px; height: 24px; border-radius: 1px; background: #fff; transition: transform 200ms; }
+.r-vaxla[aria-checked="true"] { background: var(--grafit); }
+.r-vaxla[aria-checked="true"] span { transform: translateX(22px); background: var(--sand); }
+.r-summa { position: sticky; top: 92px; background: var(--grafit); color: var(--elfenben); border-radius: 2px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.r-summa .r-etikett { color: var(--sand); }
+.r-total { font-size: clamp(44px, 5vw, 64px); font-weight: 300; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.r-delar { margin: 6px 0 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; font-size: 14px; border-top: 1px solid var(--linje-m); padding-top: 14px; }
+.r-delar dt { color: #B9AF9E; }
+.r-delar dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r-delar .r-minus { color: var(--sand); }
+.r-delar .r-sum { border-top: 1px solid var(--linje-m); padding-top: 8px; color: var(--elfenben); }
+.r-not { font-size: 13px; color: #9A9183 !important; }
+@media (max-width: 900px) { .raknare { grid-template-columns: minmax(0, 1fr); } .r-summa { position: static; } }
+@media (max-width: 520px) { .r-val { padding: 4px 18px 8px; } .r-styr button { width: 40px; height: 40px; } }
+.r-styr .r-vaxla { width: 52px; height: 30px; padding: 3px; font-size: 0; border: none; }
+.nw { white-space: nowrap; }
+.r-flyt { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px var(--gutter) calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--grafit); color: var(--elfenben); text-decoration: none; box-shadow: 0 -10px 30px -12px rgba(0, 0, 0, 0.4); }
+.r-flyt span { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--sand); }
+.r-flyt b { font-size: 24px; font-weight: 400; font-variant-numeric: tabular-nums; }

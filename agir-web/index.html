@@ -26,7 +26,7 @@
       <a href="#appen">Appen</a>
       <a href="#energi">Energi</a>
       <a href="#sa-gar-det-till">Så går det till</a>
-      <a href="#paket">Paket</a>
+      <a href="#pris">Pris</a>
       <a href="#elektriker">För elektriker</a>
       <a href="#fragor">Frågor</a>
     </nav>
@@ -244,8 +244,38 @@
         <a href="#boka" class="knapp morkk" data-paket="Hela huset">Boka hembesök</a>
       </article>
     </div>
-    <p class="paket-not">Hembesöket är kostnadsfritt. ROT-avdrag gäller för arbetet.</p>
+    <p class="paket-not">Hembesöket är kostnadsfritt. ROT-avdrag gäller för arbetet. <a href="#pris">Räkna på ditt hem</a></p>
   </div>
+</section>
+
+
+<section class="band" id="pris" style="background:var(--kalk)">
+  <div class="inre">
+    <div class="in" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px 64px;align-items:end">
+      <div><p class="etikett">Vad kostar det?</p><h2 style="margin-top:14px">Räkna på ditt hem.</h2></div>
+      <p class="ingress">Välj vad du vill styra så ser du ungefär vad det kostar, med produkter, elektrikerns arbete och ROT-avdrag. Det exakta priset får du efter hembesöket.</p>
+    </div>
+    <div class="raknare in">
+      <div class="r-val">
+        <div class="r-snabb" role="group" aria-label="Börja från">
+          <span class="r-etikett">Börja från</span>
+          <button type="button" data-preset="ljus">Ljus</button>
+          <button type="button" data-preset="hem" class="is-on">Hem</button>
+          <button type="button" data-preset="huset">Hela huset</button>
+          <button type="button" data-preset="djurhuden">Som Djurhuden 8</button>
+        </div>
+        <div id="r-rader"></div>
+      </div>
+      <aside class="r-summa" aria-live="polite">
+        <span class="r-etikett">Ungefärligt pris efter ROT</span>
+        <b class="r-total" id="r-total">–</b>
+        <dl class="r-delar" id="r-delar"></dl>
+        <a href="#boka" class="knapp fylld" id="r-boka">Boka hembesök med det här</a>
+        <p class="r-not">Inklusive moms, Agir Hub och appen. Appen kostar inget i månaden. Uppskattning – fast pris efter hembesöket.</p>
+      </aside>
+    </div>
+  </div>
+  <a href="#r-total" class="r-flyt" id="r-flyt" hidden><span>Ungefär efter ROT</span><b id="r-flyt-summa">–</b></a>
 </section>
 
 <section class="band mork" id="elektriker">
@@ -275,7 +305,7 @@
       <details><summary>Fungerar det med Apple Hem, Google Home eller Home Assistant?</summary><p>Agir bygger på Matter, den öppna standarden för smarta hem, så enheterna kan även visas i Apple Hem och Google Home. Har du Home Assistant kan Agir Home kopplas till det direkt.</p></details>
       <details><summary>Kan hela familjen använda appen?</summary><p>Ja. Bjud in med en kod, så får alla samma hem, scener och scheman i sina telefoner. Du bestämmer vad barn och gäster får styra.</p></details>
       <details><summary>Var lagras mina data?</summary><p>Inom EU. Kameror och röst behandlas lokalt i huset, och inget delas med någon annan.</p></details>
-      <details><summary>Vad kostar det?</summary><p>Det beror på hur stort huset är och vad du vill styra. Efter hembesöket får du ett fast pris med allt inräknat, och ROT-avdraget dras direkt på arbetet.</p></details>
+      <details><summary>Vad kostar det?</summary><p>Det beror på hur stort huset är och vad du vill styra. Prova räknaren ovan för ett ungefärligt pris. Efter hembesöket får du ett fast pris med allt inräknat, och ROT-avdraget dras direkt på fakturan.</p></details>
     </div>
   </div>
 </section>
@@ -327,7 +357,7 @@
         <p style="margin-top:20px;max-width:34ch">Smarta hem som installeras av elektriker och sköter sig självt.</p>
       </div>
       <div><h4>Hemmet</h4><ul><li><a href="#omraden">Ljus</a></li><li><a href="#omraden">Klimat</a></li><li><a href="#omraden">Säkerhet</a></li><li><a href="#energi">Energi</a></li></ul></div>
-      <div><h4>Agir</h4><ul><li><a href="#sa-gar-det-till">Så går det till</a></li><li><a href="#paket">Paket</a></li><li><a href="#djurhuden">Djurhuden 8</a></li><li><a href="#fragor">Vanliga frågor</a></li></ul></div>
+      <div><h4>Agir</h4><ul><li><a href="#sa-gar-det-till">Så går det till</a></li><li><a href="#paket">Paket</a></li><li><a href="#pris">Pris</a></li><li><a href="#djurhuden">Djurhuden 8</a></li><li><a href="#fragor">Vanliga frågor</a></li></ul></div>
       <div><h4>Kontakt</h4><ul><li><a href="#boka">Boka hembesök</a></li><li><a href="#elektriker">För elektriker</a></li><li><a href="#appen">Appen</a></li></ul></div>
     </div>
     <div class="fot-botten"><span>© 2026 Nordic Agir</span><span>Data lagras inom EU</span></div>
