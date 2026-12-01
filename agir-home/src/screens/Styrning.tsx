@@ -5,7 +5,7 @@ import { toast } from '../components/toast';
 import { Dimmer, Kraft, TonKnapp } from '../components/Ljus';
 import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS, roomById, type Placement } from '../home/model';
-import { ROOM_PHOTO } from '../home/photos';
+import { roomPhoto } from '../home/photos';
 import { HOME_SCENES, type Scene } from '../home/scenes';
 import { back, go, query } from '../router';
 import {
@@ -94,7 +94,7 @@ export function ScenEditor() {
         return (
           <section key={r.id} className="scen-rum">
             <button className="scen-rum-huvud" onClick={() => setOpen(isOpen ? '' : r.id)} aria-expanded={isOpen}
-              style={ROOM_PHOTO[r.id] ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,0.85), rgba(10,10,10,0.35)), url(${ROOM_PHOTO[r.id]})` } : undefined}>
+              style={roomPhoto(s.photos, r.id) ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,0.85), rgba(10,10,10,0.35)), url(${roomPhoto(s.photos, r.id)})` } : undefined}>
               <span className="scen-rum-namn">{r.name}</span>
               <span className="scen-rum-antal">{n ? `${n} av ${dv.length}` : 'Inte med'}<Icon name="chevron" size={14} stroke={1.8} className={isOpen ? 'vrid' : ''} /></span>
             </button>
@@ -163,7 +163,7 @@ export function Scheman() {
           <div key={sc.id} className={'schemakort' + (sc.on ? '' : ' av')}>
             <button className="schemakort-text" onClick={() => go(`/schema-ny?id=${sc.id}`)}>
               <span className="schemakort-namn">{sc.name}</span>
-              <span className="schemakort-rad"><Icon name={sc.start.startsWith('sun') ? 'sun' : 'clock'} size={14} stroke={1.8} />Tänds {whenLabel(sc.start)}</span>
+              <span className="schemakort-rad"><Icon name={sc.start.startsWith('sun') ? 'sun' : 'clock'} size={14} stroke={1.8} />{sc.fade ? `Tonar upp ${sc.fade} min, fullt ${whenLabel(sc.start).toLowerCase()}` : `Tänds ${whenLabel(sc.start)}`}</span>
               <span className="schemakort-rad"><Icon name={sc.stop.startsWith('sun') ? 'sun' : 'clock'} size={14} stroke={1.8} />Släcks {whenLabel(sc.stop).toLowerCase()}</span>
               <span className="schemakort-fot">{daysLabel(sc.days)} · {sc.targets.map((id) => P.find((p) => p.id === id)?.name).filter(Boolean).join(', ')}</span>
             </button>
@@ -211,7 +211,21 @@ export function SchemaEditor() {
         <input className="stor-input" value={sc.name} onChange={(e) => up({ name: e.target.value.slice(0, 28) })} placeholder="Namn, t.ex. Fasad" aria-label="Schemats namn" />
       </div>
 
-      <NarVal label="Tänds" value={sc.start} onChange={(v) => up({ start: v })} />
+      <NarVal label={sc.fade ? 'Fullt ljus' : 'Tänds'} value={sc.start} onChange={(v) => up({ start: v })} />
+      <div className="linjer topp-luft">
+        <div className="linje">
+          <span className="linje-main statisk"><span className="linje-namn">Mjukt uppvaknande</span><span className="linje-status">{sc.fade ? `tonar upp ${sc.fade} min` : 'Av'}</span></span>
+          <Switch on={!!sc.fade} label="Mjukt uppvaknande" onToggle={() => up({ fade: sc.fade ? undefined : 20 })} />
+        </div>
+      </div>
+      {!!sc.fade && (
+        <>
+          <div className="hem4-scener" role="group" aria-label="Hur länge ljuset tonar upp">
+            {[10, 20, 30, 45].map((m) => <button key={m} className={'scenknapp' + (sc.fade === m ? ' is-on' : '')} aria-pressed={sc.fade === m} onClick={() => up({ fade: m })}>{m} min</button>)}
+          </div>
+          <p className="fotnot">Ljuset börjar svagt och varmt {sc.fade} minuter före och är fullt och neutralt på tiden – som en soluppgång.</p>
+        </>
+      )}
       <NarVal label="Släcks" value={sc.stop} onChange={(v) => up({ stop: v })} allowNever />
 
       <span className="sektion-rubrik">Dagar</span>

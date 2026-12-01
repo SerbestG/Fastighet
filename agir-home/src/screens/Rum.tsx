@@ -4,9 +4,10 @@ import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom, TonKnapp } from '../components/Ljus';
 import { isLightLike, roomById, type Placement } from '../home/model';
-import { ROOM_PHOTO } from '../home/photos';
+import { roomPhoto, ROOM_PHOTO, shrinkPhoto } from '../home/photos';
+import { toast } from '../components/toast';
 import { back, query } from '../router';
-import { allPlacements, setDevice, useApp, type AppState } from '../state/store';
+import { allPlacements, setDevice, setRoomPhoto, useApp, type AppState } from '../state/store';
 import { deviceStatus, fmtTemp } from '../state/derived';
 
 const ORDER: Record<string, number> = { light: 0, strip: 1, plug: 2, relay: 3, heat: 4, blind: 5, media: 6 };
@@ -23,12 +24,25 @@ export function Rum() {
   const dv = allPlacements(s).filter((p) => p.room === id).sort((a, b) => (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9));
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
-  const photo = ROOM_PHOTO[id];
+  const photo = roomPhoto(s.photos, id);
+  const own = !!s.photos[id];
+  const pick = async (f?: File) => {
+    if (!f) return;
+    try { if (setRoomPhoto(id, await shrinkPhoto(f))) toast(`Nytt foto för ${R.name}.`); }
+    catch { toast('Fotot gick inte att läsa. Prova ett annat.'); }
+  };
 
   return (
     <div className="skarm rum-skarm">
       <header className="rum-hero" style={photo ? { backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0) 30%, rgba(10,10,10,0.2) 60%, #0A0A0A 100%), url(${photo})` } : undefined}>
         <button className="rum-tillbaka" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={22} stroke={1.8} /></button>
+        <div className="rum-foto-knappar">
+          {own && ROOM_PHOTO[id] && <button className="rum-fotoknapp" onClick={() => setRoomPhoto(id, null)}>Agirs bild</button>}
+          <label className="rum-fotoknapp">
+            <Icon name="camera" size={16} stroke={1.8} />{own ? 'Byt foto' : 'Ta eget foto'}
+            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        </div>
         <div className="rum-hero-text">
           <span className="hem4-rad">{[R.area, temp, lamps.length ? `${lv.lit} av ${lamps.length} tända` : null].filter(Boolean).join(' · ')}</span>
           <h1>{R.name}</h1>

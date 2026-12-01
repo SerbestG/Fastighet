@@ -26,7 +26,9 @@ export interface HomeEvent {
 export interface Automation { id: string; name: string; sub: string; on: boolean; when?: string; dos?: string[]; lastRun?: number }
 
 /** Schema: tänd valda lampor vid en tid eller vid solen, och släck igen. start/stop: 'time:HH:MM' | 'sunset' | 'sunrise' | '' (aldrig). */
-export interface Schedule { id: string; name: string; on: boolean; targets: string[]; value: number; start: string; stop: string; days: number[]; lastStart?: number; lastStop?: number }
+export interface Schedule { id: string; name: string; on: boolean; targets: string[]; value: number; start: string; stop: string; days: number[]; lastStart?: number; lastStop?: number;
+  /** Mjukt uppvaknande: ljuset tonar upp så många minuter före starttiden, varmt till neutralt. */
+  fade?: number }
 /** Vad en knapp gör: 'toggle' | 'allt-av' | 'scene:<id>' | '' (inget). */
 export interface ButtonBinding { single: string; double: string; long: string }
 
@@ -66,6 +68,8 @@ export interface AppState {
   /** Inställningar som bara finns i appen (rörelsevakt, knappar). */
   local: Record<string, Partial<DeviceState>>;
   schedules: Schedule[];
+  /** Egna rumsfoton tagna i appen (data-URL), sparas för sig. */
+  photos: Record<string, string>;
   buttons: Record<string, ButtonBinding>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
@@ -81,6 +85,8 @@ const APP_KEY = 'agir.app.v2';
 const SEED_EVENTS: HomeEvent[] = [
   { id: 'start', at: Date.now() - 60000, cat: 'agir', title: `Agir Home installerat · ${HOME.name}`, sub: `${PLACEMENTS.length} enheter i ${ROOMS.length} rum är kopplade.` },
 ];
+
+const WAKE_SCHEDULE: Schedule = { id: 'sch-vakna', name: 'Mjukt uppvaknande', on: true, targets: ['l1'], value: 80, start: 'time:06:30', stop: 'time:08:00', days: [1, 2, 3, 4, 5], fade: 20 };
 
 const DEFAULT: AppState = {
   ready: false, online: true, source: '', devices: {}, alarm: 'off', outdoor: null, place: null, region: 'SE3', prices: { today: null, tomorrow: null, at: 0 }, price: 0.42,
@@ -99,12 +105,14 @@ const DEFAULT: AppState = {
     du: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
   },
 
-  onboarded: false, ownerName: '', wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor'], snooze: {}, timers: {}, autoLockAt: null, local: {},
+  onboarded: false, ownerName: '', wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor', 'mig-vakna'], snooze: {}, timers: {}, autoLockAt: null, local: {},
   schedules: [
+    WAKE_SCHEDULE,
     { id: 'sch1', name: 'Entré på morgonen', on: true, targets: ['l4'], value: 60, start: 'time:06:45', stop: 'time:08:30', days: [1, 2, 3, 4, 5] },
     { id: 'sch2', name: 'Utebelysning', on: true, targets: ['r2'], value: 100, start: 'sunset', stop: 'time:23:30', days: [0, 1, 2, 3, 4, 5, 6] },
   ],
   buttons: { bt1: { single: 'allt-av', double: 'scene:natt', long: '' } },
+  photos: {},
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
@@ -113,10 +121,32 @@ const DEFAULT: AppState = {
 
 const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons'];
 
+const PHOTO_KEY = 'agir.foto.v1';
+
+/** Nytt i senare versioner läggs till hos den som redan har appen. */
+function migrate(a: AppState): AppState {
+  if (!a.dismissed.includes('mig-vakna') && !a.schedules.some((x) => x.id === 'sch-vakna')) {
+    a = { ...a, schedules: [WAKE_SCHEDULE, ...a.schedules], dismissed: [...a.dismissed, 'mig-vakna'] };
+  }
+  return a;
+}
+
+/** Sparar ett eget foto för ett rum (null = tillbaka till Agirs bild). */
+export function setRoomPhoto(room: string, dataUrl: string | null) {
+  const photos = { ...state.photos };
+  if (dataUrl) photos[room] = dataUrl; else delete photos[room];
+  try { localStorage.setItem(PHOTO_KEY, JSON.stringify(photos)); }
+  catch { toast('Telefonen har inte plats för fler foton.'); return false; }
+  set({ photos });
+  return true;
+}
+
 function loadApp(): AppState {
   try {
     const raw = localStorage.getItem(APP_KEY);
-    if (raw) return { ...DEFAULT, ...JSON.parse(raw), ready: false, devices: {} };
+    const photos = (() => { try { return JSON.parse(localStorage.getItem(PHOTO_KEY) || '{}'); } catch { return {}; } })();
+    if (raw) return migrate({ ...DEFAULT, ...JSON.parse(raw), ready: false, devices: {}, photos });
+    return { ...DEFAULT, photos };
   } catch { /* börja om */ }
   return DEFAULT;
 }
@@ -491,10 +521,27 @@ function runSchedule(sc: Schedule, phase: 'start' | 'stop') {
   logEvent('agir', `Schema: ${sc.name}`, phase === 'start' ? `Tändes ${sc.targets.length > 1 ? `(${sc.targets.length} enheter)` : ''}`.trim() : 'Släcktes.', true);
 }
 
+/** Under uppvakningen: sätt ljuset efter hur långt in i tonningen vi är. */
+function fadeStep(sc: Schedule, now: Date) {
+  const at = resolveAt(sc.start, now);
+  if (!at || !sc.fade) return;
+  const [h, m] = at.split(':').map(Number);
+  const target = new Date(now); target.setHours(h, m, 0, 0);
+  const left = (target.getTime() - now.getTime()) / 60000;
+  if (left <= 0 || left > sc.fade) return;
+  const f = 1 - left / sc.fade;
+  const v = Math.max(1, Math.round(sc.value * f * f));
+  const P = allPlacements();
+  const patch = Object.fromEntries(sc.targets.filter((id) => { const p = P.find((x) => x.id === id); return p && isLightLike(p) && state.devices[id]?.value !== v; })
+    .map((id) => [id, { on: true, value: v, tone: f < 0.6 ? 'warm' as const : 'neutral' as const }]));
+  if (Object.keys(patch).length) setMany(patch);
+}
+
 function tickSchedules(now: Date) {
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   for (const sc of state.schedules) {
     if (!sc.on || !sc.days.includes(now.getDay())) continue;
+    if (sc.fade) fadeStep(sc, now);
     if (resolveAt(sc.start, now) === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
     if (sc.stop && resolveAt(sc.stop, now) === hm && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
   }

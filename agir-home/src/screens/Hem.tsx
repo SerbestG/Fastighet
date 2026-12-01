@@ -3,7 +3,7 @@ import { insightFor } from '../agir/insights';
 import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom } from '../components/Ljus';
-import { ROOM_PHOTO } from '../home/photos';
+import { roomPhoto } from '../home/photos';
 import { RoomModal } from '../components/RoomModal';
 import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { go, query } from '../router';
@@ -31,7 +31,7 @@ function RumsKort({ s, r }: { s: AppState; r: Room }) {
   return (
     <article className={'rumskort' + (lv.on ? ' is-on' : '')}>
       <button className="rumskort-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}
-        style={ROOM_PHOTO[r.id] ? { backgroundImage: `url(${ROOM_PHOTO[r.id]})` } : undefined} />
+        style={roomPhoto(s.photos, r.id) ? { backgroundImage: `url(${roomPhoto(s.photos, r.id)})` } : undefined} />
       <div className="rumskort-text">
         <button className="rumskort-huvud" onClick={() => go(`/rum?id=${r.id}`)}>
           <span className="rumskort-namn">{r.name}</span>
