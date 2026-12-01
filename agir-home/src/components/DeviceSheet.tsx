@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ButtonAction, ChargeMode, HeatMode } from '../devices/types';
+import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
-import { BUTTON_ACTIONS, placement, pressButton, setDevice, useApp } from '../state/store';
+import { actionLabel, buttonBinding, placement, setDevice, useApp } from '../state/store';
+import { go } from '../router';
 import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
 import { Icon } from './Icon';
@@ -128,17 +129,12 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   }
 
   if (p.kind === 'button') {
-    const mode = (d.mode as ButtonAction) ?? 'toggle';
+    const bind = buttonBinding(id);
     return (
       <>
         {head}
-        <span className="ark-text">{p.variant === 'rotary' ? 'Vrid för att dimra. Ett tryck gör:' : 'Ett tryck gör:'} · batteri {d.battery ?? 100} %</span>
-        <div className="knappval" role="group" aria-label="Vad knappen gör">
-          {BUTTON_ACTIONS.map((a) => (
-            <button key={a.id} className={'pill tryck' + (mode === a.id ? ' is-on' : '')} aria-pressed={mode === a.id} onClick={() => set({ mode: a.id })}>{a.label}</button>
-          ))}
-        </div>
-        <button className="knapp-acc tryck" onClick={() => pressButton(id)}>Testa knappen</button>
+        <span className="ark-text">Ett tryck: {actionLabel(bind.single)} · Dubbelklick: {actionLabel(bind.double)} · Långt tryck: {actionLabel(bind.long)} · batteri {d.battery ?? 100} %</span>
+        <button className="knapp-acc tryck" onClick={() => go('/knappar')}>Ändra vad knappen gör</button>
       </>
     );
   }

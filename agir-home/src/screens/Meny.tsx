@@ -1,7 +1,7 @@
 import { Header, Link } from '../components/ui';
 import { HOME } from '../home/model';
 import { Icon, type IconName } from '../components/Icon';
-import { allPlacements, useApp } from '../state/store';
+import { allPlacements, homeScenes, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
 
 interface Tile { to: string; label: string; big: string; sub: string; rgb: string; icon: IconName }
@@ -20,7 +20,10 @@ export function Meny() {
 
   const tiles: Tile[] = [
     { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
-    { to: '/automationer', label: 'Automationer', big: `${active} aktiva`, sub: 'Godnatt kl 23:00', rgb: '212,180,131', icon: 'clock' },
+    { to: '/scener', label: 'Scener', big: `${homeScenes(s).length} st`, sub: 'ställ in och spara', rgb: '232,70,47', icon: 'spark' },
+    { to: '/schema', label: 'Schema', big: `${s.schedules.filter((x) => x.on).length} aktiva`, sub: 'efter tid eller sol', rgb: '255,180,92', icon: 'sun' },
+    { to: '/knappar', label: 'Knappar', big: `${P.filter((p) => p.kind === 'button').length} st`, sub: 'tryck, dubbel, långt', rgb: '190,215,255', icon: 'button' },
+    { to: '/automationer', label: 'Automationer', big: `${active} aktiva`, sub: 'när något händer', rgb: '212,180,131', icon: 'clock' },
     { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },

@@ -12,12 +12,15 @@ import { LaggTill, Valkommen } from './screens/Flows';
 import { Enheter } from './screens/Enheter';
 import { Anslut } from './screens/Anslut';
 import { Sortiment } from './screens/Sortiment';
+import { Rum } from './screens/Rum';
+import { Knappar, ScenEditor, Scener, SchemaEditor, Scheman } from './screens/Styrning';
 
 const ROUTES: Record<string, () => JSX.Element> = {
   '/': Hem, '/kontroller': Hem, '/ljus': Hem, '/huset': Huset, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
   '/meny': Meny, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
+  '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar,
 };
 
 const TITLES: Record<string, string> = {
@@ -25,6 +28,7 @@ const TITLES: Record<string, string> = {
   '/meny': 'Meny', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
   '/handelser': 'Händelser', '/lagg-till': 'Lägg till enhet', '/valkommen': 'Välkommen', '/enheter': 'Enheter och rum',
   '/anslut': 'Home Assistant', '/sortiment': 'Sortiment', '/huset': 'Huset',
+  '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar',
 };
 
 export function App() {

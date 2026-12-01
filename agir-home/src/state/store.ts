@@ -25,6 +25,11 @@ export interface HomeEvent {
  */
 export interface Automation { id: string; name: string; sub: string; on: boolean; when?: string; dos?: string[]; lastRun?: number }
 
+/** Schema: tänd valda lampor vid en tid eller vid solen, och släck igen. start/stop: 'time:HH:MM' | 'sunset' | 'sunrise' | '' (aldrig). */
+export interface Schedule { id: string; name: string; on: boolean; targets: string[]; value: number; start: string; stop: string; days: number[]; lastStart?: number; lastStop?: number }
+/** Vad en knapp gör: 'toggle' | 'allt-av' | 'scene:<id>' | '' (inget). */
+export interface ButtonBinding { single: string; double: string; long: string }
+
 export interface Member { id: string; name: string; initial: string; role: string; color: string; desc: string }
 export type PermKey = 'ljus' | 'varme' | 'las' | 'larm' | 'kamera' | 'ladd';
 
@@ -60,6 +65,8 @@ export interface AppState {
   autoLockAt: number | null;
   /** Inställningar som bara finns i appen (rörelsevakt, knappar). */
   local: Record<string, Partial<DeviceState>>;
+  schedules: Schedule[];
+  buttons: Record<string, ButtonBinding>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
   /** Egna scener som användaren sparat. */
@@ -93,13 +100,18 @@ const DEFAULT: AppState = {
   },
 
   onboarded: false, ownerName: '', wake: '06:30', comfort: 21.5, dismissed: ['tip-mormor'], snooze: {}, timers: {}, autoLockAt: null, local: {},
+  schedules: [
+    { id: 'sch1', name: 'Entré på morgonen', on: true, targets: ['l4'], value: 60, start: 'time:06:45', stop: 'time:08:30', days: [1, 2, 3, 4, 5] },
+    { id: 'sch2', name: 'Utebelysning', on: true, targets: ['r2'], value: 100, start: 'sunset', stop: 'time:23:30', days: [0, 1, 2, 3, 4, 5, 6] },
+  ],
+  buttons: { bt1: { single: 'allt-av', double: 'scene:natt', long: '' } },
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons'];
 
 function loadApp(): AppState {
   try {
@@ -264,21 +276,7 @@ export const BUTTON_ACTIONS = (Object.keys(ACTION_LABEL) as ButtonAction[]).map(
 
 /** Vad som händer när någon trycker på en trådlös knapp. */
 export function pressButton(id: string) {
-  const p = placement(id);
-  const d = state.devices[id];
-  if (!p || !d) return;
-  const mode = (d.mode as ButtonAction) ?? 'toggle';
-  if (mode === 'toggle') {
-    const lamps = allPlacements().filter((x) => x.room === p.room && isLightLike(x));
-    const on = lamps.some((l) => state.devices[l.id]?.on);
-    setMany(Object.fromEntries(lamps.map((l) => [l.id, { on: !on, value: state.devices[l.id]?.value || 70 }])));
-  } else if (mode === 'allt-av') {
-    setMany(Object.fromEntries(allPlacements().filter((x) => isLightLike(x) && state.devices[x.id]?.on).map((x) => [x.id, { on: false }])));
-  } else {
-    const sc = sceneById(mode);
-    if (sc) applyScene(sc);
-  }
-  logEvent('agir', `${p.name}: ${ACTION_LABEL[mode]}`, `${roomById(p.room)?.name} · tryck.`);
+  pressButtonAs(id, 'single');
 }
 
 export function setDevice(id: string, patch: Partial<DeviceState>) {
@@ -330,8 +328,15 @@ export function applyScene(sc: Scene, kind: 'home' | 'light' = 'home') {
   logEvent('agir', `Scenen ${sc.label} startade`, 'Från appen.');
 }
 
+/** Egna scener först: en inbyggd scen som ändrats i appen sparas som egen med samma id. */
 export function sceneById(id: string) {
-  return [...HOME_SCENES, ...LIGHT_SCENES, ...state.customScenes].find((s) => s.id === id);
+  return [...state.customScenes, ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
+}
+
+/** Scenerna på Hem: de inbyggda (med kundens ändringar) och sedan de egna. */
+export function homeScenes(s: AppState = state): Scene[] {
+  const built = new Set(HOME_SCENES.map((x) => x.id));
+  return [...HOME_SCENES.map((b) => s.customScenes.find((c) => c.id === b.id) ?? b), ...s.customScenes.filter((c) => !built.has(c.id) && !LIGHT_SCENES.some((l) => l.id === c.id))];
 }
 
 export function setAlarm(mode: AlarmMode, log = true) {
@@ -434,6 +439,7 @@ function tick() {
   const [sh, sm] = SUNSET[now.getMonth()];
   const sun = now.getHours() === sh && now.getMinutes() === sm;
   const cheap = hm === '02:00';
+  tickSchedules(now);
   for (const a of state.automations) {
     const r = rule(a);
     if (!r || !a.on || (a.lastRun && Date.now() - a.lastRun < 90000)) continue;
@@ -453,6 +459,81 @@ export function resetDemo() {
 /* ---------- egna scener ---------- */
 
 /** Sparar hur de valda enheterna står just nu som en scen. */
+/** Skapar eller uppdaterar en egen scen med exakta lägen per enhet. */
+export function upsertScene(sc: Scene) {
+  set((s) => ({ customScenes: s.customScenes.some((x) => x.id === sc.id) ? s.customScenes.map((x) => (x.id === sc.id ? sc : x)) : [...s.customScenes, sc] }));
+  logEvent('agir', `Scen sparad: ${sc.label}`, `${Object.keys(sc.patches).length} enheter.`);
+}
+
+/* ---------- scheman ---------- */
+
+/** Ungefärlig soluppgång i Mellansverige per månad (timme, minut). */
+const SUNRISE: [number, number][] = [[8, 40], [7, 50], [6, 35], [6, 10], [4, 50], [3, 50], [4, 10], [5, 20], [6, 30], [7, 35], [7, 45], [8, 40]];
+export function sunTime(kind: 'sunset' | 'sunrise', d = new Date()) {
+  const [h, m] = (kind === 'sunset' ? SUNSET : SUNRISE)[d.getMonth()];
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+const resolveAt = (spec: string, d = new Date()) => (spec.startsWith('time:') ? spec.slice(5) : spec === 'sunset' || spec === 'sunrise' ? sunTime(spec, d) : null);
+
+export function upsertSchedule(sc: Schedule) {
+  set((s) => ({ schedules: s.schedules.some((x) => x.id === sc.id) ? s.schedules.map((x) => (x.id === sc.id ? sc : x)) : [...s.schedules, sc] }));
+}
+export const deleteSchedule = (id: string) => set((s) => ({ schedules: s.schedules.filter((x) => x.id !== id) }));
+export const toggleSchedule = (id: string) => set((s) => ({ schedules: s.schedules.map((x) => (x.id === id ? { ...x, on: !x.on } : x)) }));
+
+function runSchedule(sc: Schedule, phase: 'start' | 'stop') {
+  const P = allPlacements();
+  setMany(Object.fromEntries(sc.targets.filter((id) => P.some((p) => p.id === id)).map((id) => {
+    const p = P.find((x) => x.id === id)!;
+    return [id, phase === 'start' ? { on: true, ...(isLightLike(p) ? { value: sc.value } : {}) } : { on: false }];
+  })));
+  set((s) => ({ schedules: s.schedules.map((x) => (x.id === sc.id ? { ...x, [phase === 'start' ? 'lastStart' : 'lastStop']: Date.now() } : x)) }));
+  logEvent('agir', `Schema: ${sc.name}`, phase === 'start' ? `Tändes ${sc.targets.length > 1 ? `(${sc.targets.length} enheter)` : ''}`.trim() : 'Släcktes.', true);
+}
+
+function tickSchedules(now: Date) {
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  for (const sc of state.schedules) {
+    if (!sc.on || !sc.days.includes(now.getDay())) continue;
+    if (resolveAt(sc.start, now) === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
+    if (sc.stop && resolveAt(sc.stop, now) === hm && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
+  }
+}
+
+/* ---------- knappar ---------- */
+
+export function bindButton(id: string, press: keyof ButtonBinding, action: string) {
+  set((s) => ({ buttons: { ...s.buttons, [id]: { ...(s.buttons[id] ?? { single: 'toggle', double: '', long: '' }), [press]: action } } }));
+}
+export const buttonBinding = (id: string): ButtonBinding => state.buttons[id] ?? { single: (state.devices[id]?.mode as string) ?? 'toggle', double: '', long: '' };
+
+/** Ett tryck, dubbelklick eller långt tryck på en trådlös knapp. */
+export function pressButtonAs(id: string, press: keyof ButtonBinding) {
+  const p = placement(id);
+  if (!p) return;
+  const a = buttonBinding(id)[press];
+  const what = press === 'single' ? 'Ett tryck' : press === 'double' ? 'Dubbelklick' : 'Långt tryck';
+  if (!a) { toast(`${what}: inget kopplat.`); return; }
+  if (a === 'toggle') {
+    const lamps = allPlacements().filter((x) => x.room === p.room && isLightLike(x));
+    const on = lamps.some((l) => state.devices[l.id]?.on);
+    setMany(Object.fromEntries(lamps.map((l) => [l.id, { on: !on, value: state.devices[l.id]?.value || 70 }])));
+  } else if (a === 'allt-av') {
+    setMany(Object.fromEntries(allPlacements().filter((x) => isLightLike(x) && state.devices[x.id]?.on).map((x) => [x.id, { on: false }])));
+  } else if (a.startsWith('scene:')) {
+    const sc = sceneById(a.slice(6));
+    if (sc) applyScene(sc);
+  }
+  logEvent('agir', `${p.name}: ${what}`, `${actionLabel(a)} · ${roomById(p.room)?.name}.`);
+}
+export function actionLabel(a: string) {
+  if (!a) return 'Inget';
+  if (a === 'toggle') return 'Tänd/släck rummet';
+  if (a === 'allt-av') return 'Släck allt';
+  if (a.startsWith('scene:')) return sceneById(a.slice(6))?.label ?? 'Scen';
+  return a;
+}
+
 export function saveScene(label: string, ids: string[], dot: string) {
   const patches: Scene['patches'] = {};
   for (const id of ids) {

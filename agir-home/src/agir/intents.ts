@@ -1,7 +1,7 @@
 import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, getState, logEvent, setAlarm, setDevice, setMany } from '../state/store';
+import { allPlacements, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export interface Reply { title: string; detail: string }
@@ -17,7 +17,7 @@ function findRooms(t: string) {
 }
 const roomName = (id: string) => ROOMS.find((r) => r.id === id)!.def;
 const num = (t: string) => { const m = t.match(/(\d+(?:[.,]\d)?)/); return m ? Number(m[1].replace(',', '.')) : null; };
-const scene = (id: string) => HOME_SCENES.find((s) => s.id === id)!;
+const scene = (id: string) => sceneById(id) ?? HOME_SCENES.find((s) => s.id === id)!;
 
 /**
  * Tolkar vanlig svenska och utför det direkt. Körs helt i telefonen –

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { insightFor } from '../agir/insights';
 import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
+import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom } from '../components/Ljus';
+import { ROOM_PHOTO } from '../home/photos';
 import { RoomModal } from '../components/RoomModal';
 import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
-import { HOME_SCENES } from '../home/scenes';
 import { go, query } from '../router';
-import { allPlacements, applyScene, placement, sceneById, setAlarm, setDevice, snooze, useApp, type AppState } from '../state/store';
+import { allPlacements, applyScene, homeScenes, placement, sceneById, setAlarm, setDevice, snooze, useApp, type AppState } from '../state/store';
 import { deviceStatus, fmtNum, fmtTemp, indoorTemp, cheapestWindow } from '../state/derived';
 
 const cheap = () => cheapestWindow().label;
@@ -16,20 +17,36 @@ const greeting = () => {
   return h < 5 ? 'God natt' : h < 10 ? 'God morgon' : h < 17 ? 'God dag' : 'God kväll';
 };
 
-/** Det rummet säger om sig självt, och vilken strömbrytare raden har. */
-function roomRow(s: AppState, r: Room) {
+/** Rummet som kort: foto, status, strömknapp och dimmer direkt i kortet. Tryck på fotot eller namnet för hela rummet. */
+function RumsKort({ s, r }: { s: AppState; r: Room }) {
+  const lamps = roomLamps(s, r.id);
+  const lv = roomLevel(s, lamps);
   const dv = allPlacements(s).filter((p) => p.room === r.id);
-  const lamps = dv.filter((p) => isLightLike(p) || (p.kind === 'relay' && r.id === 'altan'));
-  const lit = lamps.filter((p) => s.devices[p.id]?.on);
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
-  const level = lit.filter((p) => p.kind !== 'relay').map((p) => s.devices[p.id].value);
-  const ljus = !lamps.length ? null : !lit.length ? 'Av' : level.length ? `${Math.round(level.reduce((a, b) => a + b, 0) / level.length)} %` : 'På';
-  const warn = dv.find((p) => {
-    const d = s.devices[p.id];
-    return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert));
-  });
-  return { lamps, on: lit.length > 0, sub: [ljus, temp].filter(Boolean).join(' · '), warn: warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka') : null };
+  const warn = dv.find((p) => { const d = s.devices[p.id]; return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert)); });
+  const sub = warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka!') : [lv.on ? `${lv.value} %` : 'Släckt', temp].filter(Boolean).join(' · ');
+  const dimmable = lamps.some(isLightLike);
+  const tone = lamps.map((l) => s.devices[l.id]?.tone).find(Boolean);
+  return (
+    <article className={'rumskort' + (lv.on ? ' is-on' : '')}>
+      <button className="rumskort-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}
+        style={ROOM_PHOTO[r.id] ? { backgroundImage: `url(${ROOM_PHOTO[r.id]})` } : undefined} />
+      <div className="rumskort-text">
+        <button className="rumskort-huvud" onClick={() => go(`/rum?id=${r.id}`)}>
+          <span className="rumskort-namn">{r.name}</span>
+          <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />
+        </button>
+        <span className={'rumskort-sub' + (warn ? ' varn' : '')}>{sub}</span>
+        {lamps.length > 0 && (
+          <div className="rumskort-reglage">
+            <Kraft on={lv.on} label={lv.on ? `Släck ${r.def}` : `Tänd ${r.def}`} onClick={() => toggleRoom(s, lamps)} />
+            {dimmable && <Dimmer value={lv.value || 70} on={lv.on} tone={tone} label={`Ljus ${r.def}`} min={0} onChange={(v) => setRoomLevel(lamps, v)} />}
+          </div>
+        )}
+      </div>
+    </article>
+  );
 }
 
 /** Hem i stil 4: svart, rent, en siffra och vanliga strömbrytare. Agir talar i en mening. */
@@ -70,26 +87,17 @@ export function Hem() {
       </div>
 
       <div className="hem4-scener" role="group" aria-label="Scener">
-        {[...HOME_SCENES, ...s.customScenes].map((sc) => (
+        {homeScenes(s).map((sc) => (
           <button key={sc.id} className={'scenknapp' + (s.scene === sc.id ? ' is-on' : '')} aria-pressed={s.scene === sc.id} onClick={() => applyScene(sceneById(sc.id)!)}>{sc.label}</button>
         ))}
       </div>
 
+      <div className="rumskort-lista">
+        {ROOMS.map((r) => <RumsKort key={r.id} s={s} r={r} />)}
+      </div>
+
+      <div className="sektion-rubrik">I huset</div>
       <div className="linjer">
-        {ROOMS.map((r) => {
-          const m = roomRow(s, r);
-          return (
-            <div key={r.id} className="linje">
-              <button className="linje-main" onClick={() => setOpen({ room: r.id, sel: null })} aria-label={`${r.name}, ${m.sub}${m.warn ? ', ' + m.warn : ''}. Öppna`}>
-                <span className="linje-namn">{r.name}</span>
-                <span className={'linje-status' + (m.warn ? ' varn' : '')}>{m.warn ?? m.sub}</span>
-              </button>
-              {m.lamps.length > 0
-                ? <Switch on={m.on} label={m.on ? `Släck ${r.def}` : `Tänd ${r.def}`} onToggle={() => m.lamps.forEach((l) => setDevice(l.id, { on: !m.on, ...(isLightLike(l) ? { value: s.devices[l.id]?.value || 70 } : {}) }))} />
-                : <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
-            </div>
-          );
-        })}
         {lock && (
           <div className="linje">
             <button className="linje-main" onClick={() => setOpen({ room: lock.room, sel: lock.id })}>

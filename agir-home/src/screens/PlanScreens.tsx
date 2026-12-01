@@ -3,10 +3,10 @@ import { PlanScreen } from '../components/PlanScreen';
 import { RoomModal } from '../components/RoomModal';
 import { Header, Pills, Switch } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { HOME_SCENES, ALARM_MODES } from '../home/scenes';
+import { ALARM_MODES } from '../home/scenes';
 import { ROOMS, type Placement } from '../home/model';
 import { REGIONS } from '../live';
-import { allPlacements, applyScene, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
+import { allPlacements, applyScene, homeScenes, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
 import { cheapestWindow, devicePower, deviceStatus, fmtKw, fmtNum, fmtTemp, indoorTemp, kwhToday, priceHours, totalPower } from '../state/derived';
 
 /** Huset i 3D – nås från Hem. */
@@ -15,7 +15,7 @@ export function Huset() {
   return (
     <PlanScreen ctx="hem" layer="hem"
       top={<Header title="Huset" backTo="/" backLabel="Hem" status={`${fmtTemp(indoorTemp(s))} inne · tryck på ett rum`} />}
-      chips={<Pills label="Scener" options={[...HOME_SCENES, ...s.customScenes]} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
+      chips={<Pills label="Scener" options={homeScenes(s)} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
     />
   );
 }

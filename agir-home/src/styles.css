@@ -700,3 +700,113 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .hem4 .hem4-scener + .linjer { margin-top: 8px; }
 .linje-namn { flex-shrink: 0; max-width: 62%; }
 .linje-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Rum med foto, dimmer och strömknapp ===== */
+.kraft2 { flex: none; border-radius: 50%; border: 1px solid #3A3A3A; background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center; transition: background 160ms, color 160ms, border-color 160ms; }
+.kraft2.is-on { background: var(--on); border-color: var(--on); color: #fff; box-shadow: 0 0 18px rgba(232, 70, 47, 0.35); }
+.kraft2:active { transform: scale(0.94); }
+
+.dimmer { position: relative; flex: 1; min-width: 0; height: 40px; touch-action: pan-y; cursor: pointer; outline: none; }
+.dimmer-spar, .dimmer-fyll { position: absolute; left: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.dimmer-spar { right: 0; background: #2C2D30; }
+.dimmer-fyll { width: calc(var(--f) * 100%); background: #6C6E72; transition: width 120ms; }
+.dimmer.is-on .dimmer-fyll { background: linear-gradient(90deg, rgba(232, 70, 47, 0.55), var(--on)); }
+.dimmer-knopp { position: absolute; top: 50%; left: calc(var(--f) * (100% - 22px)); width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transition: left 120ms, transform 120ms; }
+.dimmer:not(.is-on) .dimmer-knopp { background: #8A8C90; }
+.dimmer.is-on .dimmer-knopp { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ton) 30%, transparent), 0 1px 6px rgba(0, 0, 0, 0.5); }
+.dimmer.is-active .dimmer-fyll, .dimmer.is-active .dimmer-knopp { transition: none; }
+.dimmer.is-active .dimmer-knopp { transform: scale(1.15); }
+.dimmer:focus-visible .dimmer-knopp { outline: 2px solid var(--on); outline-offset: 2px; }
+
+.tonknapp { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; border: none; background: transparent; color: var(--dim); font: inherit; padding: 0 2px; min-width: 40px; }
+.tonknapp span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #0A0A0A; box-shadow: 0 0 0 1px #3A3A3A; }
+.tonknapp small { font-size: 10px; letter-spacing: 0.04em; }
+
+.rumskort-lista { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 8px; }
+.rumskort { display: flex; min-height: 118px; border-radius: 14px; overflow: hidden; background: #141414; border: 1px solid #222; transition: border-color 200ms; }
+.rumskort.is-on { border-color: #3A2A26; }
+.rumskort-foto { flex: none; width: 34%; max-width: 150px; border: none; padding: 0; background: #1E1E1E center / cover no-repeat; filter: saturate(0.85) brightness(0.62); transition: filter 300ms; }
+.rumskort.is-on .rumskort-foto { filter: none; }
+.rumskort-text { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 14px 8px; }
+.rumskort-huvud { display: flex; align-items: center; justify-content: space-between; border: none; background: transparent; padding: 0; font: inherit; color: var(--txt); text-align: left; }
+.rumskort-huvud .linje-pil { margin-right: 0; }
+.rumskort-namn { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rumskort-sub { font-size: 12px; color: var(--dim); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.rumskort-sub.varn { color: var(--on); }
+.rumskort-reglage { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 8px; }
+
+.rum-skarm { min-height: 100dvh; padding-bottom: calc(30px + var(--bot)); }
+.rum-hero { position: relative; height: 300px; background: #1A1A1A center / cover no-repeat; display: flex; align-items: flex-end; padding: 0 24px 18px; }
+.rum-hero h1 { font-size: 34px; margin: 6px 0 0; }
+.rum-hero .hem4-rad { color: var(--dim2); }
+.rum-tillbaka { position: absolute; top: calc(14px + var(--top)); left: 14px; width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(10, 10, 10, 0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; display: flex; align-items: center; justify-content: center; }
+
+.enhetslista { display: flex; flex-direction: column; gap: 10px; padding: 0 16px; }
+.enhetskort { border-radius: 14px; background: #141414; border: 1px solid #222; padding: 4px 14px 10px; }
+.enhetskort.huvud { margin: 0 16px 16px; background: #181414; border-color: #2E2422; }
+.enhetskort-topp { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: none; background: transparent; padding: 10px 0 4px; font: inherit; color: var(--txt); text-align: left; }
+.enhetskort-namn { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.enhetskort-varde { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.enhetskort-varde.pa { color: var(--on); }
+.enhetskort-reglage { display: flex; align-items: center; gap: 12px; }
+.enhetskort-stor { flex: 1; font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.enhetsrad { margin: 0; padding: 0 14px; border-radius: 14px; background: #141414; border: 1px solid #222; }
+.enhetsrad .linje-pil { margin-right: 0; }
+
+/* ===== Scener, schema, knappar ===== */
+.plus-rad { display: flex; align-items: center; gap: 8px; }
+.falt { padding: 4px 24px 8px; }
+.stor-input { width: 100%; border: none; border-bottom: 1px solid var(--linje); background: transparent; color: var(--txt); font: inherit; font-size: 26px; font-weight: 400; padding: 10px 0; outline: none; border-radius: 0; }
+.stor-input:focus { border-bottom-color: var(--on); }
+.stor-input.tid { font-size: 22px; width: auto; margin: 8px 24px 0; color-scheme: dark; }
+.editor .fotnot { padding-top: 4px; }
+.fotnot.inline { padding: 0; flex: 1; }
+.scen-rum { margin: 10px 16px 0; border-radius: 14px; overflow: hidden; background: #141414; border: 1px solid #222; }
+.scen-rum-huvud { width: 100%; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border: none; background: #1C1C1C center / cover no-repeat; color: #fff; font: inherit; }
+.scen-rum-namn { font-size: 16px; font-weight: 500; }
+.scen-rum-antal { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim2); }
+.scen-rum-antal .vrid { transform: rotate(90deg); }
+.scen-enhet { padding: 2px 14px 8px; border-top: 1px solid #222; }
+.scen-val { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; border: none; background: transparent; color: var(--dim); font: inherit; text-align: left; padding: 0; }
+.scen-enhet.med .scen-val { color: var(--txt); }
+.scen-enhet-namn { flex: 1; font-size: 15px; }
+.scen-enhet-varde { font-size: 13px; color: var(--on); font-variant-numeric: tabular-nums; }
+.bock { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #4A4A4A; display: flex; align-items: center; justify-content: center; color: #fff; }
+.scen-enhet.med .bock, .val-linje[aria-checked="true"] .bock { background: var(--on); border-color: var(--on); }
+.topp-luft { margin-top: 18px; }
+.linje-main.statisk { padding: 16px 0; }
+.knapprad { display: flex; gap: 10px; padding: 22px 24px 8px; }
+.knapp-fylld, .knapp-linje { flex: 1; min-height: 50px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; }
+.knapp-fylld { border: none; background: var(--on); color: #fff; }
+.knapp-linje { flex: 0 0 auto; padding: 0 22px; border: 1px solid #3A3A3A; background: transparent; color: var(--txt); }
+.knapp-fylld:disabled { background: #1E1E1E; color: var(--dim3); font-size: 13px; }
+.knapp-linje:disabled { color: var(--dim3); }
+.editor > .textknapp { display: block; margin: 10px 24px 0; }
+.textknapp.farlig { color: var(--on); }
+
+.schemalista { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px; }
+.schemalista .linje-lank { margin-top: 4px; border-bottom: none; padding: 0 8px; }
+.schemakort { display: flex; align-items: center; gap: 12px; border-radius: 14px; background: #141414; border: 1px solid #222; padding: 14px; }
+.schemakort.av { opacity: 0.55; }
+.schemakort-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; border: none; background: transparent; padding: 0; font: inherit; color: var(--txt); text-align: left; }
+.schemakort-namn { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
+.schemakort-rad { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim2); font-variant-numeric: tabular-nums; }
+.schemakort-fot { font-size: 12px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.narval { padding-top: 6px; }
+.narval .hem4-scener { padding-top: 6px; padding-bottom: 4px; }
+.sektion-rubrik.inline { display: block; padding-bottom: 0; }
+.narval .fotnot { padding-top: 6px; }
+.dagar { display: flex; gap: 8px; padding: 8px 24px 6px; }
+.dag { flex: 1; aspect-ratio: 1; max-width: 44px; border-radius: 50%; border: 1px solid #3A3A3A; background: transparent; color: var(--dim); font: inherit; font-size: 14px; font-weight: 600; }
+.dag.is-on { background: var(--on); border-color: var(--on); color: #fff; }
+.val-linje { width: 100%; border: none; border-bottom: 1px solid var(--linje); background: transparent; color: var(--txt); font: inherit; text-align: left; padding: 0; gap: 14px; }
+.val-linje .linje-namn { flex: 1; }
+.knappsektion { margin-bottom: 8px; }
+.radioval { margin: 0 0 6px; border-bottom: 1px solid var(--linje); }
+.radio-rad { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 4px 0 14px; border: none; background: transparent; color: var(--dim2); font: inherit; font-size: 15px; }
+.radio-rad.is-on { color: var(--txt); }
+.radio-ring { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #4A4A4A; }
+.radio-rad.is-on .radio-ring { border: 6px solid var(--on); }
+.sektion-rubrik { display: block; }
+.bock { background: transparent; }
+.dagar + .sektion-rubrik, .falt + .sektion-rubrik { padding-top: 22px; }
