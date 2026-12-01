@@ -63,6 +63,7 @@
     rorelse: { pris: 449, tid: 0.25 },
     kamera: { pris: 1490, tid: 1 },
     laddbox: { pris: 8990, tid: 3 },
+    larmcentral: { pris: 0, tid: 0, manad: 349 },  // bevakning och utryckning via auktoriserad partner, kr/mån
   };
   const RADER = [
     { id: 'dimmer', grupp: 'Ljus och värme', en: 'lampa att dimra', fler: 'lampor att dimra', namn: 'Lampor att dimra', info: 'Taklampor, spotlights och LED-lister', max: 40 },
@@ -74,20 +75,21 @@
     { id: 'sensor', en: 'dörr- eller fönstersensor', fler: 'dörr- och fönstersensorer', namn: 'Dörrar och fönster', info: 'Skalskydd: larmar när något öppnas', max: 30 },
     { id: 'rorelse', en: 'rörelsevakt', fler: 'rörelsevakter', namn: 'Rörelsevakter', info: 'Larmar när ni är borta, tänder när ni är hemma', max: 12 },
     { id: 'kamera', en: 'kamera', fler: 'kameror', namn: 'Kameror', info: 'Inne eller ute, live-bild i appen', max: 8 },
+    { id: 'larmcentral', en: 'larmcentral med väktare', namn: 'Larmcentral med väktare', info: 'Bevakning dygnet runt och väktare vid larm, via auktoriserat bevakningsföretag · ingen bindningstid', bool: true, manad: true },
     { id: 'laddbox', grupp: 'Energi', en: 'laddbox 11 kW', namn: 'Laddbox 11 kW', info: 'Laddar när elen är billigast · grönt avdrag 50 %', bool: true },
   ];
   const PRESET = {
-    ljus: { dimmer: 6, rela: 1, knapp: 2, termostat: 0, las: 0, larm: 0, sensor: 0, rorelse: 0, kamera: 0, laddbox: 0 },
-    hem: { dimmer: 10, rela: 2, knapp: 3, termostat: 2, las: 1, larm: 1, sensor: 4, rorelse: 2, kamera: 1, laddbox: 0 },
-    huset: { dimmer: 16, rela: 4, knapp: 5, termostat: 4, las: 1, larm: 1, sensor: 8, rorelse: 4, kamera: 3, laddbox: 1 },
-    djurhuden: { dimmer: 5, rela: 2, knapp: 1, termostat: 3, las: 1, larm: 1, sensor: 3, rorelse: 1, kamera: 1, laddbox: 1 },
+    ljus: { dimmer: 6, rela: 1, knapp: 2, termostat: 0, las: 0, larm: 0, sensor: 0, rorelse: 0, kamera: 0, larmcentral: 0, laddbox: 0 },
+    hem: { dimmer: 10, rela: 2, knapp: 3, termostat: 2, las: 1, larm: 1, sensor: 4, rorelse: 2, kamera: 1, larmcentral: 0, laddbox: 0 },
+    huset: { dimmer: 16, rela: 4, knapp: 5, termostat: 4, las: 1, larm: 1, sensor: 8, rorelse: 4, kamera: 3, larmcentral: 1, laddbox: 1 },
+    djurhuden: { dimmer: 5, rela: 2, knapp: 1, termostat: 3, las: 1, larm: 1, sensor: 3, rorelse: 1, kamera: 1, larmcentral: 0, laddbox: 1 },
   };
   let val = { ...PRESET.hem };
   const krf = (v) => `${Math.round(v).toLocaleString('sv-SE')} kr`;
   const rader = document.getElementById('r-rader');
   const rita = () => {
     rader.innerHTML = RADER.map((r) => (r.grupp ? `<p class="r-grupp">${r.grupp}</p>` : '') + (r.bool
-      ? `<div class="r-rad"><b>${r.namn}</b><small>${r.info} · <span class="nw">${krf(PRISLISTA[r.id].pris)}</span></small><span class="r-styr"><button type="button" class="r-vaxla" role="switch" aria-checked="${!!val[r.id]}" aria-label="${r.namn}" data-vaxla="${r.id}"><span></span></button></span></div>`
+      ? `<div class="r-rad"><b>${r.namn}</b><small>${r.info} · <span class="nw">${r.manad ? `${krf(PRISLISTA[r.id].manad)}/mån` : krf(PRISLISTA[r.id].pris)}</span></small><span class="r-styr"><button type="button" class="r-vaxla" role="switch" aria-checked="${!!val[r.id]}" aria-label="${r.namn}" data-vaxla="${r.id}"><span></span></button></span></div>`
       : `<div class="r-rad"><b>${r.namn}</b><small>${r.info} · <span class="nw">${krf(PRISLISTA[r.id].pris)}/st</span></small><span class="r-styr"><button type="button" aria-label="Färre: ${r.namn}" data-steg="${r.id}" data-d="-1" ${val[r.id] <= 0 ? 'disabled' : ''}>−</button><output aria-live="polite">${val[r.id]}</output><button type="button" aria-label="Fler: ${r.namn}" data-steg="${r.id}" data-d="1" ${val[r.id] >= r.max ? 'disabled' : ''}>+</button></span></div>`)).join('');
     const P = PRISLISTA;
     let prod = P.hub.pris, tid = P.start.tid + P.hub.tid;
@@ -99,15 +101,16 @@
     const arbete = tid * P.timpris, rot = arbete * P.rot, total = prod + arbete - rot + ladd - gront;
     const avrunda = (v) => Math.round(v / 100) * 100;
     document.getElementById('r-total').textContent = `ca ${krf(avrunda(total))}`;
-    document.getElementById('r-flyt-summa').textContent = `ca ${krf(avrunda(total))}`;
+    document.getElementById('r-flyt-summa').textContent = `ca ${krf(avrunda(total))}${val.larmcentral ? ` + ${P.larmcentral.manad}/mån` : ''}`;
     document.getElementById('r-delar').innerHTML =
       `<dt>Produkter inkl. Agir Hub</dt><dd>${krf(prod)}</dd>` +
       `<dt>Elektriker, ca ${String(tid).replace('.', ',')} tim</dt><dd>${krf(arbete)}</dd>` +
       `<dt class="r-minus">ROT-avdrag ${Math.round(P.rot * 100)} %</dt><dd class="r-minus">−${krf(rot)}</dd>` +
       (ladd ? `<dt>Laddbox med installation</dt><dd>${krf(ladd)}</dd><dt class="r-minus">Grönt avdrag ${Math.round(P.gront * 100)} %</dt><dd class="r-minus">−${krf(gront)}</dd>` : '') +
-      `<dt class="r-sum">Att betala</dt><dd class="r-sum">${krf(total)}</dd>`;
+      `<dt class="r-sum">Att betala</dt><dd class="r-sum">${krf(total)}</dd>` +
+      (val.larmcentral ? `<dt class="r-manad">Larmcentral med väktare</dt><dd class="r-manad">${krf(P.larmcentral.manad)}/mån</dd>` : '');
     const vald = RADER.filter((r) => val[r.id]).map((r) => (r.bool ? r.en : `${val[r.id]} ${val[r.id] === 1 ? r.en : r.fler}`));
-    rita.sammanfattning = `Prisräknaren: ${vald.join(', ')} – ca ${krf(avrunda(total))} efter avdrag.`;
+    rita.sammanfattning = `Prisräknaren: ${vald.join(', ')} – ca ${krf(avrunda(total))} efter avdrag${val.larmcentral ? ` + larmcentral ${krf(P.larmcentral.manad)}/mån` : ''}.`;
   };
   rader.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -127,7 +130,7 @@
   document.getElementById('r-boka').addEventListener('click', () => {
     const m = document.getElementById('f-medd');
     if (!m.value.includes('Prisräknaren')) m.value = (m.value ? m.value + '\n' : '') + rita.sammanfattning;
-    const map = { Ljus: val.dimmer || val.rela, Värme: val.termostat, 'Lås och larm': val.las || val.larm || val.sensor || val.rorelse || val.kamera, Laddbox: val.laddbox };
+    const map = { Ljus: val.dimmer || val.rela, Värme: val.termostat, 'Lås och larm': val.las || val.larm || val.sensor || val.rorelse || val.kamera || val.larmcentral, Laddbox: val.laddbox };
     valen.forEach((v) => { if (v.value in map) v.checked = !!map[v.value]; });
   });
   rita();
