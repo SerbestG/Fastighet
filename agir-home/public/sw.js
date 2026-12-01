@@ -1,7 +1,7 @@
 /* Agir Home – service worker.
    Sidan hämtas från nätet först (så att nya versioner syns direkt) och från cachen
    när telefonen saknar nät. Byggfilerna har unika namn och cachas för alltid. */
-const CACHE = 'agir-home-v2';
+const CACHE = 'agir-home-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -68,4 +68,14 @@ self.addEventListener('notificationclick', (e) => {
       return self.clients.openWindow(url);
     }),
   );
+});
+
+// Push från Agir-molnet (läcka, larm, olåst dörr) – visas även när appen är stängd.
+self.addEventListener('push', (e) => {
+  let d = { title: 'Agir Home', body: '', url: '/', kind: 'agir' };
+  try { d = { ...d, ...e.data.json() }; } catch { if (e.data) d.body = e.data.text(); }
+  e.waitUntil(self.registration.showNotification(d.title, {
+    body: d.body, tag: 'agir-' + d.kind, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    data: { url: d.url }, requireInteraction: d.kind === 'lacka' || d.kind === 'larm',
+  }));
 });

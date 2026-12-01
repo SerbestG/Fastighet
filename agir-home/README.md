@@ -66,3 +66,41 @@ http:
 ```
 
 Alternativt via miljövariabler i Vercel (`VITE_DEVICE_SOURCE=ha`, `VITE_HA_URL`, `VITE_HA_TOKEN`) och `ENTITY_MAP` i `src/devices/homeAssistantAdapter.ts`. En token i en webbapp syns för den som har appen – okej för ett eget hem, inte för kunder. Agir Hub får en egen adapter med samma gränssnitt, där inloggningen sköts av hubben.
+
+## Agir-molnet (konton, hushåll, push)
+
+Supabase-projektet **agir-home** (eu-north-1, Stockholm). Appen fungerar som förut utan konto; med konto delar alla i hushållet samma inställningar.
+
+- **Tabeller:** `households`, `household_members`, `household_state` (delade inställningar som JSON), `room_photos`, `push_subscriptions`, `alerts`, `household_hub_tokens`. Radnivåsäkerhet: man ser bara sitt eget hushåll.
+- **Funktioner (RPC):** `create_household`, `join_household(kod)`, `new_invite_code`.
+- **Delas i hushållet:** scener, scheman, knappar, automationer, ort, elområde, komfort, extra enheter, rörelse- och knappinställningar, närvarosimulering och egna rumsfoton. **Personligt:** tema, namn, händelser.
+- **Synk:** realtid via Supabase Realtime. Den senaste ändringen vinner; ändringar gjorda medan appen startar skickas upp när synken är klar.
+- **Push:** edge-funktionen `agir-push` skickar Web Push till hushållets telefoner. VAPID-nycklarna skapas av funktionen och ligger i `private.config`.
+  - `GET /functions/v1/agir-push` ger den publika nyckeln.
+  - `POST` med inloggad användare: `{ household_id, kind, title, body, url? }`.
+  - `POST` från huset med headern `x-agir-hub: <hubbnyckel>` (visas för ägaren under Konto).
+
+### Inställningar som görs i Supabase-panelen
+
+1. **Authentication → URL Configuration:** sätt *Site URL* till appens adress på Vercel och lägg samma adress under *Redirect URLs*. Annars hamnar bekräftelselänken i mejlet fel.
+2. **Authentication → SMTP:** Supabases inbyggda e-post skickar bara ett fåtal mejl per timme. Koppla in egen SMTP (t.ex. Resend) innan kunder bjuds in.
+
+### Home Assistant: varning när läckagevakten larmar
+
+```yaml
+rest_command:
+  agir_larm:
+    url: "https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1/agir-push"
+    method: POST
+    headers:
+      x-agir-hub: "<hubbnyckel från Konto>"
+      content-type: application/json
+    payload: '{"kind": "{{ kind }}", "title": "{{ title }}", "body": "{{ body }}"}'
+
+automation:
+  - alias: Agir – vattenläcka
+    trigger: { platform: state, entity_id: binary_sensor.lackagevakt_badrum, to: "on" }
+    action:
+      - service: rest_command.agir_larm
+        data: { kind: lacka, title: "Vattenläcka i badrummet", body: "Läckagevakten larmar." }
+```

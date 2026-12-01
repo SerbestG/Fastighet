@@ -36,7 +36,7 @@ export function Meny() {
     <div className="skarm lista-skarm meny-glod">
       <Header title="Mer" noBack status="Klimat, energi, säkerhet och inställningar" />
 
-      <Link to="/hushallet" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
+      <Link to="/konto" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
         <span className="hushall-ava" aria-hidden="true">{HOME.short.slice(0, 2).toUpperCase()}</span>
         <span className="hushall-text"><span className="hushall-namn">{HOME.name}</span><span className="rad-sub">Ägare · {s.members.length} {s.members.length === 1 ? 'person' : 'personer'}</span></span>
         <span className="avatarer" aria-hidden="true">{s.members.map((m) => <span key={m.id} style={{ background: m.color }} />)}</span>

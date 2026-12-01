@@ -10,6 +10,7 @@ import {
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
 import { TEMAN } from '../theme';
+import { useCloud } from '../cloud';
 import { askNotify, notifyPermission } from '../notify';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
@@ -183,11 +184,13 @@ function OrtRad() {
 
 export function Installningar() {
   const s = useApp((x) => x);
+  const cloud = useCloud();
   const n = allPlacements(s).length;
   const ha = loadHAConfig();
   const [sure, setSure] = useState(false);
   const menu: [string, IconName, string, string][] = [
-    ['/hushallet', 'people', 'Hushållet', `${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'}`],
+    ['/konto', 'people', 'Konto och hushåll', cloud.household ? `${cloud.household.name} · ${cloud.members.length} ${cloud.members.length === 1 ? 'medlem' : 'medlemmar'}` : cloud.user ? 'Inloggad · skapa eller gå med i hushållet' : 'Logga in och dela hemmet med familjen'],
+    ['/hushallet', 'shield', 'Behörigheter', `${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'}`],
     ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · ${ROOMS.length} rum · batteri och signal`],
     ['/automationer', 'clock', 'Automationer', `${s.automations.filter((a) => a.on).length} aktiva`],
     ['/anslut', 'home', 'Home Assistant', ha ? `Ansluten · ${Object.keys(ha.map).length} riktiga enheter` : 'Koppla in riktiga enheter'],

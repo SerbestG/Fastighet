@@ -14,11 +14,13 @@ import '@fontsource/inter-tight/latin-600.css';
 import './styles.css';
 import { applyTema } from './theme';
 import { getState } from './state/store';
+import { startCloud } from './cloud';
 import { App } from './App';
 import { boot } from './state/store';
 
 void boot();
 applyTema(getState().tema);
+startCloud();
 createRoot(document.getElementById('root')!).render(<App />);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_ROUTER !== 'hash') {

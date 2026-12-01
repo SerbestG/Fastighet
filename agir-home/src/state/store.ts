@@ -172,6 +172,7 @@ function set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
 }
 
 export const getState = () => state;
+export const subscribeApp = (f: () => void) => subscribe(f);
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 export function useApp<T>(sel: (s: AppState) => T): T {
@@ -569,8 +570,13 @@ function tickSchedules(now: Date) {
 /* ---------- notiser ---------- */
 
 /** Skickar en notis till telefonen om den sortens notis är påslagen i Inställningar. */
+let forward: ((key: NotifyKey, title: string, body: string, url: string) => void) | null = null;
+/** Molnet registrerar sig här så att varningar även når hushållets andra telefoner. */
+export const setAlertForwarder = (f: typeof forward) => { forward = f; };
+
 export function notify(key: NotifyKey, title: string, body: string, url = '/', force = false) {
   if (!state.notify[key] && key !== 'lacka') return Promise.resolve(false);
+  if (!force && key !== 'agir') forward?.(key, title, body, url);
   return showNotify(key, title, body, { url, force });
 }
 
