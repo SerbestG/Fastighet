@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Header, Link, Switch } from '../components/ui';
+import { Header, Link } from '../components/ui';
 import { useCloud } from '../cloud';
+import { useApp } from '../state/store';
 import { startSandare, type Sandare } from '../cloud/kamera';
 
 /** Använd den här telefonen som kamera: livebild till alla i hushållet, direkt mellan telefonerna. */
@@ -12,11 +13,16 @@ export function Kamera() {
   const [tittar, setTittar] = useState(0);
   const [fel, setFel] = useState<string | null>(null);
   const [vantar, setVantar] = useState(false);
-  const [larm, setLarm] = useState(false);
+  const [larmLage, setLarmLage] = useState<'av' | 'larmat' | 'alltid'>(() => { try { return (localStorage.getItem('agir.kameralarm') as 'av' | 'larmat' | 'alltid') ?? 'larmat'; } catch { return 'larmat'; } });
+  const husLarm = useApp((x) => x.alarm);
+  const larm = larmLage === 'alltid' || (larmLage === 'larmat' && husLarm === 'full');
   const [larmat, setLarmat] = useState<number | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
   useEffect(() => () => s?.stop(), [s]);
+  // Rörelselarmet följer husets larm: bevakar när huset är larmat (Borta), eller alltid om man valt det.
+  useEffect(() => { s?.setLarm(larm); }, [larm, s]);
+  useEffect(() => { try { localStorage.setItem('agir.kameralarm', larmLage); } catch { /* ingen lagring */ } }, [larmLage]);
   useEffect(() => { if (video.current && s) { video.current.srcObject = s.stream; void video.current.play().catch(() => {}); } }, [s]);
 
   const starta = async () => {
@@ -59,13 +65,13 @@ export function Kamera() {
               </div>
             </>
           )}
-          <div className="linjer topp-luft" style={{ margin: 0 }}>
-            <div className="linje">
-              <span className="linje-main statisk"><span className="linje-namn">Larma vid rörelse</span><span className="linje-status">{larm ? (larmat ? `Senast ${new Date(larmat).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : 'Bevakar') : 'Av'}</span></span>
-              <Switch on={larm} label="Larma vid rörelse" onToggle={() => { const n = !larm; setLarm(n); s?.setLarm(n); }} />
-            </div>
+          <span className="falt-etikett">Larma vid rörelse</span>
+          <div className="hem4-scener konto-flikar" role="radiogroup" aria-label="Larma vid rörelse">
+            {([['av', 'Av'], ['larmat', 'När huset är larmat'], ['alltid', 'Alltid']] as const).map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={larmLage === k} className={'scenknapp' + (larmLage === k ? ' is-on' : '')} onClick={() => setLarmLage(k)}>{l}</button>
+            ))}
           </div>
-          {larm && <p className="fotnot inline">Ser kameran rörelse sparas en bild och alla i hushållet får en notis. Högst en gång i minuten.</p>}
+          <p className="fotnot inline">{larmLage === 'av' ? 'Kameran larmar inte.' : `${larm ? 'Bevakar nu' : 'Vilar – huset är inte larmat'}${larmat ? ` · senaste larm ${new Date(larmat).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''}. Vid rörelse sparas en bild och ett tio sekunders klipp, och alla i hushållet får en notis.`}</p>
           {fel && <p className="konto-fel" role="alert">{fel}</p>}
           {s ? <button className="knapp-linje bred" onClick={stoppa}>Sluta sända</button>
             : <button className="knapp-fylld" disabled={vantar} onClick={() => void starta()}>{vantar ? 'Startar …' : 'Börja sända'}</button>}

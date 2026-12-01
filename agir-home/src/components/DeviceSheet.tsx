@@ -241,6 +241,8 @@ function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; 
   const [vald, setVald] = useState<string | null>(haStream ? 'ha' : null);
   const [status, setStatus] = useState('');
   const [tid, setTid] = useState(Date.now());
+  const [lyssna, setLyssna] = useState(false);
+  const [prat, setPrat] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const tittare = useRef<Tittare | null>(null);
 
@@ -253,8 +255,10 @@ function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; 
     return () => { stopp = true; tittare.current?.stop(); tittare.current = null; };
   }, [cloud.household?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!vald && !haStream && kameror.length) setVald(kameror[0].camId); }, [kameror]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { void tittare.current?.prata(false); }, []);
   useEffect(() => {
     if (!vald || vald === 'ha' || !tittare.current) return;
+    setPrat(false);
     tittare.current.titta(vald, (st, msg) => {
       setStatus(msg);
       if (video.current) { video.current.srcObject = st; if (st) void video.current.play().catch(() => {}); }
@@ -274,7 +278,7 @@ function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; 
     <div className="kamera in" role="dialog" aria-modal="true" aria-label={`Livebild: ${titel}`}>
       <div className="kamera-bild">
         {vald === 'ha' && haStream && <img className="kamera-media" src={haStream} alt={`Livebild från ${name}`} />}
-        {vald && vald !== 'ha' && <video ref={video} className="kamera-media" playsInline muted autoPlay />}
+        {vald && vald !== 'ha' && <video ref={video} className="kamera-media" playsInline muted={!lyssna} autoPlay />}
         <span className="kamera-live"><span className="rec" aria-hidden="true" />{vald ? 'LIVE' : 'INGEN BILD'} · {titel}</span>
         <span className="kamera-tid">{clock(tid)}</span>
         {(!vald || (vald !== 'ha' && status !== 'Live')) && (
@@ -290,7 +294,17 @@ function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; 
         </div>
       )}
       <div className="kamera-knappar">
-        {vald && vald !== 'ha' && <button className="pill tryck" onClick={spara}><Icon name="camera" size={16} />Spara bild</button>}
+        {vald && vald !== 'ha' && status === 'Live' && (
+          <>
+            <button className={'pill tryck' + (lyssna ? ' is-on' : '')} aria-pressed={lyssna} onClick={() => setLyssna(!lyssna)}><Icon name="media" size={16} />{lyssna ? 'Ljud på' : 'Lyssna'}</button>
+            <button className={'pill tryck' + (prat ? ' is-on' : '')} aria-pressed={prat} onClick={async () => {
+              const ok = await tittare.current?.prata(!prat);
+              if (ok === false) { toast('Appen fick inte använda mikrofonen.'); return; }
+              setPrat(!prat); if (!prat) setLyssna(true);
+            }}><Icon name="mic" size={16} />{prat ? 'Pratar …' : 'Prata'}</button>
+          </>
+        )}
+        {vald && vald !== 'ha' && <button className="pill tryck" onClick={spara}><Icon name="camera" size={16} />Bild</button>}
         <button className="pill tryck is-on" onClick={onClose}>Stäng</button>
       </div>
     </div>

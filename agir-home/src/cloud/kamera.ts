@@ -76,16 +76,43 @@ function rorelsevakt(stream: MediaStream, onRorelse: (bild: string) => void) {
 }
 
 /** Sparar rörelsen med bild i hushållets kamerahändelser och skickar push till de andra. */
-async function larmaRorelse(kamera: string, bild: string, onLarm?: () => void) {
+/** Spelar in ~10 sekunder från rörelsen och sparar klippet i hushållets privata lagring. */
+async function spelaInKlipp(stream: MediaStream, hh: string, eventId: number) {
+  if (typeof MediaRecorder === 'undefined') return;
+  const typ = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+  if (!typ) return;
+  const bitar: Blob[] = [];
+  const rec = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: typ, videoBitsPerSecond: 600_000 });
+  rec.ondataavailable = (e) => { if (e.data.size) bitar.push(e.data); };
+  const klart = new Promise<void>((r) => { rec.onstop = () => r(); });
+  rec.start(1000);
+  await new Promise((r) => setTimeout(r, 10_000));
+  if (rec.state !== 'inactive') rec.stop();
+  await klart;
+  const mime = typ.startsWith('video/mp4') ? 'video/mp4' : 'video/webm';
+  const blob = new Blob(bitar, { type: mime });
+  if (!blob.size) return;
+  const vag = `${hh}/${eventId}-${Date.now()}.${mime === 'video/mp4' ? 'mp4' : 'webm'}`;
+  const { error } = await sb.storage.from('kameraklipp').upload(vag, blob, { contentType: mime });
+  if (!error) await sb.from('camera_events').update({ clip: vag }).eq('id', eventId);
+}
+
+async function larmaRorelse(kamera: string, bild: string, stream: MediaStream, onLarm?: () => void) {
   const c = getCloud();
   if (!c.household || !c.user) return;
-  await sb.from('camera_events').insert({ household_id: c.household.id, camera: kamera, image: bild, created_by: c.user.id });
+  const { data: ev } = await sb.from('camera_events').insert({ household_id: c.household.id, camera: kamera, image: bild, created_by: c.user.id }).select('id').single();
+  if (ev?.id) void spelaInKlipp(stream, c.household.id, ev.id).catch(() => {});
   await cloudAlert('larm', `Rörelse: ${kamera}`, `Kameran i ${kamera.toLowerCase()} såg rörelse ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}. Tryck för att se bilden.`, '/kamerahandelser').catch(() => null);
   onLarm?.();
 }
 
 export async function startSandare(name: string, onViewers: (n: number) => void, facing: 'environment' | 'user' = 'environment', onLarm?: () => void): Promise<Sandare> {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  const video = { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } };
+  // Mikrofon för att höra rummet och kunna prata med den som står vid kameran. Nekas den sänds bara bild.
+  const stream = await navigator.mediaDevices.getUserMedia({ video, audio: { echoCancellation: true, noiseSuppression: true } })
+    .catch(() => navigator.mediaDevices.getUserMedia({ video, audio: false }));
+  const hogtalare = new Audio();
+  hogtalare.autoplay = true;
   const camId = id();
   const peers = new Map<string, RTCPeerConnection>();
   const ch: RealtimeChannel = await kanal(`kam-${camId}`);
@@ -98,7 +125,12 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
     peers.get(p.from)?.close();
     const pc = new RTCPeerConnection(await iceConfig());
     peers.set(p.from, pc);
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    stream.getVideoTracks().forEach((t) => pc.addTrack(t, stream));
+    // Ljudet går åt båda hållen: rummet till den som tittar, och den som tittar kan prata tillbaka.
+    const mic = stream.getAudioTracks()[0];
+    if (mic) pc.addTransceiver(mic, { direction: 'sendrecv', streams: [stream] });
+    else pc.addTransceiver('audio', { direction: 'recvonly' });
+    pc.ontrack = (e) => { if (e.track.kind === 'audio') { hogtalare.srcObject = new MediaStream([e.track]); void hogtalare.play().catch(() => {}); } };
     pc.onicecandidate = (e) => { if (e.candidate) void send('ice', { to: p.from, from: camId, ice: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
       if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) { pc.close(); peers.delete(p.from); }
@@ -124,7 +156,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
   let lock: { release: () => Promise<void> } | null = null;
   try { lock = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* stöds inte */ }
 
-  const vakt = rorelsevakt(stream, (bild) => { void larmaRorelse(name, bild, onLarm); });
+  const vakt = rorelsevakt(stream, (bild) => { void larmaRorelse(name, bild, stream, onLarm); });
 
   return {
     stream,
@@ -135,6 +167,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
       peers.forEach((p) => p.close());
       peers.clear();
       stream.getTracks().forEach((t) => t.stop());
+      hogtalare.srcObject = null;
       void ch.untrack();
       void sb.removeChannel(ch);
       void lock?.release().catch(() => {});
@@ -144,7 +177,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
 
 /* ---------- titta ---------- */
 
-export interface Tittare { stop: () => void; titta: (camId: string, onStream: (s: MediaStream | null, status: string) => void) => void }
+export interface Tittare { stop: () => void; titta: (camId: string, onStream: (s: MediaStream | null, status: string) => void) => void; prata: (on: boolean) => Promise<boolean> }
 
 /** Följer vilka kameror som sänder i hushållet just nu. */
 export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promise<Tittare> {
@@ -153,7 +186,9 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
   let pc: RTCPeerConnection | null = null;
   let cb: ((s: MediaStream | null, status: string) => void) | null = null;
   let current = '';
+  let minMic: MediaStreamTrack | null = null;
   const send = (event: string, payload: Signal) => ch.send({ type: 'broadcast', event, payload });
+  const ljudSandare = () => pc?.getTransceivers().find((t) => t.receiver.track.kind === 'audio')?.sender ?? null;
 
   ch.on('presence', { event: 'sync' }, () => {
     const st = ch.presenceState<KameraInfo>();
@@ -172,6 +207,9 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
       if (pc?.connectionState === 'failed') cb?.(null, 'Ingen förbindelse. Prova med båda telefonerna på samma wifi.');
     };
     await pc.setRemoteDescription(p.sdp);
+    // Gör ljudkanalen tvåvägs, så att "Prata" kan slås på senare utan ny uppkoppling.
+    pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio').forEach((t) => { t.direction = 'sendrecv'; });
+    if (minMic) await ljudSandare()?.replaceTrack(minMic.enabled ? minMic : null);
     await pc.setLocalDescription(await pc.createAnswer());
     void send('answer', { to: p.from, from: me, sdp: pc.localDescription!.toJSON() });
   });
@@ -191,6 +229,15 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
       onStream(null, 'Ansluter …');
       void send('vill-se', { to: camId, from: me });
     },
-    stop: () => { pc?.close(); pc = null; void sb.removeChannel(ch); },
+    prata: async (on) => {
+      if (on && !minMic) {
+        try { minMic = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0]; }
+        catch { return false; }
+      }
+      if (minMic) minMic.enabled = on;
+      await ljudSandare()?.replaceTrack(on ? minMic : null);
+      return true;
+    },
+    stop: () => { minMic?.stop(); minMic = null; pc?.close(); pc = null; void sb.removeChannel(ch); },
   };
 }

@@ -34,8 +34,8 @@ export function useCloud() {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => cs);
 }
 
-/** Det som delas i hushållet. Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera'];
+/** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera'];
 const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
 const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop']);
