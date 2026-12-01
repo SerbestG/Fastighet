@@ -950,3 +950,12 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .konto-kodtext { font-size: 40px; font-weight: 300; letter-spacing: 0.28em; font-variant-numeric: tabular-nums; }
 .konto-luft { margin: 4px 24px 0; display: block; }
 .konto-kodblock { margin: 8px 24px; padding: 12px; border-radius: 4px; background: var(--yta2); color: var(--dim2); font-size: 11px; line-height: 1.5; overflow-x: auto; white-space: pre; user-select: text; -webkit-user-select: text; }
+.kamera-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.kamera-live, .kamera-tid, .kamera-tom { z-index: 1; }
+.kamera-live, .kamera-tid { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); color: #fff; }
+.kamera-tom { padding: 24px; text-align: center; line-height: 1.5; background: rgba(0, 0, 0, 0.35); }
+.kamera-val { display: flex; gap: 8px; overflow-x: auto; }
+.kamera-forhand { position: relative; aspect-ratio: 4 / 3; border-radius: 4px; overflow: hidden; background: var(--yta2); display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 14px; }
+.kamera-forhand video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.kamera-forhand .kamera-live { position: absolute; left: 12px; top: 12px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+.kamera { z-index: 40; }

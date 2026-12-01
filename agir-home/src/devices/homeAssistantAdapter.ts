@@ -210,7 +210,12 @@ export class HomeAssistantAdapter implements DeviceAdapter {
           mode: s.state === 'off' ? 'off' : a.preset_mode === 'eco' ? 'eco' : 'comfort', changedAt };
       case 'lock': return { on: s.state === 'locked', value: 0, changedAt };
       case 'blind': return { on: s.state !== 'closed', value: Number(a.current_position ?? 0), changedAt };
-      case 'camera': return { on: s.state !== 'unavailable', value: 0, changedAt };
+      case 'camera': {
+        // Home Assistant ger varje kamera en kortlivad nyckel (byts var 5:e minut och skickas med i varje ändring).
+        const tok = typeof a.access_token === 'string' ? a.access_token : '';
+        const stream = tok ? `${this.baseUrl.replace(/\/$/, '')}/api/camera_proxy_stream/${s.entity_id}?token=${tok}` : undefined;
+        return { on: s.state !== 'unavailable', value: 0, stream, changedAt };
+      }
       case 'leak': return { on: true, value: 0, alert: s.state === 'on', changedAt };
       case 'window': return { on: s.state === 'off', value: 0, changedAt };
       case 'media': return { on: s.state === 'playing', value: Math.round(Number(a.volume_level ?? 0.3) * 100), changedAt };

@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { ALARM_MODES } from '../home/scenes';
 import { ROOMS, type Placement } from '../home/model';
 import { REGIONS } from '../live';
+import { go } from '../router';
 import { allPlacements, applyScene, homeScenes, setSimulera, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
 import { cheapestWindow, devicePower, deviceStatus, fmtKw, fmtNum, fmtTemp, indoorTemp, kwhToday, priceHours, totalPower } from '../state/derived';
 
@@ -188,6 +189,7 @@ export function Sakerhet() {
           right={<Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />} />}
         <Rad namn="Närvarosimulering" status={s.simulera ? (s.alarm === 'full' ? 'Aktiv i kväll' : 'Startar när ni larmar') : 'Av'} onOpen={() => setSimulera(!s.simulera)}
           right={<Switch on={s.simulera} label="Närvarosimulering" onToggle={() => setSimulera(!s.simulera)} />} />
+        <Rad namn="Telefonen som kamera" status="Livebild till hushållet" onOpen={() => go('/kamera')} />
         {rest.map((p) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={deviceStatus(p, s).replace('Tänder vid rörelse · ', '').replace('Bara avkänning · ', '')} varn={warn(p)} onOpen={() => show(p)} />)}
       </div>
       {el}

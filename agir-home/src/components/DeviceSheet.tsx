@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useCloud } from '../cloud';
+import { startTittare, type KameraInfo, type Tittare } from '../cloud/kamera';
 import { createPortal } from 'react-dom';
 import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
@@ -210,7 +212,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
     action = d.on ? 'Lås upp' : 'Lås';
     run = () => set({ on: !d.on });
   } else if (p.kind === 'camera') {
-    status = 'Live från entrén. Senaste rörelse 21:38, ett bud.';
+    status = d.stream ? 'Ansluten via Home Assistant.' : d.on ? 'Livebilden visar kameran, eller en telefon i hushållet som används som kamera.' : 'Kameran är inte ansluten.';
     action = 'Öppna livebild';
     run = () => setLive(true);
   } else if (p.kind === 'leak') {
@@ -228,22 +230,67 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
       {head}
       <span className="ark-text">{status}</span>
       <button className="knapp-acc tryck" onClick={run}>{action}</button>
-      {live && createPortal(<CameraLive onClose={() => setLive(false)} />, document.body)}
+      {live && createPortal(<CameraLive onClose={() => setLive(false)} name={p.name} stream={d.stream} />, document.body)}
     </>
   );
 }
 
-function CameraLive({ onClose }: { onClose: () => void }) {
+function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; name: string; stream?: string }) {
+  const cloud = useCloud();
+  const [kameror, setKameror] = useState<KameraInfo[]>([]);
+  const [vald, setVald] = useState<string | null>(haStream ? 'ha' : null);
+  const [status, setStatus] = useState('');
+  const [tid, setTid] = useState(Date.now());
+  const video = useRef<HTMLVideoElement>(null);
+  const tittare = useRef<Tittare | null>(null);
+
+  useEffect(() => { const t = window.setInterval(() => setTid(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  // Telefoner i hushållet som sänder just nu.
+  useEffect(() => {
+    if (!cloud.household) return;
+    let stopp = false;
+    startTittare((k) => { if (!stopp) setKameror(k); }).then((t) => { if (stopp) t.stop(); else tittare.current = t; }).catch(() => setStatus('Kunde inte nå Agir-molnet.'));
+    return () => { stopp = true; tittare.current?.stop(); tittare.current = null; };
+  }, [cloud.household?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!vald && !haStream && kameror.length) setVald(kameror[0].camId); }, [kameror]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!vald || vald === 'ha' || !tittare.current) return;
+    tittare.current.titta(vald, (st, msg) => {
+      setStatus(msg);
+      if (video.current) { video.current.srcObject = st; if (st) void video.current.play().catch(() => {}); }
+    });
+  }, [vald, !!tittare.current]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const kam = kameror.find((k) => k.camId === vald);
+  const titel = vald === 'ha' ? name : kam?.name ?? name;
+  const spara = () => {
+    const v = video.current;
+    if (!v || !v.videoWidth) { toast('Ingen bild att spara än.'); return; }
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d')!.drawImage(v, 0, 0);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/jpeg', 0.85); a.download = `agir-${titel.toLowerCase().replace(/\W+/g, '-')}-${new Date().toISOString().slice(0, 16).replace(':', '')}.jpg`; a.click();
+  };
   return (
-    <div className="kamera in" role="dialog" aria-modal="true" aria-label="Livebild från entrén">
+    <div className="kamera in" role="dialog" aria-modal="true" aria-label={`Livebild: ${titel}`}>
       <div className="kamera-bild">
-        <span className="kamera-live"><span className="rec" aria-hidden="true" />LIVE · Entré</span>
-        <span className="kamera-tid">{clock(Date.now())}</span>
-        <span className="kamera-tom">Demo-läge · ingen kamera ansluten</span>
+        {vald === 'ha' && haStream && <img className="kamera-media" src={haStream} alt={`Livebild från ${name}`} />}
+        {vald && vald !== 'ha' && <video ref={video} className="kamera-media" playsInline muted autoPlay />}
+        <span className="kamera-live"><span className="rec" aria-hidden="true" />{vald ? 'LIVE' : 'INGEN BILD'} · {titel}</span>
+        <span className="kamera-tid">{clock(tid)}</span>
+        {(!vald || (vald !== 'ha' && status !== 'Live')) && (
+          <span className="kamera-tom">{vald ? status : cloud.household
+            ? 'Ingen kamera sänder just nu. Öppna Mer → Använd telefonen som kamera på en annan telefon.'
+            : 'Ingen kamera ansluten. Koppla in Home Assistant, eller logga in och använd en telefon som kamera.'}</span>
+        )}
       </div>
+      {(kameror.length > 1 || (haStream && kameror.length > 0)) && (
+        <div className="kamera-val" role="group" aria-label="Välj kamera">
+          {haStream && <button className={'pill tryck' + (vald === 'ha' ? ' is-on' : '')} onClick={() => setVald('ha')}>{name}</button>}
+          {kameror.map((k) => <button key={k.camId} className={'pill tryck' + (vald === k.camId ? ' is-on' : '')} onClick={() => setVald(k.camId)}>{k.name}</button>)}
+        </div>
+      )}
       <div className="kamera-knappar">
-        <button className="pill tryck" onClick={() => toast('Mikrofonen är på i 10 sekunder.')}><Icon name="mic" size={16} />Prata</button>
-        <button className="pill tryck" onClick={() => toast('Bild sparad i Händelser.')}><Icon name="camera" size={16} />Spara bild</button>
+        {vald && vald !== 'ha' && <button className="pill tryck" onClick={spara}><Icon name="camera" size={16} />Spara bild</button>}
         <button className="pill tryck is-on" onClick={onClose}>Stäng</button>
       </div>
     </div>

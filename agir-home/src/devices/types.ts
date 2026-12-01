@@ -45,6 +45,8 @@ export interface DeviceState {
   lux?: number;
   /** Signalstyrka 0–100 i Thread-nätet. */
   signal?: number;
+  /** Kamera: adress till livebild (MJPEG) eller stillbild, t.ex. från Home Assistant. */
+  stream?: string;
   /** Tidpunkt (ms) för senaste ändringen. */
   changedAt?: number;
 }
