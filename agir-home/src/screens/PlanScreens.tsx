@@ -190,6 +190,7 @@ export function Sakerhet() {
         <Rad namn="Närvarosimulering" status={s.simulera ? (s.alarm === 'full' ? 'Aktiv i kväll' : 'Startar när ni larmar') : 'Av'} onOpen={() => setSimulera(!s.simulera)}
           right={<Switch on={s.simulera} label="Närvarosimulering" onToggle={() => setSimulera(!s.simulera)} />} />
         <Rad namn="Telefonen som kamera" status="Livebild till hushållet" onOpen={() => go('/kamera')} />
+        <Rad namn="Kamerahändelser" status="Rörelse med bild" onOpen={() => go('/kamerahandelser')} />
         {rest.map((p) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={deviceStatus(p, s).replace('Tänder vid rörelse · ', '').replace('Bara avkänning · ', '')} varn={warn(p)} onOpen={() => show(p)} />)}
       </div>
       {el}

@@ -104,3 +104,25 @@ automation:
       - service: rest_command.agir_larm
         data: { kind: lacka, title: "Vattenläcka i badrummet", body: "Läckagevakten larmar." }
 ```
+
+## Kameror
+
+- **Telefonen som kamera** (Säkerhet → Telefonen som kamera): livebild direkt mellan telefonerna med WebRTC. Agir-molnet förmedlar bara uppkopplingen i en privat kanal per hushåll (`kamera-<household_id>`, skyddad med RLS på `realtime.messages`).
+- **Larma vid rörelse:** kameratelefonen jämför små gråskalebilder två gånger i sekunden. Ändras mer än 6 % av bilden två gånger i rad sparas en bild i `camera_events` och hushållet får push. Högst ett larm i minuten. Bilder raderas efter 30 dagar (pg_cron).
+- **Home Assistant-kameror** visas som livebild via `camera_proxy_stream` med kamerans `access_token`.
+
+### Reläserver (TURN) för livebild mellan olika nät
+
+Utan relä fungerar livebilden när telefonerna är på samma wifi, och ofta även annars. För att den alltid ska fungera, t.ex. jobbet → 4G:
+
+1. Cloudflare-panelen → **Realtime → TURN Server → Create**. Spara *Turn Token ID* och *API Token*.
+2. Supabase-panelen för agir-home → **Edge Functions → Secrets**: lägg in `CF_TURN_KEY_ID` och `CF_TURN_API_TOKEN`.
+3. Klart: funktionen `agir-turn` ger då telefonerna tillfälliga TURN-nycklar. De första 1 000 GB per månad är gratis, därefter 0,05 USD/GB.
+
+### Kameror att testa med (fungerar med Home Assistant)
+
+| Kamera | Plats | Ungefärligt pris | Koppling |
+| --- | --- | --- | --- |
+| TP-Link Tapo C210 | Inne, vrid/tilt | ca 300 kr | RTSP/ONVIF (skapa kamerakonto i Tapo-appen) |
+| TP-Link Tapo C320WS | Ute | ca 600–700 kr | RTSP/ONVIF |
+| Reolink E1 Zoom | Inne, zoom | ca 1 300 kr | Officiell Reolink-integration i Home Assistant |

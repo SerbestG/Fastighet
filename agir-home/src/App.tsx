@@ -17,6 +17,7 @@ import { Sortiment } from './screens/Sortiment';
 import { Rum } from './screens/Rum';
 import { Konto } from './screens/Konto';
 import { Kamera } from './screens/Kamera';
+import { Kamerahandelser } from './screens/Kamerahandelser';
 import { Knappar, ScenEditor, Scener, SchemaEditor, Scheman } from './screens/Styrning';
 
 const ROUTES: Record<string, () => JSX.Element> = {
@@ -24,7 +25,7 @@ const ROUTES: Record<string, () => JSX.Element> = {
   '/meny': Meny, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
-  '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar, '/konto': Konto, '/kamera': Kamera,
+  '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar, '/konto': Konto, '/kamera': Kamera, '/kamerahandelser': Kamerahandelser,
 };
 
 const TITLES: Record<string, string> = {
@@ -32,7 +33,7 @@ const TITLES: Record<string, string> = {
   '/meny': 'Meny', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
   '/handelser': 'Händelser', '/lagg-till': 'Lägg till enhet', '/valkommen': 'Välkommen', '/enheter': 'Enheter och rum',
   '/anslut': 'Home Assistant', '/sortiment': 'Sortiment', '/huset': 'Huset',
-  '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar', '/konto': 'Konto', '/kamera': 'Kamera',
+  '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar', '/konto': 'Konto', '/kamera': 'Kamera', '/kamerahandelser': 'Kamerahändelser',
 };
 
 export function App() {

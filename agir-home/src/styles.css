@@ -959,3 +959,9 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .kamera-forhand video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 .kamera-forhand .kamera-live { position: absolute; left: 12px; top: 12px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
 .kamera { z-index: 40; }
+.kh-lista { padding: 0 24px; }
+.kh-rad { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px 0; border: none; border-bottom: 1px solid var(--linje); background: transparent; color: var(--txt); font: inherit; text-align: left; }
+.kh-rad img, .kh-tom { width: 96px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; background: var(--yta2); flex: none; }
+.kh-text { display: flex; flex-direction: column; gap: 2px; }
+.kh-text b { font-weight: 500; font-size: 15px; }
+.kh-text span { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }

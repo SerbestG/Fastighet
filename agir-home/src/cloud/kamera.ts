@@ -4,9 +4,21 @@
  * mellan telefonerna och sparas ingenstans.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { getCloud, sb } from '.';
+import { cloudAlert, getCloud, PUBLIC_KEY, sb, TURN_URL } from '.';
 
-const ICE: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+const STUN: RTCIceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+let iceCache: { at: number; servers: RTCIceServer[]; turn: boolean } | null = null;
+/** ICE-servrar från Agir-molnet: STUN alltid, TURN (relä) när det är uppsatt – då fungerar bilden även mellan olika nät. */
+export async function iceConfig(): Promise<RTCConfiguration & { turn: boolean }> {
+  if (iceCache && Date.now() - iceCache.at < 3600_000) return { iceServers: iceCache.servers, turn: iceCache.turn };
+  try {
+    const tok = (await sb.auth.getSession()).data.session?.access_token;
+    const r = await fetch(TURN_URL, { headers: { Authorization: `Bearer ${tok}`, apikey: PUBLIC_KEY } });
+    const j = await r.json() as { iceServers: RTCIceServer[]; turn: boolean };
+    iceCache = { at: Date.now(), servers: j.iceServers?.length ? j.iceServers : STUN, turn: !!j.turn };
+  } catch { iceCache = { at: Date.now(), servers: STUN, turn: false }; }
+  return { iceServers: iceCache.servers, turn: iceCache.turn };
+}
 const id = () => Math.random().toString(36).slice(2, 10);
 
 export interface KameraInfo { camId: string; name: string; since: number }
@@ -22,9 +34,57 @@ type Signal = { to: string; from: string; sdp?: RTCSessionDescriptionInit; ice?:
 
 /* ---------- sända ---------- */
 
-export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number }
+export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number; setLarm: (on: boolean) => void }
 
-export async function startSandare(name: string, onViewers: (n: number) => void, facing: 'environment' | 'user' = 'environment'): Promise<Sandare> {
+/**
+ * Rörelse i bilden: jämför små gråskalebilder två gånger i sekunden. Ändras mer än ~6 % av
+ * bilden två gånger i rad räknas det som rörelse. Minst en minut mellan larmen.
+ */
+function rorelsevakt(stream: MediaStream, onRorelse: (bild: string) => void) {
+  // Videon måste ligga på sidan för att webbläsare (t.ex. Safari) ska spela upp den.
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('aria-hidden', 'true');
+  Object.assign(v.style, { position: 'fixed', left: '0', top: '0', width: '2px', height: '2px', opacity: '0', pointerEvents: 'none' });
+  document.body.appendChild(v);
+  v.srcObject = stream; void v.play().catch(() => {});
+  const W = 64, H = 48;
+  const liten = document.createElement('canvas'); liten.width = W; liten.height = H;
+  const ctx = liten.getContext('2d', { willReadFrequently: true })!;
+  let forra: Uint8Array | null = null, i_rad = 0, senast = 0, pa = false;
+  const t = window.setInterval(() => {
+    if (!pa || !v.videoWidth) return;
+    ctx.drawImage(v, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const g = new Uint8Array(W * H);
+    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    if (forra) {
+      let n = 0;
+      for (let i = 0; i < g.length; i++) if (Math.abs(g[i] - forra[i]) > 28) n++;
+      i_rad = n / g.length > 0.06 ? i_rad + 1 : 0;
+      if (i_rad >= 2 && Date.now() - senast > 60_000) {
+        senast = Date.now(); i_rad = 0;
+        const stor = document.createElement('canvas');
+        const sk = Math.min(1, 640 / v.videoWidth);
+        stor.width = Math.round(v.videoWidth * sk); stor.height = Math.round(v.videoHeight * sk);
+        stor.getContext('2d')!.drawImage(v, 0, 0, stor.width, stor.height);
+        onRorelse(stor.toDataURL('image/jpeg', 0.6));
+      }
+    }
+    forra = g;
+  }, 500);
+  return { setPa: (x: boolean) => { pa = x; forra = null; i_rad = 0; }, stop: () => { window.clearInterval(t); v.srcObject = null; v.remove(); } };
+}
+
+/** Sparar rörelsen med bild i hushållets kamerahändelser och skickar push till de andra. */
+async function larmaRorelse(kamera: string, bild: string, onLarm?: () => void) {
+  const c = getCloud();
+  if (!c.household || !c.user) return;
+  await sb.from('camera_events').insert({ household_id: c.household.id, camera: kamera, image: bild, created_by: c.user.id });
+  await cloudAlert('larm', `Rörelse: ${kamera}`, `Kameran i ${kamera.toLowerCase()} såg rörelse ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}. Tryck för att se bilden.`, '/kamerahandelser').catch(() => null);
+  onLarm?.();
+}
+
+export async function startSandare(name: string, onViewers: (n: number) => void, facing: 'environment' | 'user' = 'environment', onLarm?: () => void): Promise<Sandare> {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
   const camId = id();
   const peers = new Map<string, RTCPeerConnection>();
@@ -36,7 +96,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
     const p = payload as Signal;
     if (p.to !== camId) return;
     peers.get(p.from)?.close();
-    const pc = new RTCPeerConnection(ICE);
+    const pc = new RTCPeerConnection(await iceConfig());
     peers.set(p.from, pc);
     stream.getTracks().forEach((t) => pc.addTrack(t, stream));
     pc.onicecandidate = (e) => { if (e.candidate) void send('ice', { to: p.from, from: camId, ice: e.candidate.toJSON() }); };
@@ -64,10 +124,14 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
   let lock: { release: () => Promise<void> } | null = null;
   try { lock = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* stöds inte */ }
 
+  const vakt = rorelsevakt(stream, (bild) => { void larmaRorelse(name, bild, onLarm); });
+
   return {
     stream,
     viewers: () => peers.size,
+    setLarm: (on) => vakt.setPa(on),
     stop: () => {
+      vakt.stop();
       peers.forEach((p) => p.close());
       peers.clear();
       stream.getTracks().forEach((t) => t.stop());
@@ -101,7 +165,7 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
     const p = payload as Signal;
     if (p.to !== me || p.from !== current || !p.sdp) return;
     pc?.close();
-    pc = new RTCPeerConnection(ICE);
+    pc = new RTCPeerConnection(await iceConfig());
     pc.ontrack = (e) => cb?.(e.streams[0], 'Live');
     pc.onicecandidate = (e) => { if (e.candidate) void send('ice', { to: p.from, from: me, ice: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {

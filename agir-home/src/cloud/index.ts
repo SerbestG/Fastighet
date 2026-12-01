@@ -10,6 +10,8 @@ const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
 export const sb = createClient(URL_, KEY, { auth: { persistSession: true, storageKey: 'agir.konto.v1' } });
 export const PUSH_URL = `${URL_}/functions/v1/agir-push`;
+export const TURN_URL = `${URL_}/functions/v1/agir-turn`;
+export const PUBLIC_KEY = KEY;
 
 export interface Household { id: string; name: string; invite_code: string; role: string }
 export interface Member { user_id: string; role: string; display_name: string }

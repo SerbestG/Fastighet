@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Header } from '../components/ui';
-import { Link } from '../components/ui';
+import { Header, Link, Switch } from '../components/ui';
 import { useCloud } from '../cloud';
 import { startSandare, type Sandare } from '../cloud/kamera';
 
@@ -13,6 +12,8 @@ export function Kamera() {
   const [tittar, setTittar] = useState(0);
   const [fel, setFel] = useState<string | null>(null);
   const [vantar, setVantar] = useState(false);
+  const [larm, setLarm] = useState(false);
+  const [larmat, setLarmat] = useState<number | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
   useEffect(() => () => s?.stop(), [s]);
@@ -22,7 +23,9 @@ export function Kamera() {
     setFel(null); setVantar(true);
     try {
       try { localStorage.setItem('agir.kameranamn', namn); } catch { /* ingen lagring */ }
-      setS(await startSandare(namn.trim() || 'Kamera', setTittar, facing));
+      const ny = await startSandare(namn.trim() || 'Kamera', setTittar, facing, () => setLarmat(Date.now()));
+      ny.setLarm(larm);
+      setS(ny);
     } catch (e) {
       const m = e instanceof Error ? e.message : '';
       setFel(/Permission|NotAllowed/i.test(m) ? 'Appen fick inte använda kameran. Tillåt kameran i webbläsarens inställningar och försök igen.'
@@ -56,9 +59,17 @@ export function Kamera() {
               </div>
             </>
           )}
+          <div className="linjer topp-luft" style={{ margin: 0 }}>
+            <div className="linje">
+              <span className="linje-main statisk"><span className="linje-namn">Larma vid rörelse</span><span className="linje-status">{larm ? (larmat ? `Senast ${new Date(larmat).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : 'Bevakar') : 'Av'}</span></span>
+              <Switch on={larm} label="Larma vid rörelse" onToggle={() => { const n = !larm; setLarm(n); s?.setLarm(n); }} />
+            </div>
+          </div>
+          {larm && <p className="fotnot inline">Ser kameran rörelse sparas en bild och alla i hushållet får en notis. Högst en gång i minuten.</p>}
           {fel && <p className="konto-fel" role="alert">{fel}</p>}
           {s ? <button className="knapp-linje bred" onClick={stoppa}>Sluta sända</button>
             : <button className="knapp-fylld" disabled={vantar} onClick={() => void starta()}>{vantar ? 'Startar …' : 'Börja sända'}</button>}
+          <Link to="/kamerahandelser" className="textknapp" style={{ alignSelf: 'flex-start' }}>Se kamerahändelser</Link>
           <p className="fotnot inline">Bilden går direkt mellan telefonerna och sparas ingenstans. Ställ telefonen i laddaren – skärmen hålls tänd medan den sänder. Fungerar bäst när telefonerna är på samma wifi.</p>
         </div>
       )}
