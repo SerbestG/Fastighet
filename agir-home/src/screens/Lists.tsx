@@ -4,11 +4,12 @@ import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, toggleAutomation, togglePerm,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
+import { TEMAN } from '../theme';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
 
@@ -131,6 +132,22 @@ export function Hushallet() {
 
 /* ---------------- Inställningar ---------------- */
 
+async function sparaFil() {
+  const name = `agir-${HOME.short.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([exportHome()], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Agir Home' }); return; }
+  } catch { /* avbrutet */ return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Filen är sparad.');
+}
+async function lasFil(f: File) {
+  try { importHome(await f.text()); toast('Inställningarna är inlästa.'); }
+  catch (e) { toast(e instanceof Error && e.message.startsWith('Det här') ? e.message : 'Filen gick inte att läsa.'); }
+}
+
 function OrtRad() {
   const place = useApp((x) => x.place);
   const outdoor = useApp((x) => x.outdoor);
@@ -182,6 +199,15 @@ export function Installningar() {
           </Link>
         ))}
       </nav>
+      <SectionLabel>Utseende</SectionLabel>
+      <div className="temaval" role="radiogroup" aria-label="Tema">
+        {TEMAN.map((t) => (
+          <button key={t.id} role="radio" aria-checked={s.tema === t.id} className={'temaknapp' + (s.tema === t.id ? ' is-on' : '')} onClick={() => patchApp({ tema: t.id })}>
+            <span className="temaprov" style={{ background: t.bg }}><i style={{ background: t.dot }} /></span>{t.label}
+          </button>
+        ))}
+      </div>
+      <p className="fotnot">{s.tema === 'auto' ? `Auto: ljus Sand på dagen, mörk Sand från solnedgången (${sunTime('sunset')}, tidigast 17:00).` : 'Temat gäller hela tiden.'}</p>
       <SectionLabel>Visning</SectionLabel>
       <div className="rader">
         <Row label="Ditt namn" sub="Står i hälsningen på Hem" right={
@@ -200,6 +226,12 @@ export function Installningar() {
         {notes.map(([k, label, sub, lock]) => (
           <Row key={k} label={label} sub={sub} right={<Switch on={!!s.notify[k]} locked={lock} label={label} onToggle={() => patchApp({ notify: { ...s.notify, [k]: !s.notify[k] } })} />} />
         ))}
+      </div>
+      <SectionLabel>Säkerhetskopia</SectionLabel>
+      <div className="rader">
+        <Row label="Spara hemmets inställningar" sub="Scener, scheman, knappar och egna foton i en fil" right={<button className="chip tryck" onClick={() => void sparaFil()}>Spara</button>} />
+        <Row label="Läs in från fil" sub="T.ex. till en ny telefon eller någon i hushållet" right={
+          <label className="chip tryck">Välj fil<input type="file" accept="application/json,.json,.agir" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void lasFil(f); }} /></label>} />
       </div>
       <SectionLabel>Demo</SectionLabel>
       <div className="rader">

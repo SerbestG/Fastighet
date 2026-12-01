@@ -17,10 +17,10 @@ css = css.replace(/url\(\.?\/?(?:assets\/)?([^)]+?\.(woff2|woff))\)(\s*format\("
 }).replace(/,\s*;/g, ';');
 
 const page = `<title>Agir Home</title>
-<meta name="theme-color" content="#18191B">
+<meta name="theme-color" content="#252522">
 <style>${css}
 /* Inbäddad: ramen lägger själv till säkerhetsmarginaler upptill och nedtill. */
-:root { --top: 0px; --bot: 0px; background: #18191B; }
+:root { --top: 0px; --bot: 0px; }
 .plan-skarm { height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 </style>
 <div id="root"></div>

@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { ALARM_MODES } from '../home/scenes';
 import { ROOMS, type Placement } from '../home/model';
 import { REGIONS } from '../live';
-import { allPlacements, applyScene, homeScenes, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
+import { allPlacements, applyScene, homeScenes, setSimulera, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
 import { cheapestWindow, devicePower, deviceStatus, fmtKw, fmtNum, fmtTemp, indoorTemp, kwhToday, priceHours, totalPower } from '../state/derived';
 
 /** Huset i 3D – nås från Hem. */
@@ -182,9 +182,12 @@ export function Sakerhet() {
           <button key={m.id} className={'scenknapp' + (s.alarm === m.id ? ' is-on' : '')} aria-pressed={s.alarm === m.id} onClick={() => setAlarm(m.id)}>{m.label}</button>
         ))}
       </div>
-      <div className="linjer">
+      {s.simulera && <p className="fotnot">När ni är borta tänds och släcks lampor i köket, sovrummet och entrén från solnedgången till 23:30, som om någon vore hemma.</p>}
+      <div className="linjer topp-luft">
         {lock && <Rad namn={lock.name} status={deviceStatus(lock, s)} varn={!locked} onOpen={() => show(lock)}
           right={<Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />} />}
+        <Rad namn="Närvarosimulering" status={s.simulera ? (s.alarm === 'full' ? 'Aktiv i kväll' : 'Startar när ni larmar') : 'Av'} onOpen={() => setSimulera(!s.simulera)}
+          right={<Switch on={s.simulera} label="Närvarosimulering" onToggle={() => setSimulera(!s.simulera)} />} />
         {rest.map((p) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={deviceStatus(p, s).replace('Tänder vid rörelse · ', '').replace('Bara avkänning · ', '')} varn={warn(p)} onOpen={() => show(p)} />)}
       </div>
       {el}

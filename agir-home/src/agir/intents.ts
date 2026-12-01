@@ -1,7 +1,7 @@
 import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany } from '../state/store';
+import { allPlacements, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export interface Reply { title: string; detail: string }
@@ -48,6 +48,27 @@ export function handle(input: string): Reply {
     const def = named.name.includes(' ') ? named.name : /[ae]$/.test(named.name) ? named.name + 'n' : named.name + 'en';
     const nm = def.toLowerCase();
     return { title: off ? `${def} är avstängd.` : `${def} är på.`, detail: timerUntil ? `Jag stänger av ${nm} om ${mins} min.` : off ? '' : `Säg "stäng av ${nm} om 30 min" så sätter jag en timer.` };
+  }
+
+  // "väck mig 06:15", "väck mig kl 7 i morgon", "stäng av väckningen"
+  if (/väck|väckning|alarmklocka/.test(t)) {
+    const w = s.schedules.find((x) => x.id === 'sch-vakna') ?? s.schedules.find((x) => x.fade);
+    if (/stäng av|ingen|sluta|inte/.test(t)) {
+      if (w) upsertSchedule({ ...w, on: false });
+      return { title: 'Väckningen är avstängd.', detail: 'Säg "väck mig 06:30" när du vill ha den igen.' };
+    }
+    const m = t.match(/(\d{1,2})(?:[.:](\d{2})|\s+och\s+(\d{2}))?/);
+    if (!m) return { title: w?.on ? `Väckning ${w.start.slice(5)}.` : 'Ingen väckning är på.', detail: 'Säg t.ex. "väck mig 06:15".' };
+    const hh = String(Math.min(23, Number(m[1]))).padStart(2, '0'), mm = String(Math.min(59, Number(m[2] ?? m[3] ?? 0))).padStart(2, '0');
+    const fade = w?.fade ?? 20;
+    const lamp = allPlacements(s).find((p) => p.room === 'sov' && isLightLike(p));
+    const tomorrow = new Date(Date.now() + 86400000).getDay();
+    const base = w ?? { id: 'sch-vakna', name: 'Mjukt uppvaknande', on: true, targets: lamp ? [lamp.id] : [], value: 80, stop: 'time:08:00', days: [1, 2, 3, 4, 5], fade };
+    const days = /i morgon|imorgon/.test(t) ? Array.from(new Set([...base.days, tomorrow])) : base.days;
+    upsertSchedule({ ...base, on: true, start: `time:${hh}:${mm}`, days, fade });
+    const from = new Date(0, 0, 1, Number(hh), Number(mm) - fade);
+    const fh = `${String(from.getHours()).padStart(2, '0')}:${String(from.getMinutes()).padStart(2, '0')}`;
+    return { title: `Väckning ${hh}:${mm}.`, detail: `Sovrummet börjar tona upp ${fh}, svagt och varmt, och är fullt ljust ${hh}:${mm}.` };
   }
 
   if (/mysig|myspys|mys/.test(t)) {
@@ -163,4 +184,4 @@ export function handle(input: string): Reply {
   return { title: 'Det kan jag inte än.', detail: 'Prova "släck i köket", "22 grader i badrummet", "lås dörren" eller "godnatt".' };
 }
 
-export const SUGGESTIONS = ['Gör det mysigt', 'Jag går nu', 'Vad kostar elen?', 'Godnatt'];
+export const SUGGESTIONS = ['Gör det mysigt', 'Jag går nu', 'Väck mig 06:30', 'Vad kostar elen?', 'Godnatt'];

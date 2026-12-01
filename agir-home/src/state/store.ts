@@ -70,6 +70,10 @@ export interface AppState {
   schedules: Schedule[];
   /** Egna rumsfoton tagna i appen (data-URL), sparas för sig. */
   photos: Record<string, string>;
+  /** Utseende: auto (ljust på dagen, mörkt på kvällen), fonster, skog eller kvall. */
+  tema: 'auto' | 'sand' | 'sandljus' | 'fonster' | 'skog' | 'kvall';
+  /** Närvarosimulering när huset är tomt: lampor tänds och släcks som om någon vore hemma. */
+  simulera: boolean;
   buttons: Record<string, ButtonBinding>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
@@ -113,13 +117,15 @@ const DEFAULT: AppState = {
   ],
   buttons: { bt1: { single: 'allt-av', double: 'scene:natt', long: '' } },
   photos: {},
+  tema: 'auto',
+  simulera: false,
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -470,6 +476,7 @@ function tick() {
   const sun = now.getHours() === sh && now.getMinutes() === sm;
   const cheap = hm === '02:00';
   tickSchedules(now);
+  tickSimulation(now);
   for (const a of state.automations) {
     const r = rule(a);
     if (!r || !a.on || (a.lastRun && Date.now() - a.lastRun < 90000)) continue;
@@ -545,6 +552,50 @@ function tickSchedules(now: Date) {
     if (resolveAt(sc.start, now) === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
     if (sc.stop && resolveAt(sc.stop, now) === hm && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
   }
+}
+
+/* ---------- närvarosimulering ---------- */
+
+let simNext = 0;
+const simLit = new Set<string>();
+/**
+ * När huset är larmat (Borta) och simuleringen är på: från solnedgången till 23:30 tänds
+ * och släcks lampor i kök, sovrum och entré med 10–35 minuters mellanrum, som om någon vore hemma.
+ */
+function tickSimulation(now: Date) {
+  const away = state.simulera && state.alarm === 'full';
+  const m = now.getHours() * 60 + now.getMinutes();
+  const [sh, sm] = SUNSET[now.getMonth()];
+  const evening = m >= sh * 60 + sm && m < 23 * 60 + 30;
+  if (!away || !evening) {
+    if (simLit.size) { setMany(Object.fromEntries([...simLit].map((id) => [id, { on: false }]))); simLit.clear(); }
+    return;
+  }
+  if (Date.now() < simNext) return;
+  simNext = Date.now() + (10 + Math.random() * 25) * 60000;
+  const cands = allPlacements().filter((p) => ['kok', 'sov', 'entre'].includes(p.room) && isLightLike(p));
+  if (!cands.length) return;
+  const p = cands[Math.floor(Math.random() * cands.length)];
+  const on = !state.devices[p.id]?.on;
+  setDevice(p.id, on ? { on: true, value: 40 + Math.round(Math.random() * 40) } : { on: false });
+  if (on) simLit.add(p.id); else simLit.delete(p.id);
+}
+export const setSimulera = (on: boolean) => { set({ simulera: on }); simNext = 0; };
+
+/* ---------- säkerhetskopia ---------- */
+
+const BACKUP_KEYS: (keyof AppState)[] = ['customScenes', 'schedules', 'buttons', 'automations', 'ownerName', 'tema', 'simulera', 'place', 'region', 'comfort', 'local', 'extra', 'photos'];
+/** Hemmets inställningar som en fil: scener, scheman, knappar, foton m.m. Kan läsas in i en annan telefon. */
+export function exportHome() {
+  return JSON.stringify({ agir: 1, hem: HOME.name, at: new Date().toISOString(), data: Object.fromEntries(BACKUP_KEYS.map((k) => [k, state[k]])) });
+}
+export function importHome(text: string) {
+  const j = JSON.parse(text) as { agir?: number; data?: Partial<AppState> };
+  if (j.agir !== 1 || !j.data) throw new Error('Det här är ingen Agir-fil.');
+  const patch = Object.fromEntries(Object.entries(j.data).filter(([k]) => BACKUP_KEYS.includes(k as keyof AppState))) as Partial<AppState>;
+  if (patch.photos) { try { localStorage.setItem(PHOTO_KEY, JSON.stringify(patch.photos)); } catch { delete patch.photos; } }
+  set(patch);
+  logEvent('agir', 'Inställningar inlästa', 'Från en säkerhetskopia.');
 }
 
 /* ---------- knappar ---------- */

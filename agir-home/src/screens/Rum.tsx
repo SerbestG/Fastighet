@@ -34,7 +34,7 @@ export function Rum() {
 
   return (
     <div className="skarm rum-skarm">
-      <header className="rum-hero" style={photo ? { backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0) 30%, rgba(10,10,10,0.2) 60%, #0A0A0A 100%), url(${photo})` } : undefined}>
+      <header className="rum-hero" style={photo ? { backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0) 30%, rgba(10,10,10,0.15) 60%, var(--bg) 100%), url(${photo})` } : undefined}>
         <button className="rum-tillbaka" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={22} stroke={1.8} /></button>
         <div className="rum-foto-knappar">
           {own && ROOM_PHOTO[id] && <button className="rum-fotoknapp" onClick={() => setRoomPhoto(id, null)}>Agirs bild</button>}

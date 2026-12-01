@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
+import { applyTema } from './theme';
 import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
 import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
@@ -44,6 +45,8 @@ export function App() {
     if (!onboarded && path === '/') go('/valkommen', { replace: true });
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const tema = useApp((s) => s.tema);
+  useEffect(() => { applyTema(tema); const t = window.setInterval(() => applyTema(tema), 60000); return () => window.clearInterval(t); }, [tema]);
   useEffect(() => { document.title = `${TITLES[path] ?? 'Agir Home'} · Agir Home`; }, [path]);
 
   const Screen = ROUTES[path] ?? Hem;
