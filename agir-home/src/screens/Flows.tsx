@@ -1,3 +1,4 @@
+import { Logo } from '../components/Logo';
 import { useEffect, useRef, useState } from 'react';
 import { AgirTip, Chip, Done, Header, Switch } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -182,7 +183,7 @@ export function Valkommen() {
   return (
     <div className="skarm valkommen">
       <div className="valk-topp">
-        <span className="valk-logo">AGIR</span>
+        <Logo width={110} className="valk-logo" />
         <div className="steg" role="img" aria-label={`Steg ${step + 1} av 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} style={{ width: i === step ? 22 : 8, background: i <= step ? '#FFFFFF' : '#3A3B3F' }} />)}
         </div>

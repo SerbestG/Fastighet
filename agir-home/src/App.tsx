@@ -3,6 +3,7 @@ import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
 import { applyTema } from './theme';
+import { Logo } from './components/Logo';
 import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
 import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
@@ -50,7 +51,7 @@ export function App() {
   useEffect(() => { document.title = `${TITLES[path] ?? 'Agir Home'} · Agir Home`; }, [path]);
 
   const Screen = ROUTES[path] ?? Hem;
-  if (!ready) return <div className="laddar" aria-label="Laddar"><span className="orb liten" /></div>;
+  if (!ready) return <div className="laddar" aria-label="Laddar"><Logo width={160} className="laddar-logo" /></div>;
   const tabs = path === '/' || path === '/agir' || path === '/meny';
   return (
     <>

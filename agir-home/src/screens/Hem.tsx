@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { insightFor } from '../agir/insights';
 import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
+import { Logo } from '../components/Logo';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom } from '../components/Ljus';
 import { roomPhoto } from '../home/photos';
 import { RoomModal } from '../components/RoomModal';
@@ -67,6 +68,7 @@ export function Hem() {
   return (
     <div className="skarm lista-skarm hem4">
       <header className="hem4-topp">
+        <Logo width={78} className="hem-logo" />
         <span className={'hem4-rad' + (ins.urgent ? ' varn' : '')}>{HOME.name} · {ins.urgent ? 'Behöver åtgärdas' : 'Allt är lugnt'}</span>
         <h1>{greeting()}{s.ownerName ? `, ${s.ownerName}` : ''}</h1>
       </header>

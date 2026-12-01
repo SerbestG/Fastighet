@@ -4,12 +4,13 @@ import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation, togglePerm,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
 import { TEMAN } from '../theme';
+import { askNotify, notifyPermission } from '../notify';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
 
@@ -88,13 +89,14 @@ const RIGHTS: [PermKey, string, string, string][] = [
 
 export function Hushallet() {
   const s = useApp((x) => x);
-  const [sel, setSel] = useState('barn');
+  const [selRaw, setSel] = useState(() => s.members[0]?.id ?? 'du');
+  const sel = s.members.some((x) => x.id === selRaw) ? selRaw : s.members[0]?.id ?? 'du';
   const [invited, setInvited] = useState(false);
   const extended = s.dismissed.includes('tip-mormor-ja');
   const tipOpen = !s.dismissed.includes('tip-mormor');
-  const m = s.members.find((x) => x.id === sel)!;
+  const m = s.members.find((x) => x.id === sel) ?? s.members[0];
   const owner = sel === 'du';
-  const p = s.perms[sel];
+  const p = s.perms[sel] ?? { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true };
   return (
     <div className="skarm lista-skarm">
       <Header title="Hushållet" status={`${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'} · ${HOME.name}`} />
@@ -131,6 +133,17 @@ export function Hushallet() {
 }
 
 /* ---------------- Inställningar ---------------- */
+
+function NotisRad() {
+  const [perm, setPerm] = useState(notifyPermission());
+  const sub = perm === 'granted' ? 'På · även när appen ligger i bakgrunden' : perm === 'denied' ? 'Nekat · slå på under telefonens inställningar för Agir Home'
+    : perm === 'unsupported' ? 'Lägg till Agir Home på hemskärmen först (Dela → Lägg till på hemskärmen)' : 'Läcka, olåst dörr och larm direkt i telefonen';
+  return (
+    <Row label="Notiser i telefonen" sub={sub} right={perm === 'granted'
+      ? <button className="chip tryck" onClick={() => void notify('agir', 'Agir Home', 'Notiserna fungerar. Så här ser en varning ut.', '/', true).then((ok) => { if (!ok) toast('Notisen kunde inte visas.'); })}>Testa</button>
+      : perm === 'default' ? <button className="chip tryck" onClick={() => void askNotify().then(setPerm)}>Slå på</button> : null} />
+  );
+}
 
 async function sparaFil() {
   const name = `agir-${HOME.short.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
@@ -223,6 +236,7 @@ export function Installningar() {
 
       <SectionLabel>Aviseringar</SectionLabel>
       <div className="rader">
+        <NotisRad />
         {notes.map(([k, label, sub, lock]) => (
           <Row key={k} label={label} sub={sub} right={<Switch on={!!s.notify[k]} locked={lock} label={label} onToggle={() => patchApp({ notify: { ...s.notify, [k]: !s.notify[k] } })} />} />
         ))}

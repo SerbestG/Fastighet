@@ -29,7 +29,7 @@ interface Props {
   onRoom: (id: string | null) => void;
 }
 
-const ROOM_BG = '#202124';
+const ROOM_BG = 'var(--plan-golv, #202124)';
 const GLOW = '232,200,150';
 
 export function roomStats(s: AppState, roomId: string) {
@@ -200,7 +200,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
 
   const pinLook = (p: Placement) => {
     const d = s.devices[p.id];
-    if (!d) return { bg: '#2C2D30', fg: '#A4A6AA', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn: false };
+    if (!d) return { bg: 'var(--yta2)', fg: 'var(--dim)', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn: false };
     const warn = (p.kind === 'lock' && !d.on) || (p.kind === 'window' && !d.on) || (p.kind === 'leak' && (!d.on || !!d.alert));
     const lit = isLightLike(p) && d.on;
     const switched: DeviceKind[] = ['light', 'strip', 'media', 'plug', 'relay'];
@@ -210,7 +210,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
     if (warn) return { bg: '#F0A030', fg: '#18191B', shadow: '0 0 14px rgba(240,160,48,0.55)', warn };
     if (lit) { const t = toneOf(d.tone); return { bg: t.hex, fg: '#2A1A08', shadow: `0 0 16px rgba(${t.rgb},0.6)`, warn }; }
     if (active) return { bg: '#FFFFFF', fg: '#18191B', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
-    return { bg: '#2C2D30', fg: '#A4A6AA', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
+    return { bg: 'var(--yta2)', fg: 'var(--dim)', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
   };
 
   // I ett öppnat rum syns allt i rummet. Annars styr lagret – och Hem visar bara det viktiga.
@@ -257,7 +257,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
                 <button key={p.id} className={'pin' + (look.warn ? ' pin-warn' : '')} data-ui aria-pressed={vald} aria-label={`${p.name}, ${roomById(p.room)?.name}`}
                   onClick={() => { if (wasDragged.current) return; onSel(vald ? null : p.id); onRsel(null); }}
                   style={{ left: p.x - 22, top: p.y - 22, transform: (tre ? `rotateZ(${-cam.rz}deg) rotateX(${-cam.rx}deg) translateY(-12px) ` : '') + `scale(${pinScale.toFixed(3)})` }}>
-                  <span className="pin-dot" style={{ background: look.bg, color: look.fg, boxShadow: vald ? '0 0 0 3px #18191B, 0 0 0 4.5px var(--acc)' : look.shadow }}>
+                  <span className="pin-dot" style={{ background: look.bg, color: look.fg, boxShadow: vald ? '0 0 0 3px var(--bg), 0 0 0 4.5px var(--acc)' : look.shadow }}>
                     <Icon name={p.kind} size={14} stroke={1.7} />
                   </span>
                 </button>

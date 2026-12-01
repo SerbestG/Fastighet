@@ -1,5 +1,6 @@
 import { Header, Link } from '../components/ui';
 import { HOME } from '../home/model';
+import { Logo } from '../components/Logo';
 import { Icon, type IconName } from '../components/Icon';
 import { allPlacements, homeScenes, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
@@ -59,6 +60,7 @@ export function Meny() {
       <Link to="/lagg-till" className="kort lagg-till tryck" style={{ ['--i' as string]: 6 }}>
         <Icon name="plus" size={20} stroke={2} />Lägg till enhet eller rum
       </Link>
+      <div className="meny-fot"><Logo width={120} /><span>Agir Home för {HOME.name}</span></div>
 
     </div>
   );

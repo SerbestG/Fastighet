@@ -564,28 +564,28 @@ html[data-nav='back']::view-transition-new(root) { animation-name: vt-in-b; }
   --bg: #252522; --yta: #2D2D29; --yta2: #34332F; --kort: #2D2D29; --kort2: #34332F; --linje: #3A3934; --kant: #4A4842; --kant2: #5C584F;
   --txt: #F4EDE1; --dim: #A59C8C; --dim2: #D6C7AC; --dim3: #756C5D; --acc: #F4EDE1; --acc-txt: #252522; --acc-ljus: #F4EDE1;
   --on: #D6C7AC; --on-txt: #252522; --varn: #D9876A; --knopp: #F4EDE1; --bg-ute: #1C1C1A; --glas: rgba(37, 37, 34, 0.96);
-  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #2A2A27; --glow: #D6C7AC; color-scheme: dark;
+  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #2A2A27; --glow: #D6C7AC; --plan-golv: #363530; color-scheme: dark;
 }
 /* Sand ljus – elfenben och sten. Dagens standard. */
 :root[data-tema="sandljus"] {
   --bg: #F4EDE1; --yta: #FBF7F0; --yta2: #ECE3D3; --kort: #FBF7F0; --kort2: #ECE3D3; --linje: #E2D7C4; --kant: #D6C7AC; --kant2: #BFAF93;
   --txt: #252522; --dim: #756C5D; --dim2: #4A463E; --dim3: #A2978A; --acc: #252522; --acc-txt: #F4EDE1; --acc-ljus: #252522;
   --on: #252522; --on-txt: #F4EDE1; --varn: #B4553A; --knopp: #FBF7F0; --bg-ute: #E9E0D0; --glas: rgba(251, 247, 240, 0.96);
-  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #FBF7F0; --glow: #756C5D; color-scheme: light;
+  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #FBF7F0; --glow: #756C5D; --plan-golv: #CFC2AA; color-scheme: light;
 }
 /* Skog – mörkgrönt med lampsken. Kvällens tema. */
 :root[data-tema="skog"] {
   --bg: #0F1714; --yta: #16211D; --yta2: #1C2924; --kort: #16211D; --kort2: #1C2924; --linje: #24322C; --kant: #33433C; --kant2: #43554C;
   --txt: #ECF1EC; --dim: #8C9A92; --dim2: #B9C6BE; --dim3: #5E6E66; --acc: #ECF1EC; --acc-txt: #0F1714; --acc-ljus: #ECF1EC;
   --on: #F3B860; --on-txt: #1A1306; --varn: #FF8A5B; --knopp: #ECF1EC; --bg-ute: #0A100E; --glas: rgba(15, 23, 20, 0.95);
-  --font: 'Outfit'; --siffra-vikt: 200; --ark-bg: #121C18; --glow: #F3B860; color-scheme: dark;
+  --font: 'Outfit'; --siffra-vikt: 200; --ark-bg: #121C18; --glow: #F3B860; --plan-golv: #1A2622; color-scheme: dark;
 }
 /* Fönster – ljust, blått och fotona i fokus. Dagens tema. */
 :root[data-tema="fonster"] {
   --bg: #F2F3F5; --yta: #FFFFFF; --yta2: #E7EAEF; --kort: #FFFFFF; --kort2: #E7EAEF; --linje: #DADEE5; --kant: #C5CBD4; --kant2: #AEB5BF;
   --txt: #0E1116; --dim: #5F6670; --dim2: #3E444C; --dim3: #8A919B; --acc: #0E1116; --acc-txt: #FFFFFF; --acc-ljus: #0E1116;
   --on: #2F6BFF; --on-txt: #FFFFFF; --varn: #E5484D; --knopp: #FFFFFF; --bg-ute: #E4E6EA; --glas: rgba(255, 255, 255, 0.95);
-  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #FFFFFF; --glow: #2F6BFF; color-scheme: light;
+  --font: 'Inter Tight'; --siffra-vikt: 300; --ark-bg: #FFFFFF; --glow: #2F6BFF; --plan-golv: #C9CFD8; color-scheme: light;
 }
 body { font-family: var(--font), system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); }
 h1 { font-weight: 500; letter-spacing: -0.02em; }
@@ -916,3 +916,16 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 [data-tema="sandljus"] .dialog-bakgrund { background: rgba(37, 37, 34, 0.35); }
 [data-tema="sandljus"] .dialog { box-shadow: 0 -12px 40px rgba(37, 37, 34, 0.15); }
 [data-tema="sandljus"] .stor-input.tid { color-scheme: light; }
+
+/* Logga */
+.logo { display: inline-flex; flex-direction: column; }
+.logo-agir, .logo-home { display: block; width: 100%; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.logo-agir { aspect-ratio: 620 / 133; background: var(--txt); }
+.logo-home { aspect-ratio: 620 / 97; background: var(--logo-sand, #D6C7AC); }
+[data-tema="sandljus"], [data-tema="fonster"] { --logo-sand: #756C5D; }
+.hem-logo { margin-bottom: 14px; opacity: 0.92; }
+.laddar-logo { animation: tona 900ms ease-out both; }
+.meny-fot { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 0 10px; color: var(--dim3); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+.valk-logo { margin: 0 auto; }
+[data-tema="sandljus"] .enh-ikon, [data-tema="fonster"] .enh-ikon { background: var(--yta2); color: var(--dim2); }
+[data-tema="sandljus"] .enh-ikon.pa { background: var(--txt); color: var(--bg); }

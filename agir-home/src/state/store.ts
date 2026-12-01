@@ -6,6 +6,7 @@ import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scen
 import { toast } from '../components/toast';
 import { reloadTo } from '../router';
 import { fetchOutdoor, fetchPrices, geocode, type Place, type Region } from '../live';
+import { showNotify, type NotifyKey } from '../notify';
 
 export type EventCat = 'sak' | 'klim' | 'energi' | 'agir';
 export interface HomeEvent {
@@ -187,7 +188,12 @@ export async function boot() {
       const before = state.devices[e.id];
       set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id] } } }));
       if (e.state.lastMotion && e.state.lastMotion !== before?.lastMotion) onMotion(e.id);
-      if (e.state.alert && !before?.alert && placement(e.id)?.kind === 'leak') trigger('leak');
+      if (e.state.alert && !before?.alert && placement(e.id)?.kind === 'leak') {
+        trigger('leak');
+        const r = roomById(placement(e.id)!.room)?.name ?? '';
+        logEvent('sak', 'Vattenläcka', `${r} · läckagevakten larmar.`);
+        notify('lacka', `Vattenläcka i ${r.toLowerCase()}`, 'Läckagevakten larmar. Öppna appen för att stänga av vattnet.', '/sakerhet');
+      }
     }
     else if (e.type === 'alarm') set({ alarm: e.mode });
     else if (e.type === 'connection') set({ online: e.online });
@@ -285,6 +291,11 @@ const motionLit = new Map<string, string[]>();
 function onMotion(id: string) {
   const p = placement(id);
   const d = state.devices[id];
+  if (p?.kind === 'motion' && state.alarm === 'full') {
+    const r = roomById(p.room)?.name ?? '';
+    logEvent('sak', 'Larmet går', `Rörelse i ${r.toLowerCase()} medan huset är larmat.`);
+    notify('larm', 'Larmet går', `Rörelse i ${r.toLowerCase()} medan huset är larmat.`, '/sakerhet');
+  }
   if (!p || p.kind !== 'motion' || !d?.on) return;
   const hour = new Date().getHours();
   const dark = hour >= 16 || hour < 8 || (d.lux ?? 100) < 20;
@@ -477,6 +488,7 @@ function tick() {
   const cheap = hm === '02:00';
   tickSchedules(now);
   tickSimulation(now);
+  tickUnlocked();
   for (const a of state.automations) {
     const r = rule(a);
     if (!r || !a.on || (a.lastRun && Date.now() - a.lastRun < 90000)) continue;
@@ -551,6 +563,28 @@ function tickSchedules(now: Date) {
     if (sc.fade) fadeStep(sc, now);
     if (resolveAt(sc.start, now) === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
     if (sc.stop && resolveAt(sc.stop, now) === hm && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
+  }
+}
+
+/* ---------- notiser ---------- */
+
+/** Skickar en notis till telefonen om den sortens notis är påslagen i Inställningar. */
+export function notify(key: NotifyKey, title: string, body: string, url = '/', force = false) {
+  if (!state.notify[key] && key !== 'lacka') return Promise.resolve(false);
+  return showNotify(key, title, body, { url, force });
+}
+
+let unlockedSince: number | null = null;
+let unlockedSent = false;
+/** Dörren har stått olåst i 10 minuter: säg till en gång. */
+function tickUnlocked() {
+  const lock = allPlacements().find((p) => p.kind === 'lock');
+  const open = !!lock && state.devices[lock.id] && !state.devices[lock.id].on;
+  if (!open) { unlockedSince = null; unlockedSent = false; return; }
+  unlockedSince ??= Date.now();
+  if (!unlockedSent && Date.now() - unlockedSince >= 10 * 60000) {
+    unlockedSent = true;
+    void notify('las', 'Ytterdörren är olåst', 'Den har stått olåst i 10 minuter. Tryck för att låsa.', '/sakerhet');
   }
 }
 
