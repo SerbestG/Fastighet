@@ -285,3 +285,36 @@ export async function fetchEntities(baseUrl: string, token: string): Promise<HAE
     .filter((e) => e.kind)
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 }
+
+/** Rensar en Matter-kod: QR-text (MT:…) eller den 11/21-siffriga koden från kartongen. null om den inte ser rätt ut. */
+export function matterKod(raw: string) {
+  const t = raw.trim().toUpperCase();
+  if (/^MT:[0-9A-Z.\-]{10,}$/.test(t)) return t;
+  const d = t.replace(/[\s-]/g, '');
+  return /^\d{11}$|^\d{21}$/.test(d) ? d : null;
+}
+
+/**
+ * Parar en Matter-enhet via Home Assistants Matter-integration (websocket "matter/commission").
+ * Enheten ska vara i parningsläge och telefonen/Home Assistant på samma nät. Tar upp till två minuter.
+ */
+export function commissionMatter(baseUrl: string, token: string, code: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(baseUrl.replace(/\/$/, '').replace(/^http/, 'ws') + '/api/websocket');
+    const fail = (m: string) => { clearTimeout(timer); try { ws.close(); } catch { /* redan stängd */ } reject(new Error(m)); };
+    const timer = setTimeout(() => fail('Enheten svarade inte inom två minuter. Kontrollera att den är i parningsläge och nära.'), 120000);
+    ws.onerror = () => fail('Kom inte fram till Home Assistant.');
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(String(m.data));
+      if (msg.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: token }));
+      else if (msg.type === 'auth_invalid') fail('Nyckeln godkändes inte av Home Assistant.');
+      else if (msg.type === 'auth_ok') ws.send(JSON.stringify({ id: 1, type: 'matter/commission', code }));
+      else if (msg.type === 'result' && msg.id === 1) {
+        if (msg.success) { clearTimeout(timer); ws.close(); resolve(); return; }
+        const c = msg.error?.code ?? '';
+        fail(c === 'unknown_command' ? 'Matter är inte installerat i Home Assistant. Lägg till integrationen Matter först.'
+          : `Parningen misslyckades: ${msg.error?.message ?? c ?? 'okänt fel'}.`);
+      }
+    };
+  });
+}

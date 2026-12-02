@@ -988,3 +988,4 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .kh-text em { font-style: normal; font-weight: 400; }
 .kh-missad { color: var(--varn); }
 .kh-svar { color: var(--dim); }
+.ny-markering { color: var(--accent, #D4B483); font-weight: 600; }

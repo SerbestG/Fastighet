@@ -126,3 +126,16 @@ Utan relä fungerar livebilden när telefonerna är på samma wifi, och ofta äv
 | TP-Link Tapo C210 | Inne, vrid/tilt | ca 300 kr | RTSP/ONVIF (skapa kamerakonto i Tapo-appen) |
 | TP-Link Tapo C320WS | Ute | ca 600–700 kr | RTSP/ONVIF |
 | Reolink E1 Zoom | Inne, zoom | ca 1 300 kr | Officiell Reolink-integration i Home Assistant |
+
+## Agir Hub – hemmet dygnet runt
+
+`public/agir-hub.mjs` (byggs från `hub/main.ts` med `npm run hub`) körs på datorn där Home Assistant finns, med Node 20 eller nyare.
+Den kör scheman, automationer, smart laddning, Eko-värme, autolåsning och larmnotiser även när ingen telefon har appen öppen.
+Kommandot med hubbnyckel och enhetskarta visas för ägaren under Konto → Agir Hub dygnet runt.
+
+```bash
+AGIR_HUB_TOKEN=… HA_URL=http://homeassistant.local:8123 HA_TOKEN=… AGIR_MAP='{"l1":"light.tak"}' node agir-hub.mjs
+```
+
+Hubben pratar med molnfunktionen `agir-hub` (hämtar hushållets inställningar, säger till att den lever var femte minut).
+Tystnar den i 15 minuter tar telefonerna över automationerna igen. Ctrl+C lämnar tillbaka till telefonerna.

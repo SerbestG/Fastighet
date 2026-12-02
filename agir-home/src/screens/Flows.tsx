@@ -8,6 +8,7 @@ import { ALL_PRODUCTS, CATALOG, type Product } from '../home/catalog';
 import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice, setMany, setView, upsertSchedule } from '../state/store';
 import { fmtTemp } from '../state/derived';
 import { go } from '../router';
+import { loadHAConfig } from '../devices';
 
 /* ---------------- Lägg till enhet ---------------- */
 
@@ -37,6 +38,7 @@ export function LaggTill() {
   const roomDef = ROOMS.find((r) => r.id === room)?.def ?? '';
   // Bara Home Assistant (miljövariabler): nya enheter läggs till där, inte i Agir.
   const haOnly = getState().source === 'Home Assistant';
+  const haKopplad = !!loadHAConfig();
   const lightLike = isLightLike({ kind: prod.kind, variant: prod.variant });
 
   return (
@@ -55,9 +57,11 @@ export function LaggTill() {
           <div className="in kolumn">
             <div className="tip in" style={{ margin: 0 }}>
               <div className="tip-body">
-                <span className="tip-label"><Icon name="home" size={15} stroke={1.8} />Riktiga enheter kopplas via Home Assistant</span>
-                <span className="tip-text dim">Para enheten i Home Assistant (Matter, Zigbee eller wifi) och koppla den sedan under Anslut. Här nedanför lägger du till en låtsasenhet i demohemmet för att prova.</span>
-                <button className="textknapp" style={{ alignSelf: 'flex-start' }} onClick={() => go('/anslut')}>Till Anslut</button>
+                <span className="tip-label"><Icon name="home" size={15} stroke={1.8} />{haKopplad ? 'Para en riktig enhet' : 'Riktiga enheter kopplas via Home Assistant'}</span>
+                <span className="tip-text dim">{haKopplad
+                  ? 'Skanna Matter-koden på kartongen så parar Home Assistant enheten, och du väljer rum. Zigbee- och wifi-enheter som redan finns i Home Assistant kopplar du på samma sida.'
+                  : 'Anslut Home Assistant först, så kan du para Matter-enheter direkt härifrån. Här nedanför lägger du till en låtsasenhet i demohemmet för att prova.'}</span>
+                <button className={haKopplad ? 'knapp-stor tryck' : 'textknapp'} style={{ alignSelf: haKopplad ? 'stretch' : 'flex-start' }} onClick={() => go(haKopplad ? '/anslut?para=1' : '/anslut')}>{haKopplad ? 'Para med Matter-kod' : 'Anslut Home Assistant'}</button>
               </div>
             </div>
             {CATALOG.map((g) => (

@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Header, SectionLabel } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/toast';
 import { loadHAConfig, saveHAConfig } from '../devices';
-import { fetchEntities, type HAEntity } from '../devices/homeAssistantAdapter';
+import { commissionMatter, fetchEntities, matterKod, type HAEntity } from '../devices/homeAssistantAdapter';
 import { FLOORS, KIND_LABEL, ROOMS, roomById } from '../home/model';
 import { addDevice, allPlacements, useApp } from '../state/store';
-import { reloadTo } from '../router';
+import { query, reloadTo } from '../router';
 
 /**
  * Anslut Home Assistant direkt i appen – ingen kod, inga miljövariabler.
@@ -24,6 +24,13 @@ export function Anslut() {
   const [choice, setChoice] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(saved?.map ?? {}).map(([agir, ent]) => [ent, `dev:${agir}`])));
 
+  const [nya, setNya] = useState<string[]>([]);
+  const [kod, setKod] = useState('');
+  const [parar, setParar] = useState<'nej' | 'parar' | 'klar'>('nej');
+  const [skannar, setSkannar] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const kanSkanna = 'BarcodeDetector' in window;
+
   const P = allPlacements(s);
   const origin = location.origin;
 
@@ -31,12 +38,58 @@ export function Anslut() {
     setBusy(true); setError('');
     try {
       const list = await fetchEntities(url.trim(), token.trim());
+      // Nya enheter (inte kopplade än) först, så att den nyss parade syns direkt.
+      const kopplade = new Set(Object.values(saved?.map ?? {}));
+      list.sort((a, b) => Number(kopplade.has(a.id)) - Number(kopplade.has(b.id)));
       setEntities(list);
       if (!list.length) setError('Anslutningen fungerar, men Home Assistant har inga lampor, brytare eller sensorer än.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Något gick fel.');
     } finally { setBusy(false); }
   };
+
+  // Från "Lägg till enhet": hämta enheterna direkt.
+  useEffect(() => { if (saved && query('para') !== null) void test(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const para = async () => {
+    const k = matterKod(kod);
+    if (!k) { setError('Koden ser inte rätt ut. Den har 11 siffror (t.ex. 3497-011-2332) eller börjar med MT: i QR-koden.'); return; }
+    setError(''); setParar('parar');
+    const fore = new Set((await fetchEntities(url.trim(), token.trim()).catch(() => [])).map((e) => e.id));
+    try {
+      await commissionMatter(url.trim(), token.trim(), k);
+      // Ge Home Assistant en stund att skapa entiteterna.
+      await new Promise((r) => setTimeout(r, 3000));
+      const list = await fetchEntities(url.trim(), token.trim());
+      const ny = list.filter((e) => !fore.has(e.id)).map((e) => e.id);
+      setNya(ny);
+      setEntities([...list.filter((e) => ny.includes(e.id)), ...list.filter((e) => !ny.includes(e.id))]);
+      setParar('klar'); setKod('');
+      toast(ny.length ? `Parad! ${ny.length === 1 ? 'En ny enhet' : `${ny.length} nya enheter`} hittades. Välj rum nedan.` : 'Parad! Välj rum för enheten nedan.');
+    } catch (e) { setParar('nej'); setError(e instanceof Error ? e.message : 'Parningen misslyckades.'); }
+  };
+
+  // QR-koden på kartongen läses med kameran där webbläsaren kan det.
+  useEffect(() => {
+    if (!skannar) return;
+    let stopp = false, ström: MediaStream | null = null;
+    (async () => {
+      try {
+        ström = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (!video.current) return;
+        video.current.srcObject = ström; await video.current.play();
+        const BD = (window as unknown as { BarcodeDetector: new (o: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+        const det = new BD({ formats: ['qr_code'] });
+        while (!stopp) {
+          const r = await det.detect(video.current).catch(() => []);
+          const hit = r.find((x) => x.rawValue.toUpperCase().startsWith('MT:'));
+          if (hit) { setKod(hit.rawValue); setSkannar(false); return; }
+          await new Promise((res) => setTimeout(res, 250));
+        }
+      } catch { setError('Kameran gick inte att starta. Skriv in koden i stället.'); setSkannar(false); }
+    })();
+    return () => { stopp = true; ström?.getTracks().forEach((t) => t.stop()); };
+  }, [skannar]);
 
   const save = () => {
     const map: Record<string, string> = {};
@@ -83,6 +136,22 @@ export function Anslut() {
         {error && <span className="fel" role="alert">{error}</span>}
       </div>
 
+      {saved && (
+        <div className="kort ny-auto">
+          <span className="ny-auto-titel">Para en ny Matter-enhet</span>
+          <span className="rad-sub">Sätt enheten i parningsläge (se kartongen) och skanna QR-koden eller skriv in koden. Home Assistant behöver integrationen Matter.</span>
+          {skannar && <video ref={video} playsInline muted style={{ width: '100%', borderRadius: 8, background: '#000' }} />}
+          <label className="falt">
+            <span className="mini-label">MATTER-KOD</span>
+            <input className="agir-input" value={kod} onChange={(e) => setKod(e.target.value)} placeholder="3497-011-2332 eller MT:…" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+          </label>
+          <div className="knapprad">
+            {kanSkanna && <button className="knapp-stor gra tryck" onClick={() => setSkannar(!skannar)}>{skannar ? 'Avbryt' : 'Skanna QR'}</button>}
+            <button className={'knapp-stor tryck' + (kod && parar !== 'parar' ? '' : ' av')} disabled={!kod || parar === 'parar'} onClick={() => void para()}>{parar === 'parar' ? 'Parar … (upp till 2 min)' : 'Para'}</button>
+          </div>
+        </div>
+      )}
+
       {entities && entities.length > 0 && (
         <>
           <SectionLabel>Hittade i Home Assistant</SectionLabel>
@@ -92,7 +161,7 @@ export function Anslut() {
               <div key={e.id} className="enh-rad koppla">
                 <span className="enh-ikon" aria-hidden="true"><Icon name={e.kind!} size={17} stroke={1.8} /></span>
                 <span className="enh-text">
-                  <span className="enh-namn">{e.name}</span>
+                  <span className="enh-namn">{e.name}{nya.includes(e.id) && <b className="ny-markering"> · Ny</b>}</span>
                   <span className="enh-sub">{KIND_LABEL[e.kind!]} · {e.id}</span>
                   <select className="koppla-val" aria-label={`Koppla ${e.name}`} value={choice[e.id] ?? ''} onChange={(ev) => setChoice({ ...choice, [e.id]: ev.target.value })}>
                     <option value="">Koppla inte</option>
