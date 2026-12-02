@@ -5,7 +5,7 @@ import { toast } from '../components/toast';
 import { loadHAConfig, saveHAConfig } from '../devices';
 import { commissionMatter, fetchEntities, matterKod, type HAEntity } from '../devices/homeAssistantAdapter';
 import { FLOORS, KIND_LABEL, ROOMS, roomById } from '../home/model';
-import { addDevice, allPlacements, useApp } from '../state/store';
+import { addDevice, allPlacements, patchApp, useApp } from '../state/store';
 import { query, reloadTo } from '../router';
 
 /**
@@ -103,12 +103,15 @@ export function Anslut() {
       }
     }
     saveHAConfig({ url: url.trim().replace(/\/$/, ''), token: token.trim(), map });
+    // Agir Hub läser kartan från hushållet – nyckeln till Home Assistant stannar i telefonen.
+    patchApp({ haMap: map });
     toast(`${Object.keys(map).length} enheter kopplade. Startar om …`);
     setTimeout(() => reloadTo('/enheter'), 900);
   };
 
   const disconnect = () => {
     saveHAConfig(null);
+    patchApp({ haMap: {} });
     toast('Home Assistant är frånkopplat. Startar om …');
     setTimeout(() => reloadTo('/installningar'), 900);
   };

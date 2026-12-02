@@ -79,10 +79,12 @@ function Inloggning() {
 }
 
 function UtanHushall() {
+  const c = useCloud();
   const [code, setCode] = useState(() => sparadInbjudan() ?? '');
   const a = useAction();
   return (
     <div className="konto-block">
+      {c.error && <p className="konto-fel" role="alert">{c.error}</p>}
       <SectionLabel>Ditt hem</SectionLabel>
       <p className="konto-text">Skapa hushållet för {HOME.name}. Inställningarna i den här telefonen blir hushållets, och du blir ägare.</p>
       <button className="knapp-fylld" disabled={a.busy} onClick={() => void a.run(() => createHousehold(HOME.name), `${HOME.name} är skapat.`)}>Skapa {HOME.name}</button>
@@ -107,11 +109,18 @@ function MittHushall() {
   const me = c.members.find((m) => m.user_id === c.user?.id);
   const app = useApp((s) => s);
   const haCfg = loadHAConfig();
-  const hubKommando = `curl -O ${location.origin}/agir-hub.mjs
+  const hubKommando = `Enklast: tillägget i Home Assistant
+1. Inställningar → Tillägg → Tilläggsbutik → ⋮ → Förråd
+   https://github.com/serbestg/fastighet
+2. Installera Agir Hub, klistra in hubbnyckeln:
+   ${c.hubToken ?? ''}
+3. Starta.
+
+Eller på en egen dator (Node 20+):
+curl -O ${location.origin}/agir-hub.mjs
 AGIR_HUB_TOKEN=${c.hubToken ?? ''} \\
 HA_URL=${haCfg?.url ?? 'http://homeassistant.local:8123'} \\
 HA_TOKEN=<din Home Assistant-token> \\
-AGIR_MAP='${JSON.stringify(haCfg?.map ?? {})}' \\
 node agir-hub.mjs`;
   const ha = c.hubToken ? `rest_command:
   agir_larm:
@@ -168,7 +177,7 @@ node agir-hub.mjs`;
           <SectionLabel>Agir Hub dygnet runt</SectionLabel>
           <p className="fotnot">{hubLever(app)
             ? `Agir Hub kör scheman, automationer, smart laddning och larm dygnet runt · hördes av ${clock(app.hubSeen)}.`
-            : 'Utan hubb körs automationerna bara när någon har appen öppen. Starta Agir Hub på datorn där Home Assistant finns (Node 20 eller nyare), så sköter den hemmet även när alla telefoner är stängda.'}</p>
+            : 'Utan hubb körs automationerna bara när någon har appen öppen. Installera tillägget Agir Hub i Home Assistant, så sköter det hemmet även när alla telefoner är stängda. Allt hubben gör syns under Händelser.'}</p>
           {visa && <pre className="konto-kodblock">{hubKommando}</pre>}
           {!hubLever(app) && !haCfg && <p className="fotnot">Koppla först Home Assistant under Anslut, så kommer adressen och enheterna med här.</p>}
         </>

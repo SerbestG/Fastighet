@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { createAdapter } from '../devices';
+import { createAdapter, loadHAConfig } from '../devices';
 import type { AlarmMode, ButtonAction, DeviceKind, DeviceState, DeviceStates } from '../devices/types';
 import { defaultState, HOME, isLightLike, PLACEMENTS, ROOMS, roomById, type FloorId, type Placement } from '../home/model';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
@@ -83,6 +83,8 @@ export interface AppState {
   runnerName: string;
   /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
   hubSeen: number;
+  /** Kartan till Home Assistant (Agir-id → entitet), delad så att Agir Hub vet vilka enheter som är riktiga. */
+  haMap: Record<string, string>;
   buttons: Record<string, ButtonBinding>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
@@ -130,6 +132,7 @@ const DEFAULT: AppState = {
   simulera: false,
   runner: null,
   hubSeen: 0,
+  haMap: {},
   ecoSank: {},
   runnerName: '',
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
@@ -138,7 +141,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'hubSeen', 'ecoSank'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'hubSeen', 'haMap', 'ecoSank'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -265,6 +268,9 @@ export async function boot() {
     else if (e.type === 'alarm') set({ alarm: e.mode });
     else if (e.type === 'connection') set({ online: e.online });
   }));
+  // Hushållets Agir Hub behöver veta vilka enheter som är kopplade till Home Assistant.
+  const ha = loadHAConfig();
+  if (ha && !Object.keys(state.haMap).length && Object.keys(ha.map).length) set({ haMap: ha.map });
   try {
     const snap = await adapter.connect();
     const devices = { ...snap.devices };

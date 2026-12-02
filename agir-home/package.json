@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "build:artifact": "tsc --noEmit && VITE_ROUTER=hash vite build --outDir dist-artifact --base ./ && node scripts/inline.mjs",
     "typecheck": "tsc --noEmit",
-    "hub": "esbuild hub/main.ts --bundle --platform=node --format=esm --target=node20 --outfile=public/agir-hub.mjs"
+    "hub": "esbuild hub/main.ts --bundle --platform=node --format=esm --target=node20 --outfile=public/agir-hub.mjs && cp public/agir-hub.mjs ../agir-hub-addon/agir_hub/agir-hub.mjs"
   },
   "dependencies": {
     "@fontsource/inter-tight": "^5.3.0",

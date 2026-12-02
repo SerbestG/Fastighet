@@ -124,12 +124,22 @@ export function Hushallet() {
   const agare = c.household.role === 'agare';
   const sel = c.members.find((m) => m.user_id === selRaw) ?? c.members.find((m) => m.user_id === jag) ?? c.members[0];
   const namn = (m: typeof sel) => (m ? m.display_name || (m.user_id === jag ? 'Du' : 'Utan namn') : '');
-  const spara = async (role: string, perms: Partial<Record<PermKey, boolean>>) => {
+  const spara = async (role: string, perms: Partial<Record<PermKey, boolean>>, expires: string | null | undefined = undefined) => {
     if (!sel) return;
     setFel(null);
-    try { await setMember(sel.user_id, role, perms); } catch (e) { setFel(e instanceof Error ? e.message : 'Kunde inte spara.'); }
+    // Byter man roll till gäst gäller det en vecka; annars behålls nuvarande tid.
+    try { await setMember(sel.user_id, role, perms, expires === undefined ? sel.expires_at : expires); } catch (e) { setFel(e instanceof Error ? e.message : 'Kunde inte spara.'); }
   };
   const kanAndra = agare && sel && sel.role !== 'agare';
+  const utgar = sel?.expires_at ? Date.parse(sel.expires_at) : null;
+  const datum = (t: number) => new Date(t).toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' });
+  const tillgang = (dagar: number | null) => {
+    if (!sel) return;
+    // Till och med kvällen den sista dagen.
+    const t = dagar === null ? null : (() => { const d = new Date(); d.setDate(d.getDate() + dagar); d.setHours(23, 59, 0, 0); return d.toISOString(); })();
+    setFel(null);
+    void setMember(sel.user_id, sel.role, sel.perms ?? {}, t).catch((e) => setFel(e instanceof Error ? e.message : 'Kunde inte spara.'));
+  };
   const p = sel?.perms ?? {};
   return (
     <div className="skarm lista-skarm">
@@ -139,7 +149,7 @@ export function Hushallet() {
           <button key={x.user_id} className="medlem tryck" aria-pressed={sel?.user_id === x.user_id} onClick={() => setSel(x.user_id)}>
             <span className="medlem-ava" style={{ background: FARG[i % FARG.length], boxShadow: sel?.user_id === x.user_id ? '0 0 0 3px #18191B, 0 0 0 5px #FFFFFF' : 'none' }}>{namn(x).slice(0, 1).toUpperCase()}</span>
             <span className="medlem-namn">{namn(x)}</span>
-            <span className="medlem-roll">{ROLLER.find((r) => r[0] === x.role)?.[1] ?? 'Medlem'}</span>
+            <span className="medlem-roll">{x.expires_at && Date.parse(x.expires_at) < Date.now() ? 'Utgången' : x.expires_at ? `t.o.m. ${new Date(x.expires_at).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })}` : ROLLER.find((r) => r[0] === x.role)?.[1] ?? 'Medlem'}</span>
           </button>
         ))}
         {agare && (
@@ -153,13 +163,26 @@ export function Hushallet() {
         <>
           <div className="vald">
             <span className="vald-namn">{namn(sel)}{sel.user_id === jag ? ' (du)' : ''}</span>
-            <span className="rad-sub">{ROLLER.find((r) => r[0] === sel.role)?.[2]}</span>
+            <span className="rad-sub">{utgar ? (utgar < Date.now() ? `Tillgången gick ut ${datum(utgar)}` : `Tillgång till och med ${datum(utgar)}`) : ROLLER.find((r) => r[0] === sel.role)?.[2]}</span>
           </div>
+          {kanAndra && (
+            <>
+              <SectionLabel>Tillgång</SectionLabel>
+              <div className="chips" style={{ padding: '0 16px' }} role="group" aria-label="Tillgång">
+                {([[0, 'I dag'], [7, 'En vecka'], [30, 'En månad'], [null, 'Tills vidare']] as const).map(([d, l]) => {
+                  const dygn = (t: number) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
+                  const on = d === null ? !utgar : !!utgar && utgar > Date.now() && Math.round((dygn(utgar) - dygn(Date.now())) / 86400000) === d;
+                  return <Chip key={l} on={on} onClick={() => tillgang(d)}>{l}</Chip>;
+                })}
+              </div>
+              <p className="fotnot" style={{ margin: '6px 16px 0' }}>När tiden gått ut kommer {namn(sel)} inte längre åt hemmet, kamerorna eller inställningarna. Du kan förlänga när som helst.</p>
+            </>
+          )}
           {kanAndra && (
             <>
               <SectionLabel>Roll</SectionLabel>
               <div className="chips" style={{ padding: '0 16px' }}>
-                {ROLLER.filter(([k]) => k !== 'agare').map(([k, l]) => <Chip key={k} on={sel.role === k} onClick={() => void spara(k, MALL[k])}>{l}</Chip>)}
+                {ROLLER.filter(([k]) => k !== 'agare').map(([k, l]) => <Chip key={k} on={sel.role === k} onClick={() => void spara(k, MALL[k], k === 'gast' ? (() => { const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(23, 59, 0, 0); return d.toISOString(); })() : null)}>{l}</Chip>)}
               </div>
             </>
           )}
@@ -316,9 +339,13 @@ const FILTERS: [EventCat | 'allt', string][] = [['allt', 'Allt'], ['sak', 'Säke
 
 export function Handelser() {
   const s = useApp((x) => x);
+  const cloud = useCloud();
   const [f, setF] = useState<EventCat | 'allt'>('allt');
-  const today = s.events.filter((e) => new Date(e.at).toDateString() === new Date().toDateString());
-  const list = [...s.events].sort((a, b) => b.at - a.at).filter((e) => f === 'allt' || e.cat === f);
+  // Telefonens egna händelser och det Agir Hub gjort i huset, i samma lista.
+  const hubb = cloud.logg.map((h) => ({ id: `h${h.id}`, at: Date.parse(h.at), cat: h.cat as EventCat, title: h.title, sub: h.sub, byAgir: true, done: false, action: undefined as (typeof s.events)[number]['action'] }));
+  const alla = [...s.events, ...hubb];
+  const today = alla.filter((e) => new Date(e.at).toDateString() === new Date().toDateString());
+  const list = alla.sort((a, b) => b.at - a.at).filter((e) => f === 'allt' || e.cat === f);
   return (
     <div className="skarm lista-skarm">
       <Header title="Händelser" status={`Idag · ${today.length} händelser · Agir skötte ${today.filter((e) => e.byAgir).length} själv`} />

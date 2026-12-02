@@ -35,7 +35,7 @@ export async function delaInbjudan(hem: string, code: string) {
 
 export interface Household { id: string; name: string; invite_code: string; role: string }
 export type Perms = Partial<Record<'ljus' | 'varme' | 'las' | 'larm' | 'kamera' | 'ladd', boolean>>;
-export interface Member { user_id: string; role: string; display_name: string; perms: Perms }
+export interface Member { user_id: string; role: string; display_name: string; perms: Perms; expires_at: string | null }
 export interface CloudState {
   status: 'start' | 'utloggad' | 'inloggad' | 'fel';
   user: User | null;
@@ -45,9 +45,12 @@ export interface CloudState {
   synced: number | null;
   push: 'av' | 'pa' | 'saknas';
   error: string | null;
+  /** Det Agir Hub gjort i huset (de senaste 30 dagarna), för Händelser. */
+  logg: HubbHandelse[];
 }
+export interface HubbHandelse { id: number; at: string; cat: 'sak' | 'klim' | 'energi' | 'agir'; title: string; sub: string; source: string }
 
-let cs: CloudState = { status: 'start', user: null, household: null, members: [], hubToken: null, synced: null, push: 'av', error: null };
+let cs: CloudState = { status: 'start', user: null, household: null, members: [], hubToken: null, synced: null, push: 'av', error: null, logg: [] };
 const subs = new Set<() => void>();
 const setC = (p: Partial<CloudState>) => { cs = { ...cs, ...p }; subs.forEach((f) => f()); };
 export const getCloud = () => cs;
@@ -56,7 +59,7 @@ export function useCloud() {
 }
 
 /** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'hubSeen'];
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'hubSeen', 'haMap'];
 const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
 const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop', 'hubSeen']);
@@ -121,9 +124,9 @@ export async function leaveHousehold() {
   setC({ household: null, members: [], hubToken: null, synced: null });
 }
 /** Ägaren ändrar en medlems roll och behörigheter (kontrolleras i databasen). */
-export async function setMember(userId: string, role: string, perms: Perms) {
+export async function setMember(userId: string, role: string, perms: Perms, expires: string | null = null) {
   if (!cs.household) return;
-  const { error } = await sb.rpc('set_member', { hh: cs.household.id, p_user: userId, p_role: role, p_perms: perms });
+  const { error } = await sb.rpc('set_member', { hh: cs.household.id, p_user: userId, p_role: role, p_perms: perms, p_expires: expires });
   if (error) throw new Error(swe(error.message));
   await loadMembers();
 }
@@ -136,7 +139,7 @@ export async function setDisplayName(name: string) {
 
 async function loadMembers() {
   if (!cs.household) return;
-  const { data } = await sb.from('household_members').select('user_id, role, display_name, perms').eq('household_id', cs.household.id).order('joined_at');
+  const { data } = await sb.from('household_members').select('user_id, role, display_name, perms, expires_at').eq('household_id', cs.household.id).order('joined_at');
   const members = (data ?? []) as Member[];
   const mig = members.find((m) => m.user_id === cs.user?.id);
   // Rollen och behörigheterna styr vad den här telefonen får göra. Ändras de av ägaren slår det igenom direkt.
@@ -148,10 +151,16 @@ async function loadMembers() {
 /** Hämtar användarens hushåll. seed = den här telefonen skapade hushållet och lägger upp sina inställningar. */
 async function loadHousehold(seed = false) {
   if (!cs.user) return;
-  const { data: m, error } = await sb.from('household_members').select('role, households(id, name, invite_code)').eq('user_id', cs.user.id).limit(1).maybeSingle();
+  const { data: m, error } = await sb.from('household_members').select('role, expires_at, households(id, name, invite_code)').eq('user_id', cs.user.id).limit(1).maybeSingle();
   if (error) { setC({ error: swe(error.message) }); return; }
-  const h = (m as unknown as { role: string; households: { id: string; name: string; invite_code: string } } | null);
-  if (!h?.households) { stopSync(); setMe(null); setC({ household: null, members: [], hubToken: null }); return; }
+  const h = (m as unknown as { role: string; expires_at: string | null; households: { id: string; name: string; invite_code: string } | null } | null);
+  if (!h?.households) {
+    stopSync(); setMe(null);
+    // Gästtillgången har gått ut: säg det i stället för att låtsas att man aldrig varit med.
+    const utgick = h?.expires_at ? new Date(h.expires_at).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' }) : null;
+    setC({ household: null, members: [], hubToken: null, error: utgick ? `Din gästtillgång gick ut ${utgick}. Be ägaren förlänga den.` : null });
+    return;
+  }
   setC({ household: { ...h.households, role: h.role }, error: null });
   await loadMembers();
   if (h.role === 'agare') {
@@ -235,7 +244,13 @@ async function startSync(seed: boolean) {
   if (!getState().runner) claimRunner();
   setC({ synced: Date.now() });
 
+  const { data: lg } = await sb.from('household_log').select('id, at, cat, title, sub, source').eq('household_id', hh).order('at', { ascending: false }).limit(100);
+  setC({ logg: (lg ?? []) as HubbHandelse[] });
+
   channel = sb.channel(`hem-${hh}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'household_log', filter: `household_id=eq.${hh}` }, (p) => {
+      setC({ logg: [p.new as HubbHandelse, ...cs.logg].slice(0, 100) });
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'household_state', filter: `household_id=eq.${hh}` }, (p) => {
       const row = p.new as { data?: Record<string, unknown>; client_id?: string };
       if (row?.client_id !== CLIENT && row?.data) { applyRemote(row.data); setC({ synced: Date.now() }); }

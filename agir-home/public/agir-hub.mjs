@@ -405,21 +405,29 @@ var LIGHT_SCENES = [
 ];
 
 // hub/main.ts
+import { existsSync, readFileSync } from "node:fs";
+var OPT = existsSync("/data/options.json") ? JSON.parse(readFileSync("/data/options.json", "utf8")) : {};
+var SUP = process.env.SUPERVISOR_TOKEN;
 var CLOUD = process.env.AGIR_CLOUD ?? "https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1";
-var TOKEN = process.env.AGIR_HUB_TOKEN ?? "";
-var HA_URL = (process.env.HA_URL ?? "").replace(/\/$/, "");
-var HA_TOKEN = process.env.HA_TOKEN ?? "";
-var NAME = process.env.AGIR_HUB_NAME ?? "Agir Hub";
+var TOKEN = OPT.hub_token || process.env.AGIR_HUB_TOKEN || "";
+var HA_URL = (process.env.HA_URL || (SUP ? "http://supervisor/core" : "")).replace(/\/$/, "");
+var HA_TOKEN = process.env.HA_TOKEN || SUP || "";
+var NAME = OPT.name || process.env.AGIR_HUB_NAME || "Agir Hub";
 var MAP = {};
 try {
-  MAP = JSON.parse(process.env.AGIR_MAP ?? "{}");
+  MAP = JSON.parse(OPT.map || process.env.AGIR_MAP || "{}");
 } catch {
 }
-if (!TOKEN || !HA_URL || !HA_TOKEN || !Object.keys(MAP).length) {
-  console.error("Saknar AGIR_HUB_TOKEN, HA_URL, HA_TOKEN eller AGIR_MAP. Se Konto \u2192 Agir Hub i appen.");
+if (!TOKEN || !HA_URL || !HA_TOKEN) {
+  console.error("Saknar hubbnyckel eller Home Assistant (HA_URL/HA_TOKEN). Se Konto \u2192 Agir Hub i appen.");
   process.exit(1);
 }
 var log = (...a) => console.log((/* @__PURE__ */ new Date()).toLocaleTimeString("sv-SE"), ...a);
+function hand(cat, title, sub = "") {
+  log(title, sub);
+  void fetch(`${CLOUD}/agir-hub`, { method: "POST", headers: { "x-agir-hub": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ action: "log", cat, title, sub }) }).catch(() => {
+  });
+}
 var hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 var shared = {};
 var householdName = "";
@@ -442,7 +450,7 @@ async function push(kind, title, body, url = "/") {
 }
 var placements = () => [...PLACEMENTS, ...shared.extra ?? []];
 var placement = (id) => placements().find((p2) => p2.id === id);
-var ha = new HomeAssistantAdapter(HA_URL, HA_TOKEN, MAP, (id) => placement(id)?.kind);
+var ha;
 var devices = {};
 var alarm = "off";
 var real = (id) => id in MAP;
@@ -467,7 +475,7 @@ async function applyScene(sc) {
     } catch {
     }
   }
-  log(`Scen: ${sc.label}`);
+  hand("agir", `Scenen ${sc.label} startade`, "Av Agir Hub.");
 }
 var prices = null;
 async function priser() {
@@ -579,7 +587,7 @@ async function trigger(event) {
     if (!a.on || !r2 || r2.when !== event) continue;
     if (Date.now() - (lastRun.get(a.id) ?? 0) < 9e4) continue;
     lastRun.set(a.id, Date.now());
-    log(`Automation: ${a.name}`);
+    hand("agir", `Automation: ${a.name}`, "K\xF6rdes av Agir Hub.");
     for (const d of r2.dos) await runAction(d);
   }
 }
@@ -587,7 +595,7 @@ var larmSent = /* @__PURE__ */ new Map();
 var autoLock;
 var unlockedSince = null;
 var unlockedSent = false;
-ha.subscribe((e) => {
+var lyssna = () => ha.subscribe((e) => {
   if (e.type === "alarm") {
     alarm = e.mode;
     return;
@@ -600,12 +608,13 @@ ha.subscribe((e) => {
   const rum = (roomById(p2.room)?.name ?? "").toLowerCase();
   if (p2.kind === "leak" && e.state.alert && !before?.alert) {
     void trigger("leak");
+    hand("sak", "Vattenl\xE4cka", `${rum} \xB7 l\xE4ckagevakten larmar.`);
     void push("lacka", `Vattenl\xE4cka i ${rum}`, "L\xE4ckagevakten larmar. Agir st\xE4nger vattnet om automationen \xE4r p\xE5.", "/sakerhet");
   }
   const larma = (vad) => {
     if (Date.now() - (larmSent.get(p2.room) ?? 0) < 10 * 6e4) return;
     larmSent.set(p2.room, Date.now());
-    log(`Larm: ${vad} i ${rum}`);
+    hand("sak", "Larmet g\xE5r", `${vad} i ${rum} medan huset \xE4r larmat.`);
     void push("larm", "Larmet g\xE5r", `${vad} i ${rum} medan huset \xE4r larmat.`, "/sakerhet");
   };
   if (p2.kind === "motion" && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion && alarm === "full") larma("R\xF6relse");
@@ -615,7 +624,7 @@ ha.subscribe((e) => {
     clearTimeout(autoLock);
     autoLock = setTimeout(() => {
       if (!devices[e.id]?.on) {
-        log("Autol\xE5sning");
+        hand("sak", "Ytterd\xF6rren l\xE5stes", "Agir Hub l\xE5ste tv\xE5 minuter efter att den l\xE5stes upp.");
         void set(e.id, { on: true });
       }
     }, 12e4);
@@ -647,7 +656,7 @@ async function tick() {
     const key = `${sc.id}:${now.toDateString()}`;
     if (start === t && !lastRun.has(key + "s")) {
       lastRun.set(key + "s", 1);
-      log(`Schema: ${sc.name}`);
+      hand("agir", `Schema: ${sc.name}`, "T\xE4ndes av Agir Hub.");
       await Promise.all(sc.targets.map((id) => set(id, { on: true, ...isLightLike(placement(id) ?? { kind: "relay" }) ? { value: sc.value } : {} })));
     }
     if (stop === t && !lastRun.has(key + "e")) {
@@ -673,7 +682,7 @@ async function tick() {
       if (p2.kind === "charger" && d.on) {
         const want = d.mode === "now" || d.mode !== "pause" && cheap;
         if (!!d.charging !== want) {
-          log(want ? "Laddningen startar" : "Laddningen pausas");
+          hand("energi", want ? "Laddningen startade" : "Laddningen pausades", want ? "Elen \xE4r som billigast nu." : "V\xE4ntar p\xE5 billigare el.");
           await set(p2.id, { charging: want });
         }
       }
@@ -681,9 +690,11 @@ async function tick() {
         if (dyr && !eco.has(p2.id)) {
           eco.set(p2.id, d.value);
           await set(p2.id, { value: d.value - 1 });
+          hand("energi", "Golvv\xE4rmen s\xE4nktes 1\xB0", `${p2.name} \xB7 elen \xE4r dyr just nu.`);
         } else if (!dyr && eco.has(p2.id)) {
           await set(p2.id, { value: eco.get(p2.id) });
           eco.delete(p2.id);
+          hand("energi", "Golvv\xE4rmen tillbaka", `${p2.name} \xB7 elen \xE4r billigare igen.`);
         }
       }
     }
@@ -703,11 +714,19 @@ async function tick() {
 }
 async function main() {
   await hamta();
+  if (!Object.keys(MAP).length) MAP = shared.haMap ?? {};
+  if (!Object.keys(MAP).length) {
+    console.error("Inga enheter kopplade. Koppla Home Assistant under Anslut i appen f\xF6rst.");
+    process.exit(1);
+  }
+  ha = new HomeAssistantAdapter(HA_URL, HA_TOKEN, MAP, (id) => placement(id)?.kind);
+  lyssna();
   const snap = await ha.connect();
   devices = snap.devices;
   alarm = snap.alarm;
   log(`Agir Hub f\xF6r ${householdName} \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant`);
   await cloud("POST", { action: "claim", name: NAME });
+  hand("agir", `${NAME} startade`, `K\xF6r hemmet dygnet runt \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant.`);
   setInterval(() => void tick().catch((e) => log("Fel", String(e))), 3e4);
   setInterval(() => void cloud("POST", { action: "heartbeat", name: NAME }).catch(() => {
   }), 5 * 6e4);
