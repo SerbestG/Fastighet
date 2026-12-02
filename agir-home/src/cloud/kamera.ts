@@ -34,7 +34,7 @@ type Signal = { to: string; from: string; sdp?: RTCSessionDescriptionInit; ice?:
 
 /* ---------- sända ---------- */
 
-export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number; setLarm: (on: boolean) => void }
+export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number; setLarm: (on: boolean) => void; camId: string }
 
 /**
  * Rörelse i bilden: jämför små gråskalebilder två gånger i sekunden. Ändras mer än ~6 % av
@@ -160,6 +160,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
 
   return {
     stream,
+    camId,
     viewers: () => peers.size,
     setLarm: (on) => vakt.setPa(on),
     stop: () => {

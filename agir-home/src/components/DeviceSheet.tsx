@@ -235,10 +235,10 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   );
 }
 
-function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; name: string; stream?: string }) {
+export function CameraLive({ onClose, name, stream: haStream, startCam, autoPrata }: { onClose: () => void; name: string; stream?: string; startCam?: string; autoPrata?: boolean }) {
   const cloud = useCloud();
   const [kameror, setKameror] = useState<KameraInfo[]>([]);
-  const [vald, setVald] = useState<string | null>(haStream ? 'ha' : null);
+  const [vald, setVald] = useState<string | null>(startCam ?? (haStream ? 'ha' : null));
   const [status, setStatus] = useState('');
   const [tid, setTid] = useState(Date.now());
   const [lyssna, setLyssna] = useState(false);
@@ -259,8 +259,11 @@ function CameraLive({ onClose, name, stream: haStream }: { onClose: () => void; 
   useEffect(() => {
     if (!vald || vald === 'ha' || !tittare.current) return;
     setPrat(false);
+    let pratStartat = false;
     tittare.current.titta(vald, (st, msg) => {
       setStatus(msg);
+      // Svarar man på ringklockan börjar man prata direkt.
+      if (st && autoPrata && !pratStartat) { pratStartat = true; void tittare.current?.prata(true).then((ok) => { if (ok) { setPrat(true); setLyssna(true); } }); }
       if (video.current) { video.current.srcObject = st; if (st) void video.current.play().catch(() => {}); }
     });
   }, [vald, !!tittare.current]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Header, Link } from '../components/ui';
+import { Header, Link, Switch } from '../components/ui';
 import { useCloud } from '../cloud';
 import { useApp } from '../state/store';
 import { startSandare, type Sandare } from '../cloud/kamera';
+import { dorrklocka } from '../cloud/dorr';
 
 /** Använd den här telefonen som kamera: livebild till alla i hushållet, direkt mellan telefonerna. */
 export function Kamera() {
@@ -18,6 +19,18 @@ export function Kamera() {
   const larm = larmLage === 'alltid' || (larmLage === 'larmat' && husLarm === 'full');
   const [larmat, setLarmat] = useState<number | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [klocka, setKlocka] = useState(() => { try { return localStorage.getItem('agir.ringklocka') === '1'; } catch { return false; } });
+  const [ringer, setRinger] = useState<'nej' | 'ringer' | string>('nej');
+  const dorr = useRef<Awaited<ReturnType<typeof dorrklocka>> | null>(null);
+  useEffect(() => { try { localStorage.setItem('agir.ringklocka', klocka ? '1' : '0'); } catch { /* ingen lagring */ } }, [klocka]);
+  // Ringklockan kopplas upp när telefonen sänder och ringklockan är på.
+  useEffect(() => {
+    if (!s || !klocka) return;
+    let stopp = false;
+    dorrklocka(s.camId, namn.trim() || 'Dörren', (vem) => setRinger(vem)).then((d) => { if (stopp) d.stop(); else dorr.current = d; }).catch(() => {});
+    return () => { stopp = true; dorr.current?.stop(); dorr.current = null; };
+  }, [s, klocka]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ringer === 'nej') return; const t = window.setTimeout(() => setRinger('nej'), ringer === 'ringer' ? 45_000 : 20_000); return () => window.clearTimeout(t); }, [ringer]);
 
   useEffect(() => () => s?.stop(), [s]);
   // Rörelselarmet följer husets larm: bevakar när huset är larmat (Borta), eller alltid om man valt det.
@@ -65,6 +78,17 @@ export function Kamera() {
               </div>
             </>
           )}
+          {s && klocka && (
+            <button className={'ringknapp' + (ringer !== 'nej' ? ' aktiv' : '')} onClick={() => { if (ringer === 'nej') { setRinger('ringer'); void dorr.current?.ring(); } }}
+              aria-label="Ring på">
+              <span className="ringknapp-ring" aria-hidden="true" />
+              <span>{ringer === 'nej' ? 'Ring på' : ringer === 'ringer' ? 'Det ringer …' : `${ringer} svarar`}</span>
+            </button>
+          )}
+          <div className="linje" style={{ borderTop: '1px solid var(--linje)' }}>
+            <span className="linje-main statisk"><span className="linje-namn">Ringklocka</span><span className="linje-status">{klocka ? 'Besökare kan ringa på här' : 'Av'}</span></span>
+            <Switch on={klocka} label="Ringklocka" onToggle={() => setKlocka(!klocka)} />
+          </div>
           <span className="falt-etikett">Larma vid rörelse</span>
           <div className="hem4-scener konto-flikar" role="radiogroup" aria-label="Larma vid rörelse">
             {([['av', 'Av'], ['larmat', 'När huset är larmat'], ['alltid', 'Alltid']] as const).map(([k, l]) => (

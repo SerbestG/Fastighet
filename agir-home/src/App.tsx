@@ -4,6 +4,7 @@ import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
 import { applyTema } from './theme';
 import { Logo } from './components/Logo';
+import { Ringklocka } from './components/Ringklocka';
 import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
 import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
@@ -61,6 +62,7 @@ export function App() {
       <main className={'app' + (tabs ? ' med-flikar' : '')} key={path}><Screen /></main>
       {tabs && <TabBar path={path} />}
       <Toaster />
+      <Ringklocka />
     </>
   );
 }
