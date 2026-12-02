@@ -6,10 +6,11 @@
   "description": "Agir Home – styr hela hemmet från telefonen",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run hub && tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:artifact": "tsc --noEmit && VITE_ROUTER=hash vite build --outDir dist-artifact --base ./ && node scripts/inline.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "hub": "esbuild hub/main.ts --bundle --platform=node --format=esm --target=node20 --outfile=public/agir-hub.mjs"
   },
   "dependencies": {
     "@fontsource/inter-tight": "^5.3.0",
@@ -24,6 +25,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.21.5",
     "typescript": "^5.7.3",
     "vite": "^5.4.11"
   }

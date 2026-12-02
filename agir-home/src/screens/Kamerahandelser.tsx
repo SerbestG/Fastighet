@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Header, Link } from '../components/ui';
 import { sb, useCloud } from '../cloud';
+import { can } from '../state/store';
 
 interface Handelse { id: number; camera: string; image: string | null; clip: string | null; created_at: string; kind: 'rorelse' | 'ring'; answered_by: string | null }
 
@@ -45,6 +46,7 @@ export function Kamerahandelser() {
     <div className="skarm lista-skarm hem4">
       <Header title="Kamerahändelser" backTo="/sakerhet" backLabel="Säkerhet" status="Rörelse och ringningar · sparas 30 dagar" />
       {!c.household ? <p className="fotnot">Logga in under <Link to="/konto">Konto</Link> för att se kamerahändelser.</p>
+        : !can('kamera') ? <p className="fotnot">Du har inte behörighet att se kamerorna. Ägaren kan ändra det under Behörigheter.</p>
         : lista === null ? <p className="fotnot">Hämtar …</p>
           : !lista.length ? <p className="fotnot">Inga händelser än. Slå på "Larma vid rörelse" eller Ringklocka på en kameratelefon.</p>
             : (

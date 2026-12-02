@@ -8,7 +8,8 @@ import {
   resetPassword, setDisplayName, signIn, signOut, signUp, useCloud,
 } from '../cloud';
 import { clock } from '../state/derived';
-import { useApp } from '../state/store';
+import { hubLever, useApp } from '../state/store';
+import { loadHAConfig } from '../devices';
 
 const ROLL: Record<string, string> = { agare: 'Ägare', vuxen: 'Vuxen', barn: 'Barn', gast: 'Gäst' };
 
@@ -104,6 +105,14 @@ function MittHushall() {
   const h = c.household!;
   const owner = h.role === 'agare';
   const me = c.members.find((m) => m.user_id === c.user?.id);
+  const app = useApp((s) => s);
+  const haCfg = loadHAConfig();
+  const hubKommando = `curl -O ${location.origin}/agir-hub.mjs
+AGIR_HUB_TOKEN=${c.hubToken ?? ''} \\
+HA_URL=${haCfg?.url ?? 'http://homeassistant.local:8123'} \\
+HA_TOKEN=<din Home Assistant-token> \\
+AGIR_MAP='${JSON.stringify(haCfg?.map ?? {})}' \\
+node agir-hub.mjs`;
   const ha = c.hubToken ? `rest_command:
   agir_larm:
     url: "${PUSH_URL}"
@@ -156,6 +165,12 @@ function MittHushall() {
           <SectionLabel>Home Assistant och Agir Hub</SectionLabel>
           <p className="fotnot">Med hubbnyckeln kan huset själv skicka varningar, t.ex. när läckagevakten larmar mitt i natten. Lägg in det här i configuration.yaml och anropa <b>rest_command.agir_larm</b> från en automation.</p>
           {visa ? <pre className="konto-kodblock">{ha}</pre> : <button className="knapp-linje bred konto-luft" onClick={() => setVisa(true)}>Visa hubbnyckel</button>}
+          <SectionLabel>Agir Hub dygnet runt</SectionLabel>
+          <p className="fotnot">{hubLever(app)
+            ? `Agir Hub kör scheman, automationer, smart laddning och larm dygnet runt · hördes av ${clock(app.hubSeen)}.`
+            : 'Utan hubb körs automationerna bara när någon har appen öppen. Starta Agir Hub på datorn där Home Assistant finns (Node 20 eller nyare), så sköter den hemmet även när alla telefoner är stängda.'}</p>
+          {visa && <pre className="konto-kodblock">{hubKommando}</pre>}
+          {!hubLever(app) && !haCfg && <p className="fotnot">Koppla först Home Assistant under Anslut, så kommer adressen och enheterna med här.</p>}
         </>
       )}
 

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useCloud } from '../cloud';
 import { lyssnaPaRing, plingPlong, type Ringning } from '../cloud/dorr';
 import { go, query } from '../router';
-import { getState } from '../state/store';
+import { can, getState } from '../state/store';
 import { CameraLive } from './DeviceSheet';
 
 /** Lyssnar efter ringklockan i hela appen. Visar vem som ringer och låter en svara med bild och ljud. */
@@ -17,7 +17,7 @@ export function Ringklocka() {
   // Öppnad från en push-notis: /?ring=<kamera>
   useEffect(() => {
     const q = query('ring');
-    if (q && c.household) { setSvarar(q); go('/', { replace: true }); }
+    if (q && c.household && can('kamera')) { setSvarar(q); go('/', { replace: true }); }
   }, [c.household?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function Ringklocka() {
             <h2 id="ring-titel">Det ringer på · {ring.name}</h2>
             <div className="ring-knappar">
               <button className="knapp-linje" onClick={() => setRing(null)}>Inte nu</button>
-              <button className="knapp-fylld" onClick={svara} autoFocus>Svara</button>
+              {can('kamera') ? <button className="knapp-fylld" onClick={svara} autoFocus>Svara</button> : <span className="fotnot inline">Du har inte behörighet att se kamerorna.</span>}
             </div>
           </div>
         </div>

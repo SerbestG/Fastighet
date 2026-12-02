@@ -81,6 +81,8 @@ export interface AppState {
   /** Golvvärme som Agir sänkt för att elen är dyr: id → börvärdet innan. */
   ecoSank: Record<string, number>;
   runnerName: string;
+  /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
+  hubSeen: number;
   buttons: Record<string, ButtonBinding>;
   notify: Record<string, boolean>;
   update: 'ny' | 'natt' | 'klar';
@@ -127,6 +129,7 @@ const DEFAULT: AppState = {
   tema: 'auto',
   simulera: false,
   runner: null,
+  hubSeen: 0,
   ecoSank: {},
   runnerName: '',
   notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
@@ -135,7 +138,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'ecoSank'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'hubSeen', 'ecoSank'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -205,9 +208,35 @@ let sharedHome = false;
 /** Molnet säger till när telefonen är med i ett delat hushåll. */
 export const setSharedHome = (on: boolean) => { sharedHome = on; };
 /** Utan hushåll kör varje telefon sitt eget hem. I ett hushåll kör bara en telefon automationer, scheman och varningar. */
-export const runsHere = () => !sharedHome || !state.runner || state.runner === PHONE_ID;
+export const hubLever = (s: AppState = state) => s.runner === 'hub' && Date.now() - s.hubSeen < 15 * 60000;
+/** Hubben kör allt så länge den lever. Har den tystnat tar telefonerna över tills den är tillbaka. */
+export const runsHere = () => !sharedHome || !state.runner || state.runner === PHONE_ID || (state.runner === 'hub' && !hubLever());
 /** Låtsasenhet (demo) – visas så i appen och styr inget riktigt. */
 export const isDemoDevice = (id: string) => adapter.isDemo?.(id) ?? false;
+/* ---------- behörigheter (från household_members.perms i molnet) ---------- */
+
+type Perms = Partial<Record<PermKey, boolean>>;
+let me: { role: string; perms: Perms } | null = null;
+/** Molnet säger vilken roll och vilka behörigheter den inloggade har i hushållet. null = inget hushåll. */
+export const setMe = (m: typeof me) => { me = m; subs.forEach((f) => f()); };
+export const getMe = () => me;
+let system = 0;
+/** Kör något som Agir (automation, schema, timer) – då gäller inte den inloggades behörigheter. */
+export function asSystem<T>(f: () => T): T { system++; try { return f(); } finally { system--; } }
+export const PERM_LABEL: Record<PermKey, string> = { ljus: 'styra ljuset', varme: 'ändra värmen', las: 'låsa upp dörren', larm: 'ändra larmet', kamera: 'se kamerorna', ladd: 'styra laddboxen' };
+/** Får den inloggade göra det här? Utan hushåll och för ägaren: ja. */
+export function can(key: PermKey) {
+  if (system || !me || me.role === 'agare') return true;
+  return me.perms[key] !== false;
+}
+function nej(key: PermKey) { toast(`Du har inte behörighet att ${PERM_LABEL[key]}. Ägaren kan ändra det under Behörigheter.`); return false; }
+function tillats(id: string, patch: Partial<DeviceState>) {
+  const p = placement(id);
+  if (!p) return true;
+  const key: PermKey | null = isLightLike(p) ? 'ljus' : p.kind === 'heat' ? 'varme' : p.kind === 'charger' ? 'ladd' : p.kind === 'lock' && patch.on === false ? 'las' : null;
+  return !key || can(key) || nej(key);
+}
+
 export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.ownerName || 'Den här telefonen' });
 
 /* ---------- enhetskälla ---------- */
@@ -215,7 +244,7 @@ export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.owner
 const adapter = createAdapter((id) => placement(id)?.kind);
 
 export async function boot() {
-  adapter.subscribe((e) => {
+  adapter.subscribe((e) => asSystem(() => {
     if (e.type === 'device') {
       const before = state.devices[e.id];
       set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id] } } }));
@@ -235,7 +264,7 @@ export async function boot() {
     }
     else if (e.type === 'alarm') set({ alarm: e.mode });
     else if (e.type === 'connection') set({ online: e.online });
-  });
+  }));
   try {
     const snap = await adapter.connect();
     const devices = { ...snap.devices };
@@ -359,7 +388,7 @@ function onMotion(id: string, demo = false) {
   if (!lit) return;
   window.clearTimeout(motionOff.get(p.room));
   motionOff.set(p.room, window.setTimeout(() => {
-    setMany(Object.fromEntries(lit.map((l) => [l, { on: false }])));
+    asSystem(() => setMany(Object.fromEntries(lit.map((l) => [l, { on: false }]))));
     motionLit.delete(p.room);
   }, Math.max(1, d.value) * 60000));
 }
@@ -397,6 +426,7 @@ export function pressButton(id: string) {
 
 export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = false) {
   // Ändrar någon temperaturen själv gäller den – Agir återställer inte till det gamla.
+  if (!byAgir && !tillats(id, patch)) return;
   if (!byAgir && patch.value !== undefined && id in state.ecoSank) set((s) => { const e = { ...s.ecoSank }; delete e[id]; return { ecoSank: e }; });
   // Släcks enheten tas timern bort; sätts en ny timer schemaläggs den.
   if (patch.on === false && state.devices[id]?.timerUntil) patch = { ...patch, timerUntil: undefined };
@@ -426,6 +456,8 @@ export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = fals
 }
 
 export function setMany(patches: Record<string, Partial<DeviceState>>) {
+  patches = Object.fromEntries(Object.entries(patches).filter(([id, p]) => tillats(id, p)));
+  if (!Object.keys(patches).length) return;
   // En scen som släcker något tar också bort dess gamla timer.
   for (const [id, p] of Object.entries(patches)) if (p.on === false || p.on === true) clearTimer(id);
   patches = Object.fromEntries(Object.entries(patches).map(([id, p]) => [id, p.on !== undefined ? { ...p, timerUntil: undefined } : p]));
@@ -464,6 +496,7 @@ export function syncAlarmToDevices(mode: AlarmMode) {
 }
 
 export function setAlarm(mode: AlarmMode, log = true) {
+  if (!can('larm')) { nej('larm'); return; }
   if (mode === 'off') larmSent.clear();
   set({ alarm: mode });
   adapter.setAlarm(mode).catch(() => toast('Larmet svarar inte. Försök igen om en stund.'));
@@ -550,7 +583,7 @@ function runAction(d: string) {
 export function runAutomation(a: Automation, reason = '') {
   const r = rule(a);
   if (!r || !a.on) return;
-  r.dos.forEach(runAction);
+  asSystem(() => r.dos.forEach(runAction));
   set((s) => ({ automations: s.automations.map((x) => (x.id === a.id ? { ...x, lastRun: Date.now() } : x)) }));
   logEvent('agir', `Automation: ${a.name}`, reason || a.sub, true);
 }
@@ -644,7 +677,7 @@ function tick() {
     if (r.when === `time:${hm}` || (r.when === 'sun' && sun) || (r.when === 'cheap' && cheap)) runAutomation(a);
   }
 }
-window.setInterval(tick, 30000);
+window.setInterval(() => asSystem(tick), 30000);
 export function togglePerm(member: string, key: PermKey) {
   set((s) => ({ perms: { ...s.perms, [member]: { ...s.perms[member], [key]: !s.perms[member][key] } } }));
 }

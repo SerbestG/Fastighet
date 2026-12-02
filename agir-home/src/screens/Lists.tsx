@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { go } from '../router';
-import { AgirTip, Chip, Done, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
+import { Chip, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, claimRunner, getState, PHONE_ID, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, claimRunner, getState, hubLever, PHONE_ID, deleteScene, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
 import { TEMAN } from '../theme';
-import { useCloud } from '../cloud';
+import { setMember, useCloud } from '../cloud';
 import { askNotify, notifyPermission } from '../notify';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
@@ -45,7 +45,8 @@ export function Automationer() {
       <Header title="Automationer" status={`${aktiva} aktiva${nasta(s) ? ` · nästa: ${nasta(s)}` : ''}`} />
       <div className="mellan" />
       <p className="fotnot">{cloud.household
-        ? s.runner === PHONE_ID ? 'Den här telefonen kör hushållets automationer och scheman medan Agir Home är öppen.'
+        ? hubLever(s) ? `Agir Hub kör hushållets automationer och scheman dygnet runt, även när appen är stängd.`
+        : s.runner === PHONE_ID ? 'Den här telefonen kör hushållets automationer och scheman medan Agir Home är öppen.'
           : <>Automationerna körs av {s.runnerName || 'en annan telefon'} medan appen är öppen där. <button className="textknapp" onClick={() => { claimRunner(); toast('Den här telefonen kör nu automationerna.'); }}>Kör här i stället</button></>
         : 'Automationerna körs i den här telefonen medan Agir Home är öppen. Med Agir Hub körs de dygnet runt.'}</p>
 
@@ -91,51 +92,88 @@ export function Automationer() {
 /* ---------------- Hushållet ---------------- */
 
 const RIGHTS: [PermKey, string, string, string][] = [
-  ['ljus', 'Ljus', 'Alla rum', 'Bara sitt eget rum'], ['varme', 'Golvvärme', 'Alla zoner', '±1° i sitt rum'],
-  ['las', 'Låsa upp ytterdörren', 'Med telefon, klocka eller kod', 'Kan bara låsa'], ['larm', 'Larm', 'Slå på och av', 'Ingen åtkomst'],
-  ['kamera', 'Kameror', 'Live och historik', 'Ingen åtkomst'], ['ladd', 'Laddbox', 'Starta och schemalägga', 'Ingen åtkomst'],
+  ['ljus', 'Ljus', 'Tända, släcka och dimra', 'Ingen åtkomst'], ['varme', 'Golvvärme', 'Ändra temperatur och läge', 'Ingen åtkomst'],
+  ['las', 'Låsa upp ytterdörren', 'Från appen', 'Kan bara låsa'], ['larm', 'Larm', 'Slå på och av', 'Ingen åtkomst'],
+  ['kamera', 'Kameror', 'Livebild, händelser och klipp', 'Ingen åtkomst'], ['ladd', 'Laddbox', 'Starta, pausa och laddgräns', 'Ingen åtkomst'],
 ];
+const ROLLER: [string, string, string][] = [['vuxen', 'Vuxen', 'Allt utom att ändra andras behörigheter'], ['barn', 'Barn', 'Ljus och värme, inte lås, larm eller kameror'], ['gast', 'Gäst', 'Bara ljuset'], ['agare', 'Ägare', 'Allt, och kan bjuda in och ändra behörigheter']];
+const MALL: Record<string, Partial<Record<PermKey, boolean>>> = {
+  vuxen: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
+  barn: { ljus: true, varme: true, las: false, larm: false, kamera: false, ladd: false },
+  gast: { ljus: true, varme: false, las: false, larm: false, kamera: false, ladd: false },
+  agare: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
+};
+const FARG = ['#D6C7AC', '#A9C4B8', '#C9A9A6', '#A6B4C9', '#C9C2A6'];
 
 export function Hushallet() {
-  const s = useApp((x) => x);
-  const [selRaw, setSel] = useState(() => s.members[0]?.id ?? 'du');
-  const sel = s.members.some((x) => x.id === selRaw) ? selRaw : s.members[0]?.id ?? 'du';
-  const extended = s.dismissed.includes('tip-mormor-ja');
-  const tipOpen = !s.dismissed.includes('tip-mormor');
-  const m = s.members.find((x) => x.id === sel) ?? s.members[0];
-  const owner = sel === 'du';
-  const p = s.perms[sel] ?? { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true };
+  const c = useCloud();
+  const [selRaw, setSel] = useState<string | null>(null);
+  const [fel, setFel] = useState<string | null>(null);
+  if (!c.household) {
+    return (
+      <div className="skarm lista-skarm hem4">
+        <Header title="Behörigheter" backTo="/installningar" backLabel="Inställningar" status="Vem får styra vad" />
+        <div className="konto-block">
+          <p className="konto-text">Behörigheter gäller för medlemmar i ett delat hushåll. Logga in och skapa hushållet, så kan du bjuda in familjen och bestämma vad var och en får styra.</p>
+          <button className="knapp-fylld" onClick={() => go('/konto')}>Till Konto</button>
+        </div>
+      </div>
+    );
+  }
+  const jag = c.user?.id;
+  const agare = c.household.role === 'agare';
+  const sel = c.members.find((m) => m.user_id === selRaw) ?? c.members.find((m) => m.user_id === jag) ?? c.members[0];
+  const namn = (m: typeof sel) => (m ? m.display_name || (m.user_id === jag ? 'Du' : 'Utan namn') : '');
+  const spara = async (role: string, perms: Partial<Record<PermKey, boolean>>) => {
+    if (!sel) return;
+    setFel(null);
+    try { await setMember(sel.user_id, role, perms); } catch (e) { setFel(e instanceof Error ? e.message : 'Kunde inte spara.'); }
+  };
+  const kanAndra = agare && sel && sel.role !== 'agare';
+  const p = sel?.perms ?? {};
   return (
     <div className="skarm lista-skarm">
-      <Header title="Hushållet" status={`${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'} · ${HOME.name}`} />
+      <Header title="Behörigheter" backTo="/installningar" backLabel="Inställningar" status={`${c.members.length} ${c.members.length === 1 ? 'person' : 'personer'} · ${c.household.name}`} />
       <div className="medlemmar">
-        {s.members.map((x) => (
-          <button key={x.id} className="medlem tryck" aria-pressed={sel === x.id} onClick={() => setSel(x.id)}>
-            <span className="medlem-ava" style={{ background: x.color, boxShadow: sel === x.id ? '0 0 0 3px #18191B, 0 0 0 5px #FFFFFF' : 'none' }}>{x.initial}</span>
-            <span className="medlem-namn">{x.name}</span>
-            <span className="medlem-roll">{x.id === 'gast' && extended ? 't.o.m. nästa sön' : x.role}</span>
+        {c.members.map((x, i) => (
+          <button key={x.user_id} className="medlem tryck" aria-pressed={sel?.user_id === x.user_id} onClick={() => setSel(x.user_id)}>
+            <span className="medlem-ava" style={{ background: FARG[i % FARG.length], boxShadow: sel?.user_id === x.user_id ? '0 0 0 3px #18191B, 0 0 0 5px #FFFFFF' : 'none' }}>{namn(x).slice(0, 1).toUpperCase()}</span>
+            <span className="medlem-namn">{namn(x)}</span>
+            <span className="medlem-roll">{ROLLER.find((r) => r[0] === x.role)?.[1] ?? 'Medlem'}</span>
           </button>
         ))}
-        <button className="medlem tryck bjud" onClick={() => go('/konto')}>
-          <span className="medlem-ava plus"><Icon name="plus" size={22} stroke={2} /></span>
-          <span className="medlem-namn">Bjud in</span>
-        </button>
+        {agare && (
+          <button className="medlem tryck bjud" onClick={() => go('/konto')}>
+            <span className="medlem-ava plus"><Icon name="plus" size={22} stroke={2} /></span>
+            <span className="medlem-namn">Bjud in</span>
+          </button>
+        )}
       </div>
-      {tipOpen && (
-        <AgirTip label="Agir · gästtillgång" text="Mormors tillgång tar slut på söndag, men hon har låst upp dörren varje dag den här veckan. Ska jag förlänga en vecka?"
-          yes="Förläng" no="Låt den gå ut" onYes={() => { dismiss('tip-mormor'); dismiss('tip-mormor-ja'); }} onNo={() => dismiss('tip-mormor')} />
+      {sel && (
+        <>
+          <div className="vald">
+            <span className="vald-namn">{namn(sel)}{sel.user_id === jag ? ' (du)' : ''}</span>
+            <span className="rad-sub">{ROLLER.find((r) => r[0] === sel.role)?.[2]}</span>
+          </div>
+          {kanAndra && (
+            <>
+              <SectionLabel>Roll</SectionLabel>
+              <div className="chips" style={{ padding: '0 16px' }}>
+                {ROLLER.filter(([k]) => k !== 'agare').map(([k, l]) => <Chip key={k} on={sel.role === k} onClick={() => void spara(k, MALL[k])}>{l}</Chip>)}
+              </div>
+            </>
+          )}
+          <SectionLabel>Får styra</SectionLabel>
+          <div className="rader">
+            {RIGHTS.map(([k, label, yes, no]) => {
+              const on = sel.role === 'agare' || p[k] !== false;
+              return <Row key={k} label={label} sub={on ? yes : no} right={<Switch on={on} label={label} locked={!kanAndra} onToggle={() => void spara(sel.role, { ...MALL.vuxen, ...p, [k]: !on })} />} />;
+            })}
+          </div>
+          {fel && <p className="konto-fel" role="alert" style={{ margin: '8px 16px' }}>{fel}</p>}
+          <p className="fotnot">{agare ? 'Ändringar gäller direkt i den personens telefon. Kamerorna spärras även i molnet, så händelser och klipp syns inte utan behörighet.' : 'Bara ägaren kan ändra behörigheter.'}</p>
+        </>
       )}
-      {extended && <Done>Mormor har tillgång en vecka till. Hon får en notis.</Done>}
-      <div className="vald">
-        <span className="vald-namn">{m.name}</span>
-        <span className="rad-sub">{m.id === 'gast' && extended ? 'Gäst · tillgång till och med nästa söndag' : m.desc}</span>
-      </div>
-      <SectionLabel>Får styra</SectionLabel>
-      <div className="rader">
-        {RIGHTS.map(([k, label, yes, no]) => (
-          <Row key={k} label={label} sub={p[k] ? yes : no} right={<Switch on={p[k]} label={label} locked={owner} onToggle={() => togglePerm(sel, k)} />} />
-        ))}
-      </div>
     </div>
   );
 }
@@ -197,7 +235,7 @@ export function Installningar() {
   const [sure, setSure] = useState(false);
   const menu: [string, IconName, string, string][] = [
     ['/konto', 'people', 'Konto och hushåll', cloud.household ? `${cloud.household.name} · ${cloud.members.length} ${cloud.members.length === 1 ? 'medlem' : 'medlemmar'}` : cloud.user ? 'Inloggad · skapa eller gå med i hushållet' : 'Logga in och dela hemmet med familjen'],
-    ['/hushallet', 'shield', 'Behörigheter', `${s.members.length} ${s.members.length === 1 ? 'person' : 'personer'}`],
+    ['/hushallet', 'shield', 'Behörigheter', cloud.household ? `${cloud.members.length} ${cloud.members.length === 1 ? 'person' : 'personer'} · vem får styra vad` : 'Kräver ett delat hushåll'],
     ['/enheter', 'grid', 'Enheter och rum', `${n} enheter · ${ROOMS.length} rum · batteri och signal`],
     ['/automationer', 'clock', 'Automationer', `${s.automations.filter((a) => a.on).length} aktiva`],
     ['/anslut', 'home', 'Home Assistant', ha ? `Ansluten · ${Object.keys(ha.map).length} riktiga enheter` : 'Koppla in riktiga enheter'],

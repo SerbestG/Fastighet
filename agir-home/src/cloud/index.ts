@@ -4,7 +4,7 @@
  */
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
-import { claimRunner, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
+import { claimRunner, setMe, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
@@ -34,7 +34,8 @@ export async function delaInbjudan(hem: string, code: string) {
 }
 
 export interface Household { id: string; name: string; invite_code: string; role: string }
-export interface Member { user_id: string; role: string; display_name: string }
+export type Perms = Partial<Record<'ljus' | 'varme' | 'las' | 'larm' | 'kamera' | 'ladd', boolean>>;
+export interface Member { user_id: string; role: string; display_name: string; perms: Perms }
 export interface CloudState {
   status: 'start' | 'utloggad' | 'inloggad' | 'fel';
   user: User | null;
@@ -55,10 +56,10 @@ export function useCloud() {
 }
 
 /** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName'];
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'hubSeen'];
 const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
-const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop']);
+const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop', 'hubSeen']);
 const sharedJson = (s: AppState) => JSON.stringify(SHARED.map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
 
 const swe = (m: string) =>
@@ -116,8 +117,17 @@ export async function leaveHousehold() {
   await disablePush().catch(() => {});
   await sb.from('household_members').delete().eq('household_id', cs.household.id).eq('user_id', cs.user.id);
   stopSync();
+  setMe(null);
   setC({ household: null, members: [], hubToken: null, synced: null });
 }
+/** Ägaren ändrar en medlems roll och behörigheter (kontrolleras i databasen). */
+export async function setMember(userId: string, role: string, perms: Perms) {
+  if (!cs.household) return;
+  const { error } = await sb.rpc('set_member', { hh: cs.household.id, p_user: userId, p_role: role, p_perms: perms });
+  if (error) throw new Error(swe(error.message));
+  await loadMembers();
+}
+
 export async function setDisplayName(name: string) {
   if (!cs.household || !cs.user) return;
   await sb.from('household_members').update({ display_name: name.slice(0, 40) }).eq('household_id', cs.household.id).eq('user_id', cs.user.id);
@@ -126,8 +136,13 @@ export async function setDisplayName(name: string) {
 
 async function loadMembers() {
   if (!cs.household) return;
-  const { data } = await sb.from('household_members').select('user_id, role, display_name').eq('household_id', cs.household.id).order('joined_at');
-  setC({ members: (data ?? []) as Member[] });
+  const { data } = await sb.from('household_members').select('user_id, role, display_name, perms').eq('household_id', cs.household.id).order('joined_at');
+  const members = (data ?? []) as Member[];
+  const mig = members.find((m) => m.user_id === cs.user?.id);
+  // Rollen och behörigheterna styr vad den här telefonen får göra. Ändras de av ägaren slår det igenom direkt.
+  setMe(mig ? { role: mig.role, perms: mig.perms ?? {} } : null);
+  if (mig && cs.household && cs.household.role !== mig.role) setC({ household: { ...cs.household, role: mig.role } });
+  setC({ members });
 }
 
 /** Hämtar användarens hushåll. seed = den här telefonen skapade hushållet och lägger upp sina inställningar. */
@@ -136,7 +151,7 @@ async function loadHousehold(seed = false) {
   const { data: m, error } = await sb.from('household_members').select('role, households(id, name, invite_code)').eq('user_id', cs.user.id).limit(1).maybeSingle();
   if (error) { setC({ error: swe(error.message) }); return; }
   const h = (m as unknown as { role: string; households: { id: string; name: string; invite_code: string } } | null);
-  if (!h?.households) { stopSync(); setC({ household: null, members: [], hubToken: null }); return; }
+  if (!h?.households) { stopSync(); setMe(null); setC({ household: null, members: [], hubToken: null }); return; }
   setC({ household: { ...h.households, role: h.role }, error: null });
   await loadMembers();
   if (h.role === 'agare') {
@@ -316,7 +331,7 @@ export function startCloud() {
     const user = session?.user ?? null;
     const changed = user?.id !== cs.user?.id;
     setC({ user, status: user ? 'inloggad' : 'utloggad' });
-    if (!user) { stopSync(); setC({ household: null, members: [], hubToken: null, synced: null }); }
+    if (!user) { stopSync(); setMe(null); setC({ household: null, members: [], hubToken: null, synced: null }); }
     else if (changed) void loadHousehold(false);
   });
 }

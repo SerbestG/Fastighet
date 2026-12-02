@@ -1,0 +1,722 @@
+// src/home/tones.ts
+var TONES = {
+  warm: { rgb: "255,176,92", hex: "#FFB35C", label: "Varm" },
+  neutral: { rgb: "255,226,184", hex: "#FFE2B8", label: "Neutral" },
+  cool: { rgb: "190,215,255", hex: "#CFE3FF", label: "Kall" }
+};
+function circadian(hour = (/* @__PURE__ */ new Date()).getHours()) {
+  if (hour >= 6 && hour < 9) return "neutral";
+  if (hour >= 9 && hour < 17) return "cool";
+  if (hour >= 17 && hour < 19) return "neutral";
+  return "warm";
+}
+var TONE_OPTIONS = [
+  { id: "warm", label: "Varm", dot: TONES.warm.hex },
+  { id: "neutral", label: "Neutral", dot: TONES.neutral.hex },
+  { id: "cool", label: "Kall", dot: TONES.cool.hex },
+  { id: "auto", label: "Dygn", dot: "#E9C98F" }
+];
+
+// src/devices/homeAssistantAdapter.ts
+var ENTITY_MAP = {
+  l1: "light.vardagsrum_tak",
+  l2: "light.kok_bank",
+  l3: "light.matplats_pendlar",
+  l4: "light.hall_spotlights",
+  l5: "light.sovrum_tak",
+  l6: "light.badrum_spotlights",
+  l7: "light.barnrum_tak",
+  l8: "light.allrum_tak",
+  h1: "climate.vardagsrum_golv",
+  h2: "climate.kok_golv",
+  h3: "climate.arbetsrum_golv",
+  h4: "climate.sovrum_golv",
+  h5: "climate.badrum_golv",
+  h6: "climate.barnrum_golv",
+  b1: "cover.vardagsrum_persienner",
+  b2: "cover.sovrum_morklaggning",
+  k1: "lock.ytterdorr",
+  c1: "camera.entre",
+  s1: "binary_sensor.tvatt_lacka",
+  s2: "binary_sensor.badrum_lacka",
+  w1: "binary_sensor.arbetsrum_fonster",
+  w2: "binary_sensor.barnrum_fonster",
+  m1: "media_player.vardagsrum",
+  m2: "media_player.allrum",
+  e1: "switch.laddbox",
+  st1: "light.kok_ledlist",
+  st2: "light.sovrum_ledlist",
+  p1: "light.vardagsrum_golvlampa",
+  p2: "switch.kok_kaffebryggare",
+  r1: "switch.wc_flakt",
+  r2: "switch.utebelysning",
+  mo1: "binary_sensor.hall_rorelse",
+  mo2: "binary_sensor.badrum_narvaro",
+  bt1: "event.sovrum_vridknapp",
+  bt2: "event.entre_knapp"
+};
+var ALARM_ENTITY = "alarm_control_panel.hemmet";
+var TONE_K = { warm: 2700, neutral: 3500, cool: 5e3 };
+var HomeAssistantAdapter = class {
+  /**
+   * @param map    Agir-enhet → Home Assistant-entitet, t.ex. { l1: 'light.vardagsrum_tak' }
+   * @param kindOf vilken sorts enhet ett Agir-id är (från planlösningen)
+   */
+  constructor(baseUrl, token, map = ENTITY_MAP, kindOf = () => void 0) {
+    this.baseUrl = baseUrl;
+    this.token = token;
+    this.map = map;
+    this.kindOf = kindOf;
+    for (const [id, ent] of Object.entries(map)) this.byEntity.set(ent, id);
+  }
+  label = "Home Assistant";
+  ws = null;
+  msgId = 1;
+  listeners = /* @__PURE__ */ new Set();
+  byEntity = /* @__PURE__ */ new Map();
+  reconnects = 0;
+  fails = 0;
+  /** Home Assistant nekade token – då slutar vi försöka tills appen startas om. */
+  authFailed = false;
+  async connect() {
+    const res = await fetch(`${this.baseUrl}/api/states`, { headers: this.headers() });
+    if (!res.ok) throw new Error(`Home Assistant svarade ${res.status}`);
+    const all = await res.json();
+    const devices2 = {};
+    let alarm2 = "off";
+    for (const s of all) {
+      const id = this.byEntity.get(s.entity_id);
+      if (id) devices2[id] = this.toState(id, s);
+      if (s.entity_id === (this.map.alarm ?? ALARM_ENTITY)) alarm2 = toAlarm(s.state);
+    }
+    this.openSocket();
+    return { devices: devices2, alarm: alarm2 };
+  }
+  async refresh() {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/states`, { headers: this.headers() });
+      if (!res.ok) return;
+      for (const s of await res.json()) {
+        const id = this.byEntity.get(s.entity_id);
+        if (id) this.emit({ type: "device", id, state: this.toState(id, s), source: "device" });
+      }
+    } catch {
+    }
+  }
+  disconnect() {
+    this.ws?.close();
+    this.ws = null;
+  }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  async setMany(patches) {
+    await Promise.all(Object.entries(patches).map(([id, p2]) => this.setDevice(id, p2)));
+  }
+  async setDevice(id, patch) {
+    const entity = this.map[id];
+    const kind = this.kindOf(id);
+    if (!entity || !kind) return;
+    const call = (domain, service, data = {}) => this.call(domain, service, { entity_id: entity, ...data });
+    switch (kind) {
+      case "relay":
+        if (patch.on !== void 0) return call("switch", patch.on ? "turn_on" : "turn_off");
+        return;
+      case "plug":
+        if (entity.startsWith("switch.")) {
+          if (patch.on !== void 0) return call("switch", patch.on ? "turn_on" : "turn_off");
+          return;
+        }
+      case "strip":
+      case "light":
+        if (patch.on === false) return call("light", "turn_off");
+        return call("light", "turn_on", {
+          ...patch.value !== void 0 ? { brightness_pct: patch.value } : {},
+          ...patch.tone ? { color_temp_kelvin: TONE_K[patch.tone === "auto" ? circadian() : patch.tone] } : {}
+        });
+      case "heat":
+        if (patch.mode === "off" || patch.on === false) return call("climate", "set_hvac_mode", { hvac_mode: "off" });
+        if (patch.on === true || patch.mode) await call("climate", "set_hvac_mode", { hvac_mode: "heat" });
+        if (patch.mode) await call("climate", "set_preset_mode", { preset_mode: patch.mode === "eco" ? "eco" : "comfort" });
+        if (patch.value !== void 0) return call("climate", "set_temperature", { temperature: patch.value });
+        return;
+      case "lock":
+        if (patch.on === void 0) return;
+        return call("lock", patch.on ? "lock" : "unlock");
+      case "blind":
+        return call("cover", "set_cover_position", { position: patch.value ?? (patch.on ? 100 : 0) });
+      case "media":
+        if (patch.value !== void 0) await call("media_player", "volume_set", { volume_level: patch.value / 100 });
+        if (patch.on !== void 0) return call("media_player", patch.on ? "media_play" : "media_pause");
+        return;
+      case "charger":
+        if (patch.value !== void 0 && this.map[`${id}_grans`]) await this.call("number", "set_value", { entity_id: this.map[`${id}_grans`], value: patch.value });
+        if (patch.charging !== void 0) return call("switch", patch.charging ? "turn_on" : "turn_off");
+        if (patch.mode === "pause") return call("switch", "turn_off");
+        if (patch.mode === "now") return call("switch", "turn_on");
+        return;
+      case "leak":
+        if (patch.on === void 0) return;
+        if (!this.map.valve) throw new Error("Ingen vattenventil \xE4r kopplad i Home Assistant.");
+        return this.call("valve", patch.on ? "open_valve" : "close_valve", { entity_id: this.map.valve });
+        return;
+      default:
+        return;
+    }
+  }
+  async setAlarm(mode) {
+    const service = mode === "off" ? "alarm_disarm" : mode === "perimeter" ? "alarm_arm_home" : "alarm_arm_away";
+    await this.call("alarm_control_panel", service, { entity_id: this.map.alarm ?? ALARM_ENTITY });
+  }
+  async addDevice() {
+  }
+  headers() {
+    return { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" };
+  }
+  async call(domain, service, data) {
+    const res = await fetch(`${this.baseUrl}/api/services/${domain}/${service}`, { method: "POST", headers: this.headers(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error(`${domain}.${service} svarade ${res.status}`);
+  }
+  openSocket() {
+    const url = this.baseUrl.replace(/^http/, "ws") + "/api/websocket";
+    const ws = new WebSocket(url);
+    this.ws = ws;
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: this.token }));
+      else if (msg.type === "auth_invalid") {
+        this.authFailed = true;
+        this.emit({ type: "connection", online: false });
+        ws.close();
+      } else if (msg.type === "auth_ok") {
+        this.emit({ type: "connection", online: true });
+        this.fails = 0;
+        if (this.reconnects++ > 0) void this.refresh();
+        ws.send(JSON.stringify({ id: this.msgId++, type: "subscribe_events", event_type: "state_changed" }));
+      } else if (msg.type === "event") {
+        const ns = msg.event?.data?.new_state;
+        if (!ns) return;
+        if (ns.entity_id === (this.map.alarm ?? ALARM_ENTITY)) {
+          this.emit({ type: "alarm", mode: toAlarm(ns.state) });
+          return;
+        }
+        const id = this.byEntity.get(ns.entity_id);
+        if (id) this.emit({ type: "device", id, state: this.toState(id, ns), source: "device" });
+      }
+    };
+    ws.onclose = () => {
+      this.emit({ type: "connection", online: false });
+      if (this.ws === ws && !this.authFailed) setTimeout(() => this.openSocket(), Math.min(6e4, 5e3 * 2 ** Math.min(4, this.fails++)));
+    };
+  }
+  emit(e) {
+    this.listeners.forEach((l) => l(e));
+  }
+  toState(id, s) {
+    const a = s.attributes;
+    const kind = this.kindOf(id);
+    const changedAt = Date.parse(s.last_changed);
+    switch (kind) {
+      case "relay":
+        return { on: s.state === "on", value: 0, changedAt };
+      case "motion":
+        return { on: true, value: 2, lastMotion: s.state === "on" ? Date.now() : void 0, changedAt };
+      case "button":
+        return { on: true, value: 0, mode: "toggle", changedAt };
+      case "plug":
+        if (s.entity_id.startsWith("switch.")) return { on: s.state === "on", value: 0, power: Number(a.current_power_w ?? 0) / 1e3, changedAt };
+      case "strip":
+      case "light": {
+        const k = Number(a.color_temp_kelvin ?? 2700);
+        return { on: s.state === "on", value: Math.round(Number(a.brightness ?? 180) / 255 * 100), tone: k < 3100 ? "warm" : k < 4300 ? "neutral" : "cool", changedAt };
+      }
+      case "heat":
+        return {
+          on: s.state !== "off",
+          value: Number(a.temperature ?? 21),
+          reading: Number(a.current_temperature ?? 21),
+          mode: s.state === "off" ? "off" : a.preset_mode === "eco" ? "eco" : "comfort",
+          changedAt
+        };
+      case "lock":
+        return { on: s.state === "locked", value: 0, changedAt };
+      case "blind":
+        return { on: s.state !== "closed", value: Number(a.current_position ?? 0), changedAt };
+      case "camera": {
+        const tok = typeof a.access_token === "string" ? a.access_token : "";
+        const stream = tok ? `${this.baseUrl.replace(/\/$/, "")}/api/camera_proxy_stream/${s.entity_id}?token=${tok}` : void 0;
+        return { on: s.state !== "unavailable", value: 0, stream, changedAt };
+      }
+      case "leak":
+        return { on: true, value: 0, alert: s.state === "on", changedAt };
+      case "window":
+        return { on: s.state === "off", value: 0, changedAt };
+      case "media":
+        return { on: s.state === "playing", value: Math.round(Number(a.volume_level ?? 0.3) * 100), changedAt };
+      case "charger":
+        return { on: true, value: 80, mode: "smart", charging: s.state === "on", changedAt };
+      default:
+        return { on: s.state === "on", value: 0, changedAt };
+    }
+  }
+};
+function toAlarm(state) {
+  if (state === "armed_away" || state === "armed_night") return "full";
+  if (state === "armed_home") return "perimeter";
+  return "off";
+}
+
+// src/home/model.ts
+var isLightLike = (p2) => p2.kind === "light" || p2.kind === "strip" || p2.kind === "plug" && p2.variant === "dim";
+var r = (floor, id, name, x, y, w, h, area, base, def) => ({ id, name, floor, x, y, w, h, area, base, def });
+var OY = 23;
+var ROOMS = [
+  r("e", "sov", "Sovrum", 0, OY, 135, 224, "8,8 m\xB2", 0.02, "sovrummet"),
+  r("e", "kok", "K\xF6k & vardagsrum", 135, OY, 112, 224, "10,5 m\xB2", 0.5, "k\xF6ket"),
+  r("e", "bad", "Badrum", 247, OY, 103, 107, "3,4 m\xB2", 0.05, "badrummet"),
+  r("e", "entre", "Entr\xE9", 247, OY + 107, 103, 117, "", 0.01, "entr\xE9n"),
+  r("e", "altan", "Altan", 147, OY + 224, 203, 110, "", 0, "altanen")
+];
+var WINDOWS = {
+  e: [[168, OY - 2, 56, 3], [280, OY - 2, 27, 3], [-2, OY + 55, 3, 79], [42, OY + 223, 56, 3], [140, OY + 223, 107, 3]],
+  o: []
+};
+var p = (id, kind, room, x, y, name, product, variant) => {
+  const floor = ROOMS.find((rm) => rm.id === room).floor;
+  return { id, kind, room, floor, x, y: y + OY, name, product, variant };
+};
+var PLACEMENTS = [
+  p("l1", "light", "sov", 68, 80, "Taklampa", "Sunricher Dosdimmer"),
+  p("h1", "heat", "sov", 30, 185, "V\xE4rme", "Agir Termostat T1"),
+  p("w1", "window", "sov", 14, 95, "F\xF6nster", "Agir F\xF6nstersensor"),
+  p("b1", "blind", "sov", 100, 22, "M\xF6rkl\xE4ggning", "Agir Jalusi J1"),
+  p("l2", "light", "kok", 190, 75, "Taklampa", "Agir Dosdimmer D1"),
+  p("st1", "strip", "kok", 160, 28, "LED-list b\xE4nk", "Agir LED-driver L10"),
+  p("h2", "heat", "kok", 222, 192, "Golvv\xE4rme", "Agir Termostat T1"),
+  p("p2", "plug", "kok", 225, 28, "Kaffebryggare", "Agir Plugg P1", "onoff"),
+  p("m1", "media", "kok", 170, 150, "H\xF6gtalare"),
+  p("l3", "light", "bad", 300, 40, "Spotlights", "Agir Dosdimmer D1"),
+  p("r1", "relay", "bad", 268, 82, "Fl\xE4kt", "Agir Rel\xE4 R1"),
+  p("h3", "heat", "bad", 330, 85, "Golvv\xE4rme", "Agir Termostat T1"),
+  p("s1", "leak", "bad", 330, 22, "L\xE4ckagevakt", "Agir L\xE4ckagevakt"),
+  p("l4", "light", "entre", 300, 135, "Taklampa", "Agir Dosdimmer D1"),
+  p("mo1", "motion", "entre", 265, 128, "R\xF6relsevakt", "Agir R\xF6relsevakt M1"),
+  p("bt1", "button", "entre", 268, 200, "Knapp vid d\xF6rren", "Agir Knapp K1", "push"),
+  p("k1", "lock", "entre", 322, 205, "Ytterd\xF6rr", "Smart l\xE5s"),
+  p("r2", "relay", "altan", 200, 270, "Utebelysning", "Agir Rel\xE4 R1"),
+  p("c1", "camera", "altan", 318, 255, "Kamera"),
+  p("e1", "charger", "altan", 262, 300, "Laddbox", "Agir Laddbox")
+];
+var S = (on, value, extra = {}) => ({ on, value, ...extra });
+var INITIAL_STATES = {
+  l1: S(false, 40, { tone: "warm" }),
+  h1: S(true, 19.5, { mode: "eco", reading: 19.7 }),
+  w1: S(true, 0, { battery: 94 }),
+  b1: S(true, 100),
+  l2: S(true, 70, { tone: "warm" }),
+  st1: S(true, 50, { tone: "auto" }),
+  h2: S(true, 21.5, { mode: "comfort", reading: 21.3 }),
+  p2: S(false, 0, { power: 1.1 }),
+  m1: S(false, 25),
+  l3: S(false, 80, { tone: "neutral" }),
+  r1: S(false, 0),
+  h3: S(true, 23, { mode: "comfort", reading: 22.6 }),
+  s1: S(true, 0, { battery: 97 }),
+  l4: S(true, 30, { tone: "warm" }),
+  mo1: S(true, 2, { lux: 12, battery: 99 }),
+  bt1: S(true, 0, { mode: "allt-av", battery: 100 }),
+  k1: S(true, 0),
+  r2: S(false, 0),
+  c1: S(true, 0),
+  e1: S(true, 80, { mode: "smart" })
+};
+var roomById = (id) => ROOMS.find((rm) => rm.id === id);
+
+// src/home/scenes.ts
+var off = (...ids) => Object.fromEntries(ids.map((id) => [id, { on: false }]));
+var HOME_SCENES = [
+  {
+    id: "hemma",
+    label: "Hemma",
+    dot: "#FFB35C",
+    say: "V\xE4lkommen hem. K\xF6ket och entr\xE9n \xE4r t\xE4nda och larmet \xE4r avst\xE4ngt.",
+    patches: { l2: { on: true, value: 70 }, st1: { on: true, value: 50 }, l4: { on: true, value: 40 }, k1: { on: true } },
+    alarm: "off"
+  },
+  {
+    id: "borta",
+    label: "Borta",
+    dot: "#E6CFA6",
+    say: "Huset \xE4r l\xE5st och larmat, och allt ljus \xE4r sl\xE4ckt.",
+    patches: { ...off("m1", "r1", "p2"), k1: { on: true } },
+    offOthers: true,
+    alarm: "full"
+  },
+  {
+    id: "natt",
+    label: "Natt",
+    dot: "#A78BFA",
+    say: "God natt. Allt \xE4r l\xE5st och entr\xE9n lyser svagt om n\xE5gon g\xE5r upp.",
+    patches: { l4: { on: true, value: 5 }, k1: { on: true }, b1: { on: true, value: 0 }, m1: { on: false } },
+    offOthers: true,
+    alarm: "perimeter"
+  },
+  {
+    id: "film",
+    label: "Film",
+    dot: "#F472B6",
+    say: "Filmdags. K\xF6ket \xE4r nedsl\xE4ckt och h\xF6gtalaren p\xE5.",
+    patches: { l2: { on: true, value: 15, tone: "warm" }, st1: { on: true, value: 10, tone: "warm" }, l4: { on: false }, l1: { on: false }, m1: { on: true, value: 60 } }
+  }
+];
+var LIGHT_SCENES = [
+  {
+    id: "morgon",
+    label: "Morgon",
+    dot: "#FFE2B8",
+    say: "Mjukt morgonljus i k\xF6ket och entr\xE9n.",
+    patches: { l2: { on: true, value: 50, tone: "neutral" }, st1: { on: true, value: 60 }, l4: { on: true, value: 30 } }
+  },
+  {
+    id: "dag",
+    label: "Dag",
+    dot: "#FFFFFF",
+    say: "Fullt ljus i k\xF6ket.",
+    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } }
+  },
+  {
+    id: "middag",
+    label: "Middag",
+    dot: "#FFB35C",
+    say: "Varmt ljus i k\xF6ket, d\xE4mpat i entr\xE9n.",
+    patches: { l2: { on: true, value: 60, tone: "warm" }, st1: { on: true, value: 40, tone: "warm" }, l4: { on: true, value: 20 } }
+  },
+  {
+    id: "lnatt",
+    label: "Natt",
+    dot: "#A78BFA",
+    say: "Allt sl\xE4ckt utom entr\xE9n p\xE5 5 %.",
+    patches: { l4: { on: true, value: 5 } },
+    offOthers: true
+  }
+];
+
+// hub/main.ts
+var CLOUD = process.env.AGIR_CLOUD ?? "https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1";
+var TOKEN = process.env.AGIR_HUB_TOKEN ?? "";
+var HA_URL = (process.env.HA_URL ?? "").replace(/\/$/, "");
+var HA_TOKEN = process.env.HA_TOKEN ?? "";
+var NAME = process.env.AGIR_HUB_NAME ?? "Agir Hub";
+var MAP = {};
+try {
+  MAP = JSON.parse(process.env.AGIR_MAP ?? "{}");
+} catch {
+}
+if (!TOKEN || !HA_URL || !HA_TOKEN || !Object.keys(MAP).length) {
+  console.error("Saknar AGIR_HUB_TOKEN, HA_URL, HA_TOKEN eller AGIR_MAP. Se Konto \u2192 Agir Hub i appen.");
+  process.exit(1);
+}
+var log = (...a) => console.log((/* @__PURE__ */ new Date()).toLocaleTimeString("sv-SE"), ...a);
+var hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+var shared = {};
+var householdName = "";
+async function cloud(method, body) {
+  const r2 = await fetch(`${CLOUD}/agir-hub`, { method, headers: { "x-agir-hub": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : void 0 });
+  if (!r2.ok) throw new Error(`Agir-molnet svarade ${r2.status}: ${await r2.text()}`);
+  return r2.json();
+}
+async function hamta() {
+  const j = await cloud("GET");
+  shared = j.data ?? {};
+  householdName = j.name;
+}
+async function push(kind, title, body, url = "/") {
+  try {
+    await fetch(`${CLOUD}/agir-push`, { method: "POST", headers: { "x-agir-hub": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ kind, title, body, url }) });
+  } catch (e) {
+    log("Push misslyckades", e);
+  }
+}
+var placements = () => [...PLACEMENTS, ...shared.extra ?? []];
+var placement = (id) => placements().find((p2) => p2.id === id);
+var ha = new HomeAssistantAdapter(HA_URL, HA_TOKEN, MAP, (id) => placement(id)?.kind);
+var devices = {};
+var alarm = "off";
+var real = (id) => id in MAP;
+async function set(id, patch) {
+  if (!real(id)) return;
+  try {
+    await ha.setDevice(id, patch);
+    devices[id] = { ...devices[id], ...patch };
+  } catch (e) {
+    log("Kunde inte styra", id, String(e));
+  }
+}
+var setMany = (patches) => Promise.all(Object.entries(patches).map(([id, p2]) => set(id, p2)));
+var sceneById = (id) => [...shared.customScenes ?? [], ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
+async function applyScene(sc) {
+  const others = sc.offOthers ? Object.fromEntries(placements().filter((p2) => isLightLike(p2) && !(p2.id in sc.patches)).map((p2) => [p2.id, { on: false }])) : {};
+  await setMany({ ...others, ...sc.patches });
+  if (sc.alarm && sc.alarm !== alarm) {
+    try {
+      await ha.setAlarm(sc.alarm);
+      alarm = sc.alarm;
+    } catch {
+    }
+  }
+  log(`Scen: ${sc.label}`);
+}
+var prices = null;
+async function priser() {
+  const d = /* @__PURE__ */ new Date();
+  const key = d.toDateString();
+  if (prices?.day === key) return prices.hours;
+  const ymd = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const r2 = await fetch(`https://www.elprisetjustnu.se/api/v1/prices/${ymd}_${shared.region ?? "SE3"}.json`);
+  if (!r2.ok) return null;
+  const rows = await r2.json();
+  const sum = Array(24).fill(0), n = Array(24).fill(0);
+  for (const x of rows) {
+    const h = new Date(x.time_start).getHours();
+    sum[h] += x.SEK_per_kWh;
+    n[h]++;
+  }
+  prices = { day: key, hours: sum.map((v, h) => n[h] ? v / n[h] : NaN) };
+  return prices.hours;
+}
+function billigNu(hours, h0) {
+  let best = h0, bestAvg = Infinity;
+  for (let i = h0; i + 3 <= 24; i++) {
+    const a = (hours[i] + hours[i + 1] + hours[i + 2]) / 3;
+    if (a < bestAvg) {
+      bestAvg = a;
+      best = i;
+    }
+  }
+  return h0 >= best && h0 < best + 3;
+}
+function solTid(d, rise) {
+  const lat = shared.place?.lat ?? 59.33, lon = shared.place?.lon ?? 18.07, rad = Math.PI / 180;
+  const N = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+  const lngHour = lon / 15, t = N + ((rise ? 6 : 18) - lngHour) / 24, M = 0.9856 * t - 3.289;
+  const L = (M + 1.916 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 282.634 + 360) % 360;
+  let RA = (Math.atan(0.91764 * Math.tan(L * rad)) / rad + 360) % 360;
+  RA = (RA + Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90) / 15;
+  const sinDec = 0.39782 * Math.sin(L * rad), cosDec = Math.cos(Math.asin(sinDec));
+  const cosH = (Math.cos(90.833 * rad) - sinDec * Math.sin(lat * rad)) / (cosDec * Math.cos(lat * rad));
+  if (cosH > 1 || cosH < -1) return rise ? "08:00" : "16:00";
+  const H = (rise ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad) / 15;
+  const UT = ((H + RA - 0.06571 * t - 6.622 - lngHour) % 24 + 24) % 24;
+  return hm(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) + UT * 36e5));
+}
+var resolveAt = (spec, d) => spec.startsWith("time:") ? spec.slice(5) : spec === "sunset" ? solTid(d, false) : spec === "sunrise" ? solTid(d, true) : null;
+var SEED = {
+  a1: { when: "time:23:00", dos: ["scene:natt"] },
+  a2: { when: "leave", dos: ["las"] },
+  a3: { when: "cheap", dos: ["cheap"] },
+  a4: { when: "leak", dos: ["water-off"] },
+  a5: { when: "sun", dos: ["ute"] }
+};
+var rule = (a) => a.when ? { when: a.when, dos: a.dos ?? [] } : SEED[a.id];
+async function runAction(d) {
+  const P = placements();
+  const first = (k) => P.find((p2) => p2.kind === k);
+  if (d.startsWith("scene:")) {
+    const sc = sceneById(d.slice(6));
+    if (sc) await applyScene(sc);
+    return;
+  }
+  if (d.startsWith("plug-off:")) return set(d.slice(9), { on: false });
+  switch (d) {
+    case "hall": {
+      const l = P.find((p2) => p2.room === "entre" && isLightLike(p2));
+      if (l) await set(l.id, { on: true, value: 60 });
+      return;
+    }
+    case "ute":
+      await Promise.all(P.filter((p2) => p2.room === "altan" && (p2.kind === "relay" || isLightLike(p2))).map((p2) => set(p2.id, { on: true })));
+      return;
+    case "varme":
+      await Promise.all(P.filter((p2) => p2.kind === "heat").map((p2) => {
+        const st = devices[p2.id];
+        const c = shared.comfort ?? 21.5;
+        return st && st.value < c ? set(p2.id, { on: true, mode: "comfort", value: c }) : null;
+      }));
+      return;
+    case "pers":
+      await Promise.all(P.filter((p2) => p2.kind === "blind").map((p2) => set(p2.id, { on: true, value: 0 })));
+      return;
+    case "musik": {
+      const m = first("media");
+      if (m) await set(m.id, { on: true });
+      return;
+    }
+    case "las": {
+      const l = first("lock");
+      if (l && !devices[l.id]?.on) await set(l.id, { on: true });
+      return;
+    }
+    case "water-off":
+      await Promise.all(P.filter((p2) => p2.kind === "leak").map((p2) => set(p2.id, { on: false })));
+      return;
+    case "wake":
+      await Promise.all(P.filter((p2) => p2.room === "sov" && isLightLike(p2)).map((p2) => set(p2.id, { on: true, value: 30, tone: "auto" })));
+      return;
+    case "cheap": {
+      const c = first("charger");
+      if (c && devices[c.id]?.on) await set(c.id, { charging: true });
+      return;
+    }
+  }
+}
+var lastRun = /* @__PURE__ */ new Map();
+async function trigger(event) {
+  for (const a of shared.automations ?? []) {
+    const r2 = rule(a);
+    if (!a.on || !r2 || r2.when !== event) continue;
+    if (Date.now() - (lastRun.get(a.id) ?? 0) < 9e4) continue;
+    lastRun.set(a.id, Date.now());
+    log(`Automation: ${a.name}`);
+    for (const d of r2.dos) await runAction(d);
+  }
+}
+var larmSent = /* @__PURE__ */ new Map();
+var autoLock;
+var unlockedSince = null;
+var unlockedSent = false;
+ha.subscribe((e) => {
+  if (e.type === "alarm") {
+    alarm = e.mode;
+    return;
+  }
+  if (e.type !== "device") return;
+  const before = devices[e.id];
+  devices[e.id] = { ...before, ...e.state };
+  const p2 = placement(e.id);
+  if (!p2) return;
+  const rum = (roomById(p2.room)?.name ?? "").toLowerCase();
+  if (p2.kind === "leak" && e.state.alert && !before?.alert) {
+    void trigger("leak");
+    void push("lacka", `Vattenl\xE4cka i ${rum}`, "L\xE4ckagevakten larmar. Agir st\xE4nger vattnet om automationen \xE4r p\xE5.", "/sakerhet");
+  }
+  const larma = (vad) => {
+    if (Date.now() - (larmSent.get(p2.room) ?? 0) < 10 * 6e4) return;
+    larmSent.set(p2.room, Date.now());
+    log(`Larm: ${vad} i ${rum}`);
+    void push("larm", "Larmet g\xE5r", `${vad} i ${rum} medan huset \xE4r larmat.`, "/sakerhet");
+  };
+  if (p2.kind === "motion" && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion && alarm === "full") larma("R\xF6relse");
+  if (p2.kind === "window" && before && before.on && !e.state.on && alarm !== "off") larma(`${p2.name} \xF6ppnades`);
+  if (p2.kind === "lock" && before?.on && !e.state.on) {
+    void trigger("door");
+    clearTimeout(autoLock);
+    autoLock = setTimeout(() => {
+      if (!devices[e.id]?.on) {
+        log("Autol\xE5sning");
+        void set(e.id, { on: true });
+      }
+    }, 12e4);
+  }
+});
+var eco = /* @__PURE__ */ new Map();
+var wasCheap = false;
+async function tick() {
+  const now = /* @__PURE__ */ new Date(), t = hm(now);
+  try {
+    await hamta();
+  } catch (e) {
+    log(String(e));
+  }
+  if (shared.runner && shared.runner !== "hub") return;
+  for (const sc of shared.schedules ?? []) {
+    if (!sc.on || !sc.days.includes(now.getDay())) continue;
+    const start = resolveAt(sc.start, now), stop = sc.stop ? resolveAt(sc.stop, now) : null;
+    if (sc.fade && start) {
+      const [h, m] = start.split(":").map(Number);
+      const target = new Date(now);
+      target.setHours(h, m, 0, 0);
+      const left = (target.getTime() - now.getTime()) / 6e4;
+      if (left > 0 && left <= sc.fade) {
+        const f = 1 - left / sc.fade;
+        await Promise.all(sc.targets.map((id) => set(id, { on: true, value: Math.max(1, Math.round(sc.value * f * f)) })));
+      }
+    }
+    const key = `${sc.id}:${now.toDateString()}`;
+    if (start === t && !lastRun.has(key + "s")) {
+      lastRun.set(key + "s", 1);
+      log(`Schema: ${sc.name}`);
+      await Promise.all(sc.targets.map((id) => set(id, { on: true, ...isLightLike(placement(id) ?? { kind: "relay" }) ? { value: sc.value } : {} })));
+    }
+    if (stop === t && !lastRun.has(key + "e")) {
+      lastRun.set(key + "e", 1);
+      await Promise.all(sc.targets.map((id) => set(id, { on: false })));
+    }
+  }
+  for (const a of shared.automations ?? []) {
+    const r2 = rule(a);
+    if (!a.on || !r2) continue;
+    if (r2.when === `time:${t}` || r2.when === "sun" && solTid(now, false) === t) await trigger(r2.when);
+  }
+  const hours = await priser().catch(() => null);
+  if (hours) {
+    const h = now.getHours(), cheap = billigNu(hours, h);
+    if (cheap && !wasCheap) await trigger("cheap");
+    wasCheap = cheap;
+    const sorted = [...hours].filter((x) => !Number.isNaN(x)).sort((x, y) => x - y);
+    const dyr = hours[h] >= sorted[Math.floor(sorted.length * 0.75)] && hours[h] > 1;
+    for (const p2 of placements()) {
+      const d = devices[p2.id];
+      if (!d || !real(p2.id)) continue;
+      if (p2.kind === "charger" && d.on) {
+        const want = d.mode === "now" || d.mode !== "pause" && cheap;
+        if (!!d.charging !== want) {
+          log(want ? "Laddningen startar" : "Laddningen pausas");
+          await set(p2.id, { charging: want });
+        }
+      }
+      if (p2.kind === "heat" && d.mode === "eco") {
+        if (dyr && !eco.has(p2.id)) {
+          eco.set(p2.id, d.value);
+          await set(p2.id, { value: d.value - 1 });
+        } else if (!dyr && eco.has(p2.id)) {
+          await set(p2.id, { value: eco.get(p2.id) });
+          eco.delete(p2.id);
+        }
+      }
+    }
+  }
+  const lock = placements().find((p2) => p2.kind === "lock" && real(p2.id));
+  const open = !!lock && devices[lock.id] && !devices[lock.id].on;
+  if (!open) {
+    unlockedSince = null;
+    unlockedSent = false;
+  } else {
+    unlockedSince ??= Date.now();
+    if (!unlockedSent && Date.now() - unlockedSince > 10 * 6e4) {
+      unlockedSent = true;
+      void push("las", "Ytterd\xF6rren \xE4r ol\xE5st", "Den har st\xE5tt ol\xE5st i 10 minuter.", "/sakerhet");
+    }
+  }
+}
+async function main() {
+  await hamta();
+  const snap = await ha.connect();
+  devices = snap.devices;
+  alarm = snap.alarm;
+  log(`Agir Hub f\xF6r ${householdName} \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant`);
+  await cloud("POST", { action: "claim", name: NAME });
+  setInterval(() => void tick().catch((e) => log("Fel", String(e))), 3e4);
+  setInterval(() => void cloud("POST", { action: "heartbeat", name: NAME }).catch(() => {
+  }), 5 * 6e4);
+  void tick();
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => {
+    void cloud("POST", { action: "release" }).finally(() => process.exit(0));
+  });
+}
+void main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

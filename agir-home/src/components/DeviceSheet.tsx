@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
-import { actionLabel, allPlacements, buttonBinding, placement, setDevice, useApp } from '../state/store';
+import { actionLabel, allPlacements, can, buttonBinding, placement, setDevice, useApp } from '../state/store';
 import { go } from '../router';
 import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
@@ -235,7 +235,21 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   );
 }
 
-export function CameraLive({ onClose, name, stream: haStream, startCam, autoPrata }: { onClose: () => void; name: string; stream?: string; startCam?: string; autoPrata?: boolean }) {
+type LiveProps = { onClose: () => void; name: string; stream?: string; startCam?: string; autoPrata?: boolean };
+/** Livebilden – bara för den som har kamerabehörighet (spärras även i molnet). */
+export function CameraLive(props: LiveProps) {
+  if (!can('kamera')) {
+    return createPortal(
+      <div className="kamera" role="dialog" aria-modal="true" aria-label="Kamera">
+        <div className="konto-block" style={{ margin: 'auto', maxWidth: 360 }}>
+          <p className="konto-text" style={{ color: '#fff' }}>Du har inte behörighet att se kamerorna. Ägaren kan ändra det under Behörigheter.</p>
+          <button className="knapp-fylld" onClick={props.onClose} autoFocus>Stäng</button>
+        </div>
+      </div>, document.body);
+  }
+  return <CameraLiveInner {...props} />;
+}
+function CameraLiveInner({ onClose, name, stream: haStream, startCam, autoPrata }: LiveProps) {
   const cloud = useCloud();
   const [kameror, setKameror] = useState<KameraInfo[]>([]);
   const [vald, setVald] = useState<string | null>(startCam ?? (haStream ? 'ha' : null));
