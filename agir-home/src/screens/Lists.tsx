@@ -11,7 +11,7 @@ import {
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
 import { TEMAN } from '../theme';
-import { setMember, useCloud } from '../cloud';
+import { setMember, skapaDorrkod, tabortDorrkod, useCloud } from '../cloud';
 import { askNotify, notifyPermission } from '../notify';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
@@ -105,6 +105,45 @@ const MALL: Record<string, Partial<Record<PermKey, boolean>>> = {
 };
 const FARG = ['#D6C7AC', '#A9C4B8', '#C9A9A6', '#A6B4C9', '#C9C2A6'];
 
+/** Koder till ytterdörren för en medlem. Ägaren skapar och tar bort, medlemmen ser sin egen. */
+function Dorrkoder({ userId, namn, giltigTill, agare }: { userId: string; namn: string; giltigTill: string | null; agare: boolean }) {
+  const c = useCloud();
+  const hub = useApp((x) => hubLever(x));
+  const [busy, setBusy] = useState(false);
+  const mina = c.koder.filter((k) => k.user_id === userId);
+  const datum = (t: string) => new Date(t).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+  const dela = async (kod: string, till: string | null) => {
+    const text = `Din kod till ytterdörren på ${c.household?.name ?? 'hemmet'}: ${kod}${till ? `. Gäller till och med ${datum(till)}` : ''}.`;
+    if (navigator.share) { try { await navigator.share({ text }); } catch { /* avbrutet */ } return; }
+    await navigator.clipboard.writeText(text); toast('Koden är kopierad.');
+  };
+  if (!agare && !mina.length) return null;
+  return (
+    <>
+      <SectionLabel>Kod till ytterdörren</SectionLabel>
+      <div className="rader">
+        {mina.map((k) => (
+          <Row key={k.id} label={k.code.split('').join(' ')}
+            sub={`${k.status === 'aktiv' ? 'Aktiv i låset' : k.status === 'fel' ? k.status_info || 'Låset tog inte emot koden' : hub ? 'Läggs in i låset av Agir Hub …' : 'Läggs in när Agir Hub är igång'}${k.valid_until ? ` · t.o.m. ${datum(k.valid_until)}` : ''}`}
+            subWarn={k.status === 'fel'}
+            right={<div className="rad-knappar">
+              <button className="chip liten tryck" onClick={() => void dela(k.code, k.valid_until)}>Dela</button>
+              {agare && <button className="chip liten tryck" onClick={() => void tabortDorrkod(k.id).then(() => toast('Koden tas bort ur låset.'), (e) => toast(e.message))}>Ta bort</button>}
+            </div>} />
+        ))}
+      </div>
+      {agare && !mina.length && (
+        <div style={{ padding: '4px 16px 0' }}>
+          <button className="knapp-linje bred" disabled={busy} onClick={() => { setBusy(true); void skapaDorrkod(namn, userId, giltigTill).then(() => toast('Koden är skapad.'), (e) => toast(e.message)).finally(() => setBusy(false)); }}>
+            {busy ? 'Skapar …' : `Skapa en kod till ${namn}`}
+          </button>
+          <p className="fotnot" style={{ margin: '6px 0 0' }}>{giltigTill ? `Koden slutar gälla samtidigt som tillgången (${datum(giltigTill)}).` : 'Koden gäller tills du tar bort den.'} Agir Hub lägger in den i låset. Fungerar med Z-Wave-lås i Home Assistant.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Hushallet() {
   const c = useCloud();
   const [selRaw, setSel] = useState<string | null>(null);
@@ -186,6 +225,7 @@ export function Hushallet() {
               </div>
             </>
           )}
+          {sel.role !== 'agare' && (kanAndra || sel.user_id === jag) && <Dorrkoder userId={sel.user_id} namn={namn(sel)} giltigTill={sel.expires_at} agare={!!kanAndra} />}
           <SectionLabel>Får styra</SectionLabel>
           <div className="rader">
             {RIGHTS.map(([k, label, yes, no]) => {

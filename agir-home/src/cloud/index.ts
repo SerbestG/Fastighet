@@ -47,10 +47,13 @@ export interface CloudState {
   error: string | null;
   /** Det Agir Hub gjort i huset (de senaste 30 dagarna), för Händelser. */
   logg: HubbHandelse[];
+  /** Koder till ytterdörren: ägaren ser alla, en medlem bara sin egen. */
+  koder: Dorrkod[];
 }
+export interface Dorrkod { id: string; user_id: string | null; label: string; code: string; slot: number; valid_until: string | null; status: 'vantar' | 'aktiv' | 'fel' | 'borttagen'; status_info: string }
 export interface HubbHandelse { id: number; at: string; cat: 'sak' | 'klim' | 'energi' | 'agir'; title: string; sub: string; source: string }
 
-let cs: CloudState = { status: 'start', user: null, household: null, members: [], hubToken: null, synced: null, push: 'av', error: null, logg: [] };
+let cs: CloudState = { status: 'start', user: null, household: null, members: [], hubToken: null, synced: null, push: 'av', error: null, logg: [], koder: [] };
 const subs = new Set<() => void>();
 const setC = (p: Partial<CloudState>) => { cs = { ...cs, ...p }; subs.forEach((f) => f()); };
 export const getCloud = () => cs;
@@ -123,11 +126,54 @@ export async function leaveHousehold() {
   setMe(null);
   setC({ household: null, members: [], hubToken: null, synced: null });
 }
+/* ---------- dörrkoder ---------- */
+
+async function loadKoder() {
+  if (!cs.household) return;
+  const { data } = await sb.from('door_codes').select('id, user_id, label, code, slot, valid_until, status, status_info').eq('household_id', cs.household.id).neq('status', 'borttagen').order('created_at');
+  setC({ koder: (data ?? []) as Dorrkod[] });
+}
+/** Ägaren skapar en kod till ytterdörren. Agir Hub lägger in den i låset. */
+export async function skapaDorrkod(label: string, userId: string | null, validUntil: string | null) {
+  if (!cs.household) return null;
+  const upptagna = new Set(cs.koder.map((k) => k.slot));
+  let slot = 10; while (upptagna.has(slot)) slot++;
+  // Sex siffror, inte samma siffra överallt och inte en enkel stege.
+  let code = '';
+  do { code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (/^(\d)\1+$/.test(code) || '0123456789'.includes(code) || '9876543210'.includes(code));
+  const { data, error } = await sb.from('door_codes').insert({ household_id: cs.household.id, user_id: userId, label: label.slice(0, 40), code, slot, valid_until: validUntil }).select().single();
+  if (error) throw new Error(swe(error.message));
+  await loadKoder();
+  return data as Dorrkod;
+}
+/** Tar bort en kod: den slutar gälla nu och hubben tar bort den ur låset. */
+export async function tabortDorrkod(id: string) {
+  const { error } = await sb.from('door_codes').update({ valid_until: new Date().toISOString() }).eq('id', id);
+  if (error) throw new Error(swe(error.message));
+  await loadKoder();
+}
+
+/* ---------- veckosammanfattning utan hubb ---------- */
+
+// Utan Agir Hub skickar ägarens telefon veckans sammanfattning på söndag kväll (molnet ser till att det bara blir en).
+setInterval(() => {
+  const d = new Date();
+  if (d.getDay() !== 0 || d.getHours() < 18 || !cs.household || !cs.hubToken) return;
+  const s = getState();
+  if (s.runner === 'hub' && Date.now() - s.hubSeen < 15 * 60000) return;
+  const vecka = `agir.vecka.${d.toDateString()}`;
+  try { if (localStorage.getItem(vecka)) return; localStorage.setItem(vecka, '1'); } catch { return; }
+  void fetch(`${URL_}/functions/v1/agir-hub`, { method: 'POST', headers: { 'x-agir-hub': cs.hubToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'vecka' }) }).catch(() => {});
+}, 60000);
+
 /** Ägaren ändrar en medlems roll och behörigheter (kontrolleras i databasen). */
 export async function setMember(userId: string, role: string, perms: Perms, expires: string | null = null) {
   if (!cs.household) return;
   const { error } = await sb.rpc('set_member', { hh: cs.household.id, p_user: userId, p_role: role, p_perms: perms, p_expires: expires });
   if (error) throw new Error(swe(error.message));
+  // Förlängs eller kortas tillgången följer dörrkoden med.
+  const fore = cs.members.find((m) => m.user_id === userId)?.expires_at ?? null;
+  if (fore !== expires) await sb.from('door_codes').update({ valid_until: expires }).eq('household_id', cs.household.id).eq('user_id', userId).neq('status', 'borttagen');
   await loadMembers();
 }
 
@@ -244,10 +290,12 @@ async function startSync(seed: boolean) {
   if (!getState().runner) claimRunner();
   setC({ synced: Date.now() });
 
+  await loadKoder();
   const { data: lg } = await sb.from('household_log').select('id, at, cat, title, sub, source').eq('household_id', hh).order('at', { ascending: false }).limit(100);
   setC({ logg: (lg ?? []) as HubbHandelse[] });
 
   channel = sb.channel(`hem-${hh}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'door_codes', filter: `household_id=eq.${hh}` }, () => void loadKoder())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'household_log', filter: `household_id=eq.${hh}` }, (p) => {
       setC({ logg: [p.new as HubbHandelse, ...cs.logg].slice(0, 100) });
     })

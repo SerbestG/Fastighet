@@ -2,7 +2,7 @@ name: Agir Hub
 version: "1.0.0"
 slug: agir_hub
 description: Kör Agir Home dygnet runt – scheman, automationer, smart laddning, Eko-värme, autolåsning och larm.
-url: https://github.com/serbestg/fastighet/tree/main/agir-hub-addon
+url: https://github.com/serbestg/fastighet/tree/claude/exciting-hamilton-onhtmp/agir-hub-addon
 arch:
   - aarch64
   - amd64

@@ -111,7 +111,7 @@ function MittHushall() {
   const haCfg = loadHAConfig();
   const hubKommando = `Enklast: tillägget i Home Assistant
 1. Inställningar → Tillägg → Tilläggsbutik → ⋮ → Förråd
-   https://github.com/serbestg/fastighet
+   https://github.com/serbestg/fastighet#claude/exciting-hamilton-onhtmp
 2. Installera Agir Hub, klistra in hubbnyckeln:
    ${c.hubToken ?? ''}
 3. Starta.

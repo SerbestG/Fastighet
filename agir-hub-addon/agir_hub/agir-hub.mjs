@@ -430,6 +430,7 @@ function hand(cat, title, sub = "") {
 }
 var hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 var shared = {};
+var koder = [];
 var householdName = "";
 async function cloud(method, body) {
   const r2 = await fetch(`${CLOUD}/agir-hub`, { method, headers: { "x-agir-hub": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : void 0 });
@@ -439,6 +440,7 @@ async function cloud(method, body) {
 async function hamta() {
   const j = await cloud("GET");
   shared = j.data ?? {};
+  koder = j.codes ?? [];
   householdName = j.name;
 }
 async function push(kind, title, body, url = "/") {
@@ -699,6 +701,9 @@ async function tick() {
       }
     }
   }
+  await dorrkoder();
+  if (now.getDay() === 0 && t === "18:00") void cloud("POST", { action: "vecka" }).catch(() => {
+  });
   const lock = placements().find((p2) => p2.kind === "lock" && real(p2.id));
   const open = !!lock && devices[lock.id] && !devices[lock.id].on;
   if (!open) {
@@ -709,6 +714,33 @@ async function tick() {
     if (!unlockedSent && Date.now() - unlockedSince > 10 * 6e4) {
       unlockedSent = true;
       void push("las", "Ytterd\xF6rren \xE4r ol\xE5st", "Den har st\xE5tt ol\xE5st i 10 minuter.", "/sakerhet");
+    }
+  }
+}
+async function haTjanst(domain, service, data) {
+  const r2 = await fetch(`${HA_URL}/api/services/${domain}/${service}`, { method: "POST", headers: { Authorization: `Bearer ${HA_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  if (!r2.ok) throw new Error(`${domain}.${service} svarade ${r2.status}: ${(await r2.text()).slice(0, 120)}`);
+}
+async function dorrkoder() {
+  const lock = placements().find((p2) => p2.kind === "lock" && real(p2.id));
+  if (!lock || !koder.length) return;
+  const entity_id = MAP[lock.id];
+  for (const k of koder) {
+    const ute = !!k.valid_until && Date.parse(k.valid_until) <= Date.now();
+    try {
+      if (ute && k.status !== "borttagen") {
+        if (k.status === "aktiv") await haTjanst("zwave_js", "clear_lock_usercode", { entity_id, code_slot: k.slot });
+        await cloud("POST", { action: "code_status", id: k.id, status: "borttagen", info: "" });
+        hand("sak", "D\xF6rrkod borttagen", `${k.label} \xB7 tiden har g\xE5tt ut.`);
+      } else if (!ute && k.status === "vantar") {
+        await haTjanst("zwave_js", "set_lock_usercode", { entity_id, code_slot: k.slot, usercode: k.code });
+        await cloud("POST", { action: "code_status", id: k.id, status: "aktiv", info: "" });
+        hand("sak", "D\xF6rrkod aktiv", `${k.label} kan l\xE5sa upp ytterd\xF6rren${k.valid_until ? ` till och med ${new Date(k.valid_until).toLocaleDateString("sv-SE", { day: "numeric", month: "short" })}` : ""}.`);
+      }
+    } catch (e) {
+      if (k.status === "vantar") await cloud("POST", { action: "code_status", id: k.id, status: "fel", info: "L\xE5set tog inte emot koden. Agir st\xF6der koder p\xE5 Z-Wave-l\xE5s." }).catch(() => {
+      });
+      log("D\xF6rrkod", k.label, String(e));
     }
   }
 }

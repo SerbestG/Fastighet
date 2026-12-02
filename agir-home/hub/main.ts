@@ -48,6 +48,8 @@ interface Shared {
   haMap?: Record<string, string>;
 }
 let shared: Shared = {};
+interface Kod { id: string; label: string; code: string; slot: number; valid_until: string | null; status: string }
+let koder: Kod[] = [];
 let householdName = '';
 
 async function cloud(method: 'GET' | 'POST', body?: unknown) {
@@ -56,8 +58,9 @@ async function cloud(method: 'GET' | 'POST', body?: unknown) {
   return r.json();
 }
 async function hamta() {
-  const j = await cloud('GET') as { name: string; data: Shared };
+  const j = await cloud('GET') as { name: string; data: Shared; codes?: Kod[] };
   shared = j.data ?? {};
+  koder = j.codes ?? [];
   householdName = j.name;
 }
 async function push(kind: string, title: string, body: string, url = '/') {
@@ -248,11 +251,44 @@ async function tick() {
       }
     }
   }
+  await dorrkoder();
+  // Söndag kl 18: veckan som gick, som notis till hushållet (molnet ser till att det bara blir en).
+  if (now.getDay() === 0 && t === '18:00') void cloud('POST', { action: 'vecka' }).catch(() => {});
   // Dörren har stått olåst i tio minuter.
   const lock = placements().find((p) => p.kind === 'lock' && real(p.id));
   const open = !!lock && devices[lock.id] && !devices[lock.id].on;
   if (!open) { unlockedSince = null; unlockedSent = false; }
   else { unlockedSince ??= Date.now(); if (!unlockedSent && Date.now() - unlockedSince > 10 * 60000) { unlockedSent = true; void push('las', 'Ytterdörren är olåst', 'Den har stått olåst i 10 minuter.', '/sakerhet'); } }
+}
+
+/* ---------- dörrkoder (Z-Wave-lås via Home Assistant) ---------- */
+
+async function haTjanst(domain: string, service: string, data: Record<string, unknown>) {
+  const r = await fetch(`${HA_URL}/api/services/${domain}/${service}`, { method: 'POST', headers: { Authorization: `Bearer ${HA_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  if (!r.ok) throw new Error(`${domain}.${service} svarade ${r.status}: ${(await r.text()).slice(0, 120)}`);
+}
+/** Lägger in nya koder i låset och tar bort dem som gått ut. */
+async function dorrkoder() {
+  const lock = placements().find((p) => p.kind === 'lock' && real(p.id));
+  if (!lock || !koder.length) return;
+  const entity_id = MAP[lock.id];
+  for (const k of koder) {
+    const ute = !!k.valid_until && Date.parse(k.valid_until) <= Date.now();
+    try {
+      if (ute && k.status !== 'borttagen') {
+        if (k.status === 'aktiv') await haTjanst('zwave_js', 'clear_lock_usercode', { entity_id, code_slot: k.slot });
+        await cloud('POST', { action: 'code_status', id: k.id, status: 'borttagen', info: '' });
+        hand('sak', 'Dörrkod borttagen', `${k.label} · tiden har gått ut.`);
+      } else if (!ute && k.status === 'vantar') {
+        await haTjanst('zwave_js', 'set_lock_usercode', { entity_id, code_slot: k.slot, usercode: k.code });
+        await cloud('POST', { action: 'code_status', id: k.id, status: 'aktiv', info: '' });
+        hand('sak', 'Dörrkod aktiv', `${k.label} kan låsa upp ytterdörren${k.valid_until ? ` till och med ${new Date(k.valid_until).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })}` : ''}.`);
+      }
+    } catch (e) {
+      if (k.status === 'vantar') await cloud('POST', { action: 'code_status', id: k.id, status: 'fel', info: 'Låset tog inte emot koden. Agir stöder koder på Z-Wave-lås.' }).catch(() => {});
+      log('Dörrkod', k.label, String(e));
+    }
+  }
 }
 
 /* ---------- start ---------- */
