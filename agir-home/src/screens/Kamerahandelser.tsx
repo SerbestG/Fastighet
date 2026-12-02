@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Header, Link } from '../components/ui';
 import { sb, useCloud } from '../cloud';
 
-interface Handelse { id: number; camera: string; image: string | null; clip: string | null; created_at: string }
+interface Handelse { id: number; camera: string; image: string | null; clip: string | null; created_at: string; kind: 'rorelse' | 'ring'; answered_by: string | null }
 
 const dag = (t: string) => {
   const d = new Date(t), idag = new Date();
@@ -15,10 +15,11 @@ export function Kamerahandelser() {
   const c = useCloud();
   const [lista, setLista] = useState<Handelse[] | null>(null);
   const [stor, setStor] = useState<Handelse | null>(null);
+  const [filter, setFilter] = useState<'alla' | 'rorelse' | 'ring' | 'missade'>('alla');
   useEffect(() => {
     if (!c.household) return;
     const hh = c.household.id;
-    const hamta = () => sb.from('camera_events').select('id, camera, image, clip, created_at').eq('household_id', hh).order('created_at', { ascending: false }).limit(60)
+    const hamta = () => sb.from('camera_events').select('id, camera, image, clip, created_at, kind, answered_by').eq('household_id', hh).order('created_at', { ascending: false }).limit(60)
       .then(({ data }) => setLista((data ?? []) as Handelse[]));
     // Städar bort händelser och klipp äldre än 30 dagar.
     const grans = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -42,20 +43,25 @@ export function Kamerahandelser() {
   let forraDag = '';
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Kamerahändelser" backTo="/sakerhet" backLabel="Säkerhet" status="Rörelse som kamerorna sett · sparas 30 dagar" />
+      <Header title="Kamerahändelser" backTo="/sakerhet" backLabel="Säkerhet" status="Rörelse och ringningar · sparas 30 dagar" />
       {!c.household ? <p className="fotnot">Logga in under <Link to="/konto">Konto</Link> för att se kamerahändelser.</p>
         : lista === null ? <p className="fotnot">Hämtar …</p>
-          : !lista.length ? <p className="fotnot">Inga händelser än. Slå på "Larma vid rörelse" på en kameratelefon.</p>
+          : !lista.length ? <p className="fotnot">Inga händelser än. Slå på "Larma vid rörelse" eller Ringklocka på en kameratelefon.</p>
             : (
               <div className="kh-lista">
-                {lista.map((h) => {
+                <div className="hem4-scener" role="group" aria-label="Visa" style={{ padding: '4px 0 6px' }}>
+                  {([['alla', 'Alla'], ['rorelse', 'Rörelse'], ['ring', 'Ringningar'], ['missade', `Missade${lista.filter((x) => x.kind === 'ring' && !x.answered_by).length ? ` (${lista.filter((x) => x.kind === 'ring' && !x.answered_by).length})` : ''}`]] as const).map(([k, l]) => (
+                    <button key={k} className={'scenknapp' + (filter === k ? ' is-on' : '')} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+                  ))}
+                </div>
+                {lista.filter((h) => filter === 'alla' || (filter === 'missade' ? h.kind === 'ring' && !h.answered_by : h.kind === filter)).map((h) => {
                   const rubrik = dag(h.created_at) !== forraDag ? (forraDag = dag(h.created_at)) : null;
                   return (
                     <div key={h.id}>
                       {rubrik && <p className="sektion-rubrik" style={{ padding: '18px 0 8px' }}>{rubrik}</p>}
                       <button className="kh-rad" onClick={() => setStor(h)}>
                         {h.image ? <img src={h.image} alt={`Rörelse i ${h.camera}`} /> : <span className="kh-tom" />}
-                        <span className="kh-text"><b>Rörelse · {h.camera}</b><span>{new Date(h.created_at).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}{h.clip ? ' · klipp 10 s' : ''}</span></span>
+                        <span className="kh-text"><b>{h.kind === 'ring' ? `Ringde på · ${h.camera}` : `Rörelse · ${h.camera}`}{h.kind === 'ring' && <em className={h.answered_by ? 'kh-svar' : 'kh-missad'}>{h.answered_by ? ` · ${h.answered_by} svarade` : ' · Missad'}</em>}</b><span>{new Date(h.created_at).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}{h.clip ? ' · klipp 10 s' : ''}</span></span>
                       </button>
                     </div>
                   );

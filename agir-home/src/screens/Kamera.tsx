@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Header, Link, Switch } from '../components/ui';
 import { useCloud } from '../cloud';
 import { useApp } from '../state/store';
-import { startSandare, type Sandare } from '../cloud/kamera';
+import { MASK_H, MASK_W, startSandare, type Mask, type Sandare } from '../cloud/kamera';
 import { dorrklocka } from '../cloud/dorr';
 
 /** Använd den här telefonen som kamera: livebild till alla i hushållet, direkt mellan telefonerna. */
@@ -19,6 +19,16 @@ export function Kamera() {
   const larm = larmLage === 'alltid' || (larmLage === 'larmat' && husLarm === 'full');
   const [larmat, setLarmat] = useState<number | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  // Ytor att ignorera, sparade per kameranamn i den här telefonen.
+  const maskNyckel = `agir.kameramask.${namn.trim().toLowerCase()}`;
+  const lasMask = (k: string): Mask => { try { return JSON.parse(localStorage.getItem(k) ?? '[]'); } catch { return []; } };
+  const [mask, setMaskState] = useState<Mask>(() => lasMask(maskNyckel));
+  const [redigeraMask, setRedigeraMask] = useState(false);
+  // Byter man kameranamn hämtas den kamerans ytor.
+  useEffect(() => { setMaskState(lasMask(maskNyckel)); }, [maskNyckel]);
+  useEffect(() => { s?.setMask(mask); }, [mask, s]);
+  const setMask = (f: (m: Mask) => Mask) => setMaskState((m) => { const n = f(m); try { localStorage.setItem(maskNyckel, JSON.stringify(n)); } catch { /* ingen lagring */ } return n; });
+  const antalIgnorerade = mask.filter(Boolean).length;
   const [klocka, setKlocka] = useState(() => { try { return localStorage.getItem('agir.ringklocka') === '1'; } catch { return false; } });
   const [ringer, setRinger] = useState<'nej' | 'ringer' | string>('nej');
   const dorr = useRef<Awaited<ReturnType<typeof dorrklocka>> | null>(null);
@@ -27,7 +37,7 @@ export function Kamera() {
   useEffect(() => {
     if (!s || !klocka) return;
     let stopp = false;
-    dorrklocka(s.camId, namn.trim() || 'Dörren', (vem) => setRinger(vem)).then((d) => { if (stopp) d.stop(); else dorr.current = d; }).catch(() => {});
+    dorrklocka(s.camId, namn.trim() || 'Dörren', (vem) => setRinger(vem), () => s.bild()).then((d) => { if (stopp) d.stop(); else dorr.current = d; }).catch(() => {});
     return () => { stopp = true; dorr.current?.stop(); dorr.current = null; };
   }, [s, klocka]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ringer === 'nej') return; const t = window.setTimeout(() => setRinger('nej'), ringer === 'ringer' ? 45_000 : 20_000); return () => window.clearTimeout(t); }, [ringer]);
@@ -44,6 +54,7 @@ export function Kamera() {
       try { localStorage.setItem('agir.kameranamn', namn); } catch { /* ingen lagring */ }
       const ny = await startSandare(namn.trim() || 'Kamera', setTittar, facing, () => setLarmat(Date.now()));
       ny.setLarm(larm);
+      ny.setMask(mask);
       setS(ny);
     } catch (e) {
       const m = e instanceof Error ? e.message : '';
@@ -67,7 +78,23 @@ export function Kamera() {
           <div className="kamera-forhand">
             {s ? <video ref={video} playsInline muted autoPlay /> : <span>Ingen bild än</span>}
             {s && <span className="kamera-live"><span className="rec" aria-hidden="true" />LIVE · {namn}</span>}
+            {(redigeraMask || antalIgnorerade > 0) && (
+              <div className={'mask-rutnat' + (redigeraMask ? ' redigerar' : '')} style={{ gridTemplateColumns: `repeat(${MASK_W}, 1fr)`, gridTemplateRows: `repeat(${MASK_H}, 1fr)` }}
+                role={redigeraMask ? 'group' : undefined} aria-label={redigeraMask ? 'Tryck på rutor som rörelsevakten ska hoppa över' : undefined} aria-hidden={redigeraMask ? undefined : true}>
+                {Array.from({ length: MASK_W * MASK_H }, (_, i) => (
+                  <button key={i} type="button" tabIndex={redigeraMask ? 0 : -1} className={mask[i] ? 'ignorera' : ''} aria-pressed={!!mask[i]} aria-label={`Ruta ${i + 1}`}
+                    disabled={!redigeraMask} onClick={() => setMask((m) => { const n = [...m]; n[i] = !n[i]; return n; })} />
+                ))}
+              </div>
+            )}
           </div>
+          {s && (
+            <div className="mask-rad">
+              <span className="fotnot inline">{antalIgnorerade ? `${antalIgnorerade} ytor ignoreras, t.ex. fönster med träd eller en tv.` : 'Hela bilden bevakas.'}</span>
+              <button type="button" className="textknapp" onClick={() => setRedigeraMask(!redigeraMask)}>{redigeraMask ? 'Klar' : 'Ytor att ignorera'}</button>
+              {redigeraMask && antalIgnorerade > 0 && <button type="button" className="textknapp" onClick={() => setMask(() => [])}>Rensa</button>}
+            </div>
+          )}
           {!s && (
             <>
               <label className="falt-etikett" htmlFor="kamnamn">Var står kameran?</label>

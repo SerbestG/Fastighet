@@ -24,14 +24,27 @@ async function anslut(ch: RealtimeChannel) {
 }
 
 /** Dörrsidan: ring på, och få veta när någon svarar. */
-export async function dorrklocka(camId: string, name: string, onSvar: (vem: string) => void) {
+export async function dorrklocka(camId: string, name: string, onSvar: (vem: string) => void, bild?: () => string | null) {
   const ch = await kanal();
-  ch.on('broadcast', { event: 'svarat' }, ({ payload }) => { const p = payload as { camId: string; vem: string }; if (p.camId === camId) onSvar(p.vem); });
+  let senaste: number | null = null;
+  ch.on('broadcast', { event: 'svarat' }, ({ payload }) => {
+    const p = payload as { camId: string; vem: string };
+    if (p.camId !== camId) return;
+    onSvar(p.vem);
+    // Ringningen räknas som besvarad i kamerahändelserna.
+    if (senaste) void sb.from('camera_events').update({ answered_by: p.vem }).eq('id', senaste);
+  });
   await anslut(ch);
   return {
     ring: async () => {
       const r: Ringning = { camId, name, at: Date.now(), from: jag };
       await ch.send({ type: 'broadcast', event: 'ring', payload: r });
+      // Varje ringning sparas med en bild, så att missade ringningar syns i Kamerahändelser.
+      const c = getCloud();
+      if (c.household && c.user) {
+        const { data } = await sb.from('camera_events').insert({ household_id: c.household.id, camera: name, image: bild?.() ?? null, created_by: c.user.id, kind: 'ring' }).select('id').single();
+        senaste = data?.id ?? null;
+      }
       await cloudAlert('ring', `Det ringer på · ${name}`, 'Tryck för att se vem det är och svara.', `/?ring=${camId}`).catch(() => null);
     },
     stop: () => { void sb.removeChannel(ch); },

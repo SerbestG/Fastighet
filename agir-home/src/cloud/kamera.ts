@@ -34,11 +34,24 @@ type Signal = { to: string; from: string; sdp?: RTCSessionDescriptionInit; ice?:
 
 /* ---------- sända ---------- */
 
-export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number; setLarm: (on: boolean) => void; camId: string }
+export interface Sandare { stop: () => void; stream: MediaStream; viewers: () => number; setLarm: (on: boolean) => void; setMask: (m: Mask) => void; bild: () => string | null; camId: string }
+
+/** Rutnät för ytor som rörelsevakten ska hoppa över: 8 × 6 rutor, true = ignorera. */
+export const MASK_W = 8, MASK_H = 6;
+export type Mask = boolean[];
+
+/** Tar en stillbild (JPEG, högst 640 px bred) ur en spelande video. */
+function stillbild(v: HTMLVideoElement) {
+  const c = document.createElement('canvas');
+  const sk = Math.min(1, 640 / (v.videoWidth || 640));
+  c.width = Math.round((v.videoWidth || 640) * sk); c.height = Math.round((v.videoHeight || 480) * sk);
+  c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.6);
+}
 
 /**
  * Rörelse i bilden: jämför små gråskalebilder två gånger i sekunden. Ändras mer än ~6 % av
- * bilden två gånger i rad räknas det som rörelse. Minst en minut mellan larmen.
+ * de bevakade rutorna två gånger i rad räknas det som rörelse. Minst en minut mellan larmen.
  */
 function rorelsevakt(stream: MediaStream, onRorelse: (bild: string) => void) {
   // Videon måste ligga på sidan för att webbläsare (t.ex. Safari) ska spela upp den.
@@ -51,6 +64,9 @@ function rorelsevakt(stream: MediaStream, onRorelse: (bild: string) => void) {
   const liten = document.createElement('canvas'); liten.width = W; liten.height = H;
   const ctx = liten.getContext('2d', { willReadFrequently: true })!;
   let forra: Uint8Array | null = null, i_rad = 0, senast = 0, pa = false;
+  let mask: Mask = [];
+  // Vilka pixlar som räknas, utifrån rutnätet.
+  const bevakad = (i: number) => !mask[Math.floor((i % W) / (W / MASK_W)) + MASK_W * Math.floor(Math.floor(i / W) / (H / MASK_H))];
   const t = window.setInterval(() => {
     if (!pa || !v.videoWidth) return;
     ctx.drawImage(v, 0, 0, W, H);
@@ -58,50 +74,85 @@ function rorelsevakt(stream: MediaStream, onRorelse: (bild: string) => void) {
     const g = new Uint8Array(W * H);
     for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
     if (forra) {
-      let n = 0;
-      for (let i = 0; i < g.length; i++) if (Math.abs(g[i] - forra[i]) > 28) n++;
-      i_rad = n / g.length > 0.06 ? i_rad + 1 : 0;
+      let n = 0, tot = 0;
+      for (let i = 0; i < g.length; i++) {
+        if (!bevakad(i)) continue;
+        tot++;
+        if (Math.abs(g[i] - forra[i]) > 28) n++;
+      }
+      i_rad = tot && n / tot > 0.06 ? i_rad + 1 : 0;
       if (i_rad >= 2 && Date.now() - senast > 60_000) {
         senast = Date.now(); i_rad = 0;
-        const stor = document.createElement('canvas');
-        const sk = Math.min(1, 640 / v.videoWidth);
-        stor.width = Math.round(v.videoWidth * sk); stor.height = Math.round(v.videoHeight * sk);
-        stor.getContext('2d')!.drawImage(v, 0, 0, stor.width, stor.height);
-        onRorelse(stor.toDataURL('image/jpeg', 0.6));
+        onRorelse(stillbild(v));
       }
     }
     forra = g;
   }, 500);
-  return { setPa: (x: boolean) => { pa = x; forra = null; i_rad = 0; }, stop: () => { window.clearInterval(t); v.srcObject = null; v.remove(); } };
+  return {
+    setPa: (x: boolean) => { pa = x; forra = null; i_rad = 0; },
+    setMask: (m: Mask) => { mask = m; forra = null; },
+    bild: () => (v.videoWidth ? stillbild(v) : null),
+    stop: () => { window.clearInterval(t); v.srcObject = null; v.remove(); },
+  };
 }
 
-/** Sparar rörelsen med bild i hushållets kamerahändelser och skickar push till de andra. */
-/** Spelar in ~10 sekunder från rörelsen och sparar klippet i hushållets privata lagring. */
-async function spelaInKlipp(stream: MediaStream, hh: string, eventId: number) {
-  if (typeof MediaRecorder === 'undefined') return;
-  const typ = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
-  if (!typ) return;
-  const bitar: Blob[] = [];
-  const rec = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: typ, videoBitsPerSecond: 600_000 });
-  rec.ondataavailable = (e) => { if (e.data.size) bitar.push(e.data); };
-  const klart = new Promise<void>((r) => { rec.onstop = () => r(); });
-  rec.start(1000);
-  await new Promise((r) => setTimeout(r, 10_000));
-  if (rec.state !== 'inactive') rec.stop();
-  await klart;
-  const mime = typ.startsWith('video/mp4') ? 'video/mp4' : 'video/webm';
-  const blob = new Blob(bitar, { type: mime });
-  if (!blob.size) return;
+/**
+ * Inspelning med tid före rörelsen: tre inspelare körs omlott, var och en i 15 sekunder och en ny var
+ * femte sekund. Vid rörelse behålls den som startade 5–10 sekunder tidigare – klippet visar då
+ * 5–10 sekunder före och 5–10 sekunder efter rörelsen. Körs bara när rörelselarmet är på.
+ */
+function klippbuffert(stream: MediaStream) {
+  const typ = typeof MediaRecorder === 'undefined' ? undefined
+    : ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((x) => MediaRecorder.isTypeSupported(x));
+  interface Spar { rec: MediaRecorder; start: number; bitar: Blob[]; behall: ((b: Blob) => void) | null }
+  let aktiva: Spar[] = [];
+  let timer: number | undefined;
+  const ny = () => {
+    if (!typ) return;
+    const rec = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: typ, videoBitsPerSecond: 600_000 });
+    const sp: Spar = { rec, start: Date.now(), bitar: [], behall: null };
+    rec.ondataavailable = (e) => { if (e.data.size) sp.bitar.push(e.data); };
+    rec.onstop = () => {
+      aktiva = aktiva.filter((x) => x !== sp);
+      if (sp.behall) sp.behall(new Blob(sp.bitar, { type: typ.startsWith('video/mp4') ? 'video/mp4' : 'video/webm' }));
+    };
+    rec.start(1000);
+    aktiva.push(sp);
+    window.setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 15_000);
+  };
+  return {
+    mime: typ?.startsWith('video/mp4') ? 'video/mp4' : 'video/webm',
+    pa: (x: boolean) => {
+      window.clearInterval(timer);
+      if (x && typ) { ny(); timer = window.setInterval(ny, 5_000); }
+      else aktiva.forEach((sp) => { if (!sp.behall && sp.rec.state !== 'inactive') sp.rec.stop(); });
+    },
+    /** Klippet runt rörelsen just nu; levereras när inspelaren är klar. */
+    ta: () => new Promise<Blob | null>((res) => {
+      const nu = Date.now();
+      const kand = aktiva.filter((sp) => !sp.behall);
+      const val = kand.find((sp) => nu - sp.start >= 5_000 && nu - sp.start < 10_000) ?? kand.sort((x, y) => x.start - y.start)[0];
+      if (!val) { res(null); return; }
+      val.behall = res;
+    }),
+    stop: () => { window.clearInterval(timer); aktiva.forEach((sp) => { sp.behall = null; if (sp.rec.state !== 'inactive') sp.rec.stop(); }); aktiva = []; },
+  };
+}
+
+async function laddaUppKlipp(blob: Blob | null, mime: string, hh: string, eventId: number) {
+  if (!blob?.size) return;
   const vag = `${hh}/${eventId}-${Date.now()}.${mime === 'video/mp4' ? 'mp4' : 'webm'}`;
   const { error } = await sb.storage.from('kameraklipp').upload(vag, blob, { contentType: mime });
   if (!error) await sb.from('camera_events').update({ clip: vag }).eq('id', eventId);
 }
 
-async function larmaRorelse(kamera: string, bild: string, stream: MediaStream, onLarm?: () => void) {
+/** Sparar rörelsen med bild och klipp i hushållets kamerahändelser och skickar push till de andra. */
+async function larmaRorelse(kamera: string, bild: string, buffert: ReturnType<typeof klippbuffert>, onLarm?: () => void) {
   const c = getCloud();
   if (!c.household || !c.user) return;
-  const { data: ev } = await sb.from('camera_events').insert({ household_id: c.household.id, camera: kamera, image: bild, created_by: c.user.id }).select('id').single();
-  if (ev?.id) void spelaInKlipp(stream, c.household.id, ev.id).catch(() => {});
+  const klipp = buffert.ta();
+  const { data: ev } = await sb.from('camera_events').insert({ household_id: c.household.id, camera: kamera, image: bild, created_by: c.user.id, kind: 'rorelse' }).select('id').single();
+  if (ev?.id) void klipp.then((b) => laddaUppKlipp(b, buffert.mime, c.household!.id, ev.id)).catch(() => {});
   await cloudAlert('larm', `Rörelse: ${kamera}`, `Kameran i ${kamera.toLowerCase()} såg rörelse ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}. Tryck för att se bilden.`, '/kamerahandelser').catch(() => null);
   onLarm?.();
 }
@@ -156,15 +207,19 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
   let lock: { release: () => Promise<void> } | null = null;
   try { lock = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* stöds inte */ }
 
-  const vakt = rorelsevakt(stream, (bild) => { void larmaRorelse(name, bild, stream, onLarm); });
+  const buffert = klippbuffert(stream);
+  const vakt = rorelsevakt(stream, (bild) => { void larmaRorelse(name, bild, buffert, onLarm); });
 
   return {
     stream,
     camId,
     viewers: () => peers.size,
-    setLarm: (on) => vakt.setPa(on),
+    setLarm: (on) => { vakt.setPa(on); buffert.pa(on); },
+    setMask: (m) => vakt.setMask(m),
+    bild: () => vakt.bild(),
     stop: () => {
       vakt.stop();
+      buffert.stop();
       peers.forEach((p) => p.close());
       peers.clear();
       stream.getTracks().forEach((t) => t.stop());
