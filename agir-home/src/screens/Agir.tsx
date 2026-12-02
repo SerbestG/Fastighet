@@ -1,3 +1,4 @@
+import { toast } from '../components/toast';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -46,9 +47,8 @@ export function Agir() {
   const mic = () => {
     if (listening) { rec.current?.stop(); setListening(false); return; }
     if (!SpeechRec) {
-      // Ingen röstigenkänning i webbläsaren – visa hur det fungerar med ett exempel.
-      setListening(true);
-      setTimeout(() => { setListening(false); ask('Gör det mysigt'); }, 1600);
+      // Ingen röstigenkänning här (t.ex. Firefox) – säg det i stället för att låtsas.
+      toast('Den här webbläsaren kan inte lyssna. Skriv i rutan, eller använd tangentbordets mikrofon.');
       return;
     }
     const r = new SpeechRec();

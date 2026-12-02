@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
-import { actionLabel, buttonBinding, placement, setDevice, useApp } from '../state/store';
+import { actionLabel, allPlacements, buttonBinding, placement, setDevice, useApp } from '../state/store';
 import { go } from '../router';
 import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
@@ -48,7 +48,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   const [live, setLive] = useState(false);
   if (!p || !d) return null;
   const set = (patch: Parameters<typeof setDevice>[1]) => setDevice(id, patch);
-  const since = d.changedAt ? clock(d.changedAt) : '21:12';
+  const since = d.changedAt ? clock(d.changedAt) : null;
 
   const timed = ['light', 'strip', 'plug', 'relay'].includes(p.kind);
   const head = (
@@ -150,7 +150,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
         <div className="stor-rad">
           <span className="stor-siffra" aria-live="polite">{off ? 'Av' : fmtTemp(d.value)}</span>
           <span className="stor-cap" style={{ color: mode === 'eco' ? '#2CC56F' : undefined }}>
-            {off ? 'Golvvärmen är avstängd' : mode === 'eco' ? 'Eko · sparar ca 9 kr/vecka' : `Nu ${fmtTemp(d.reading ?? d.value)} · följer elpriset`}
+            {off ? 'Golvvärmen är avstängd' : mode === 'eco' ? `Nu ${fmtTemp(d.reading ?? d.value)} · Eko${p.id in s.ecoSank ? ' · sänkt 1° för dyr el' : ' · sänker 1° när elen är dyr'}` : `Nu ${fmtTemp(d.reading ?? d.value)} · samma värme hela dygnet`}
           </span>
         </div>
         <GlowSlider value={d.value} min={15} max={30} step={0.5} look="heat" icon="heat" label="Temperatur" valueText={`${fmtNum(d.value)} grader`}
@@ -163,7 +163,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
 
   if (p.kind === 'charger') {
     const mode = (d.mode as ChargeMode) ?? 'smart';
-    const cap = !d.on ? 'Ingen bil ansluten' : mode === 'smart' ? `Laddar ${cheapWindow()}, när elen är billigast` : mode === 'now' ? 'Laddar nu · 7,4 kW' : 'Laddningen är pausad';
+    const cap = !d.on ? 'Ingen bil ansluten' : d.charging ? `Laddar nu${d.power ? ` · ${fmtKw(d.power)}` : ''}` : mode === 'smart' ? `Laddar ${cheapWindow()}, när elen är billigast` : 'Laddningen är pausad';
     return (
       <>
         {head}
@@ -208,7 +208,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   let action = '';
   let run = () => {};
   if (p.kind === 'lock') {
-    status = d.on ? `Låst sedan ${since}. Låses automatiskt efter två minuter.` : 'Olåst. Låses automatiskt om två minuter.';
+    status = d.on ? `Låst${since ? ` sedan ${since}` : ''}. Agir låser igen två minuter efter att den låsts upp.` : s.autoLockAt ? `Olåst. Låses automatiskt ${clock(s.autoLockAt)}.` : 'Olåst.';
     action = d.on ? 'Lås upp' : 'Lås';
     run = () => set({ on: !d.on });
   } else if (p.kind === 'camera') {
@@ -220,7 +220,7 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
     action = d.on ? 'Stäng vattnet' : 'Slå på vattnet';
     run = () => set({ on: !d.on, alert: false });
   } else if (p.kind === 'window') {
-    status = d.on ? 'Stängt.' : `Öppet sedan ${since}. Golvvärmen i rummet är pausad.`;
+    status = d.on ? 'Stängt.' : `Öppet${since ? ` sedan ${since}` : ''}.${allPlacements(s).some((x) => x.room === p.room && x.kind === 'heat') ? ' Golvvärmen i rummet pausas tills det stängs.' : ''}`;
     action = d.on ? 'Påminn om det öppnas' : 'Påminn mig om 15 min';
     run = () => toast(d.on ? 'Jag säger till om fönstret öppnas.' : `Jag påminner dig ${clock(Date.now() + 15 * 60000)}.`);
   }

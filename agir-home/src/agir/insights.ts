@@ -1,6 +1,6 @@
 import { roomById } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, logEvent, setDevice, type AppState } from '../state/store';
+import { allPlacements, applyScene, logEvent, setDevice, setForslagKalla, type AppState } from '../state/store';
 import { cheapestWindow, fmtNum, fmtTemp, indoorTemp, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export type Context = 'hem' | 'kontroller' | 'ljus' | 'klimat' | 'energi' | 'sakerhet';
@@ -143,3 +143,6 @@ export function summaryLine(s: AppState, ctx: Context) {
   if (ctx === 'sakerhet') return `${s.alarm === 'off' ? 'Avlarmat' : s.alarm === 'perimeter' ? 'Skalskydd' : 'Fullt larm'} · ${locked ? 'låst' : 'olåst'}${winTxt}`;
   return `${lampor(lit)} · ${locked ? 'låst' : 'olåst'}${winTxt}`;
 }
+
+// Kvällens förslag som notis (Inställningar → Förslag från Agir).
+setForslagKalla((s) => insightFor(s, 'hem'));

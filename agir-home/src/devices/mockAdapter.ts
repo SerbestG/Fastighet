@@ -23,6 +23,7 @@ function load(): Saved {
  */
 export class MockAdapter implements DeviceAdapter {
   readonly label = 'Demo-läge · låtsasenheter';
+  isDemo() { return true; }
   private state: Saved = load();
   private listeners = new Set<(e: AdapterEvent) => void>();
   private timer: number | undefined;
@@ -31,10 +32,8 @@ export class MockAdapter implements DeviceAdapter {
   constructor(private kindOf: (id: string) => string | undefined = () => undefined) {}
 
   async connect(): Promise<Snapshot> {
-    // Signalstyrka per enhet – fast värde per id så att den inte hoppar.
-    for (const [id, s] of Object.entries(this.state.devices)) {
-      if (s.signal === undefined) s.signal = 58 + ([...id].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 40);
-    }
+    // Låtsasenheter har ingen riktig signal – ta bort gamla påhittade värden.
+    for (const s of Object.values(this.state.devices)) delete s.signal;
     this.timer = window.setInterval(() => this.tick(), 6000);
     return { devices: structuredClone(this.state.devices), alarm: this.state.alarm };
   }

@@ -135,8 +135,8 @@ export function Energi() {
   const dyr = now > 1.0;
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Energi" status={`${Math.round(kwhToday(s))} kWh hittills idag`} />
-      <Siffra v={totalPower(s)} unit="kW" label={`${fmtKw(totalPower(s))} just nu`}
+      <Header title="Energi" status={`Uppskattat ca ${Math.round(kwhToday(s))} kWh hittills idag`} />
+      <Siffra v={totalPower(s)} unit="kW" label={`Uppskattat ${fmtKw(totalPower(s))} just nu`}
         sub={<>just nu<br /><span className={dyr ? 'varn-text' : ''}>{fmtNum(now, 2)} kr/kWh</span></>} />
       <PrisDiagram s={s} />
       <div className="sektion-rubrik">Agirs plan</div>
@@ -145,15 +145,15 @@ export function Energi() {
         {charger && s.devices[charger.id] && (() => {
           const d = s.devices[charger.id];
           const smart = d.mode === 'smart';
-          return <Rad namn="Laddbox" status={!d.on ? 'Ingen bil' : smart ? `Laddar ${c.label}` : d.mode === 'now' ? 'Laddar nu' : 'Pausad'} onOpen={() => show(charger)}
-            right={<Switch on={smart} label={smart ? 'Stäng av smart laddning' : 'Ladda när elen är billig'} onToggle={() => setDevice(charger.id, { mode: smart ? 'now' : 'smart' })} />} />;
+          return <Rad namn="Laddbox" status={!d.on ? 'Ingen bil' : d.charging ? (smart ? 'Laddar nu · billigast just nu' : 'Laddar nu') : smart ? `Laddar ${c.when} ${c.label}` : 'Pausad'} onOpen={() => show(charger)}
+            right={<Switch on={d.mode !== 'pause'} label={d.mode !== 'pause' ? 'Pausa laddningen' : 'Ladda när elen är billig'} onToggle={() => setDevice(charger.id, { mode: d.mode !== 'pause' ? 'pause' : 'smart' })} />} />;
         })()}
-        {heats.length > 0 && <Rad namn="Golvvärme" status={eco ? 'Sänker 1° när elen är dyr' : 'Samma värme hela dygnet'} onOpen={() => show(heats[0])}
+        {heats.length > 0 && <Rad namn="Golvvärme" status={eco ? (Object.keys(s.ecoSank).length ? 'Sänkt 1° nu · elen är dyr' : 'Sänker 1° när elen är dyr') : 'Samma värme hela dygnet'} onOpen={() => show(heats[0])}
           right={<Switch on={eco} label={eco ? 'Stäng av smart värme' : 'Låt golvvärmen följa elpriset'} onToggle={() => heats.forEach((p) => setDevice(p.id, { mode: eco ? 'comfort' : 'eco' }))} />} />}
       </div>
       <div className="sektion-rubrik">Drar mest nu</div>
       <div className="linjer">
-        {top.length ? top.map(({ p, kw }) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={kw < 1 ? `${Math.round(kw * 1000)} W` : fmtKw(kw)} onOpen={() => show(p)} />)
+        {top.length ? top.map(({ p, kw }) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={`ca ${kw < 1 ? `${Math.round(kw * 1000)} W` : fmtKw(kw)}`} onOpen={() => show(p)} />)
           : <Rad namn="Inget drar ström just nu" status="" onOpen={() => {}} right={<span className="linje-pil-tom" />} />}
       </div>
       <p className="fotnot">Elområde {REGIONS.find((r) => r.id === s.region)?.label}. Ändra under Mer → Inställningar.</p>

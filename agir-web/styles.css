@@ -288,3 +288,16 @@ details p { padding: 0 0 24px; color: var(--dim); max-width: 64ch; }
 .r-rad + .r-grupp { border-top: 1px solid var(--linje); margin-top: -1px; }
 [hidden] { display: none !important; }
 .r-delar .r-manad { color: var(--sand); padding-top: 4px; }
+
+/* Integritetspolicy och köpvillkor: öppnas som ett blad via #integritet och #kopvillkor */
+.juridik { display: none; }
+.juridik:target { display: block; position: fixed; inset: 0; z-index: 100; overflow-y: auto; background: rgba(37, 37, 34, 0.55); padding: 24px var(--gutter); overscroll-behavior: contain; }
+.juridik-inre { position: relative; max-width: 720px; margin: 0 auto; background: var(--kalk); border: 1px solid var(--linje); padding: 40px clamp(20px, 5vw, 48px) 48px; }
+.juridik h2 { margin: 0 0 4px; font-size: clamp(28px, 5vw, 40px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; }
+.juridik h3 { margin: 28px 0 6px; font-size: 18px; font-weight: 600; }
+.juridik p, .juridik li { color: var(--text); max-width: 62ch; }
+.juridik ul { padding-left: 20px; }
+.juridik li + li { margin-top: 8px; }
+.juridik-datum { color: var(--dim) !important; font-size: 14px; margin: 0; }
+.juridik-stang { position: absolute; top: 14px; right: 16px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; text-decoration: none; color: var(--dim); font-size: 15px; }
+.juridik-stang:hover, .juridik-stang:focus-visible { color: var(--text); }

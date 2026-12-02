@@ -47,6 +47,9 @@ export class HomeAssistantAdapter implements DeviceAdapter {
   private listeners = new Set<(e: AdapterEvent) => void>();
   private byEntity = new Map<string, string>();
   private reconnects = 0;
+  private fails = 0;
+  /** Home Assistant nekade token – då slutar vi försöka tills appen startas om. */
+  authFailed = false;
 
   /**
    * @param map    Agir-enhet → Home Assistant-entitet, t.ex. { l1: 'light.vardagsrum_tak' }
@@ -123,6 +126,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         if (patch.value !== undefined) return call('climate', 'set_temperature', { temperature: patch.value });
         return;
       case 'lock':
+        if (patch.on === undefined) return;
         return call('lock', patch.on ? 'lock' : 'unlock');
       case 'blind':
         return call('cover', 'set_cover_position', { position: patch.value ?? (patch.on ? 100 : 0) });
@@ -131,11 +135,18 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         if (patch.on !== undefined) return call('media_player', patch.on ? 'media_play' : 'media_pause');
         return;
       case 'charger':
-        if (patch.mode) return call('switch', patch.mode === 'pause' ? 'turn_off' : 'turn_on');
+        // Laddgränsen skickas om laddboxen har en number-entitet kopplad som "<id>_grans" (t.ex. number.laddbox_max_soc).
+        if (patch.value !== undefined && this.map[`${id}_grans`]) await this.call('number', 'set_value', { entity_id: this.map[`${id}_grans`], value: patch.value });
+        // Smart laddning: Agir slår på och av laddningen själv (charging). "Nu" laddar direkt, "Paus" stänger av.
+        if (patch.charging !== undefined) return call('switch', patch.charging ? 'turn_on' : 'turn_off');
+        if (patch.mode === 'pause') return call('switch', 'turn_off');
+        if (patch.mode === 'now') return call('switch', 'turn_on');
         return;
       case 'leak':
         // Vattenventilen är en egen entitet – koppla den som "valve" i kartan.
-        if (patch.on !== undefined) return this.call('valve', patch.on ? 'open_valve' : 'close_valve', { entity_id: this.map.valve ?? 'valve.huvudkran' });
+        if (patch.on === undefined) return;
+        if (!this.map.valve) throw new Error('Ingen vattenventil är kopplad i Home Assistant.');
+        return this.call('valve', patch.on ? 'open_valve' : 'close_valve', { entity_id: this.map.valve });
         return;
       default:
         return;
@@ -168,9 +179,15 @@ export class HomeAssistantAdapter implements DeviceAdapter {
     ws.onmessage = (m) => {
       const msg = JSON.parse(m.data as string);
       if (msg.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: this.token }));
-      else if (msg.type === 'auth_ok') {
+      else if (msg.type === 'auth_invalid') {
+        // Fel eller återkallad token: försök inte om och om igen.
+        this.authFailed = true;
+        this.emit({ type: 'connection', online: false });
+        ws.close();
+      } else if (msg.type === 'auth_ok') {
         this.emit({ type: 'connection', online: true });
         // Efter ett avbrott: hämta allt igen, så att ändringar som skett under tiden syns.
+        this.fails = 0;
         if (this.reconnects++ > 0) void this.refresh();
         ws.send(JSON.stringify({ id: this.msgId++, type: 'subscribe_events', event_type: 'state_changed' }));
       } else if (msg.type === 'event') {
@@ -183,7 +200,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
     };
     ws.onclose = () => {
       this.emit({ type: 'connection', online: false });
-      if (this.ws === ws) setTimeout(() => this.openSocket(), 5000);
+      if (this.ws === ws && !this.authFailed) setTimeout(() => this.openSocket(), Math.min(60000, 5000 * 2 ** Math.min(4, this.fails++)));
     };
   }
 
@@ -219,7 +236,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
       case 'leak': return { on: true, value: 0, alert: s.state === 'on', changedAt };
       case 'window': return { on: s.state === 'off', value: 0, changedAt };
       case 'media': return { on: s.state === 'playing', value: Math.round(Number(a.volume_level ?? 0.3) * 100), changedAt };
-      case 'charger': return { on: true, value: 80, mode: s.state === 'on' ? 'smart' : 'pause', changedAt };
+      case 'charger': return { on: true, value: 80, mode: 'smart', charging: s.state === 'on', changedAt };
       default: return { on: s.state === 'on', value: 0, changedAt };
     }
   }

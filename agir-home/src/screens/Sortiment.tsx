@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/toast';
 import { CATALOG, ALL_PRODUCTS } from '../home/catalog';
 import { logEvent } from '../state/store';
+import { sb } from '../cloud';
 
 const FORDELAR: [string, string][] = [
   ['Öppen standard', 'Matter över Thread. Blanda märken, byt aldrig ut allt.'],
@@ -24,10 +25,17 @@ export function Sortiment() {
   const elektriker = ALL_PRODUCTS.filter((p) => valda.includes(p.id) && p.electrician).length;
   const ok = namn.trim() && tel.trim().length >= 6 && ort.trim();
 
-  const skicka = () => {
-    const vad = ALL_PRODUCTS.filter((p) => valda.includes(p.id)).map((p) => p.name).join(', ') || 'Rådgivning';
-    logEvent('agir', 'Förfrågan: elektriker', `${namn.trim()} · ${ort.trim()} · ${vad}`);
-    toast('Förfrågan sparad. (Demo – den skickas inte än.)');
+  const [skickar, setSkickar] = useState(false);
+  const skicka = async () => {
+    const valt = ALL_PRODUCTS.filter((p) => valda.includes(p.id)).map((p) => p.name);
+    setSkickar(true);
+    // Hamnar hos Agir som en förfrågan, samma som formuläret på webbplatsen.
+    const { error } = await sb.from('leads').insert({ name: namn.trim().slice(0, 80), phone: tel.trim().slice(0, 30), postcode: null,
+      interest: (valt.length ? valt : ['Rådgivning']).slice(0, 8), message: `Ort: ${ort.trim()}${valt.length > 8 ? ` · även ${valt.slice(8).join(', ')}` : ''}`.slice(0, 1000), source: 'app' });
+    setSkickar(false);
+    if (error) { toast('Det gick inte att skicka just nu. Försök igen om en stund.'); return; }
+    logEvent('agir', 'Förfrågan skickad: elektriker', `${namn.trim()} · ${ort.trim()} · ${valt.join(', ') || 'Rådgivning'}`);
+    toast(`Tack! Vi ringer ${tel.trim()} för att boka en tid.`);
     setForm(false); setValda([]);
   };
 
@@ -89,8 +97,8 @@ export function Sortiment() {
             <label className="falt"><span className="mini-label">NAMN</span><input className="agir-input" value={namn} onChange={(e) => setNamn(e.target.value)} autoComplete="name" /></label>
             <label className="falt"><span className="mini-label">TELEFON</span><input className="agir-input" value={tel} onChange={(e) => setTel(e.target.value)} inputMode="tel" autoComplete="tel" /></label>
             <label className="falt"><span className="mini-label">ORT</span><input className="agir-input" value={ort} onChange={(e) => setOrt(e.target.value)} autoComplete="address-level2" /></label>
-            <button className={'knapp-stor tryck' + (ok ? '' : ' av')} disabled={!ok} onClick={skicka}>Skicka förfrågan</button>
-            <span className="rad-sub" style={{ textAlign: 'center' }}>Demo: förfrågan sparas i Händelser men skickas inte än.</span>
+            <button className={'knapp-stor tryck' + (ok ? '' : ' av')} disabled={!ok || skickar} onClick={() => void skicka()}>{skickar ? 'Skickar …' : 'Skicka förfrågan'}</button>
+            <span className="rad-sub" style={{ textAlign: 'center' }}>Vi ringer upp och bokar en behörig elektriker. Uppgifterna används bara för det.</span>
           </div>
         </div>, document.body)}
     </div>

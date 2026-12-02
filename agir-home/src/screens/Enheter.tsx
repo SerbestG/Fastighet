@@ -1,7 +1,7 @@
 import { Header } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { BATTERY_KINDS, FLOORS, isLightLike, KIND_LABEL, ROOMS } from '../home/model';
-import { allPlacements, setView, useApp } from '../state/store';
+import { allPlacements, isDemoDevice, setView, useApp } from '../state/store';
 import { deviceStatus } from '../state/derived';
 import { go } from '../router';
 
@@ -14,9 +14,11 @@ export function Enheter() {
   const s = useApp((x) => x);
   const P = allPlacements(s);
   const battery = P.filter((p) => BATTERY_KINDS.includes(p.kind));
-  const mains = P.length - battery.length;
-  const low = battery.filter((p) => (s.devices[p.id]?.battery ?? 100) < 30);
-  const weak = P.filter((p) => (s.devices[p.id]?.signal ?? 100) < 65);
+  // Bara värden som enheterna själva rapporterar – inget gissat.
+  const real = P.filter((p) => !isDemoDevice(p.id));
+  const low = battery.filter((p) => !isDemoDevice(p.id) && typeof s.devices[p.id]?.battery === 'number' && s.devices[p.id]!.battery! < 30);
+  const weak = real.filter((p) => typeof s.devices[p.id]?.signal === 'number' && s.devices[p.id]!.signal! < 65);
+  const demo = P.length - real.length;
 
   const active = (id: string) => {
     const p = P.find((x) => x.id === id)!;
@@ -31,19 +33,21 @@ export function Enheter() {
       <Header title="Enheter och rum" status={`${P.length} enheter i ${ROOMS.length} rum · ${s.online ? 'allt online' : 'offline'}`} backTo="/installningar" backLabel="Inställningar" />
 
       <div className="enh-sammanfattning">
-        <span className="stat"><span className="pill-dot" style={{ background: '#2CC56F', boxShadow: '0 0 8px #2CC56F' }} />Agir Hub online</span>
-        <span className="stat">{mains} förstärker Thread-nätet</span>
-        <span className="stat"><span className="pill-dot" style={{ background: low.length ? '#F0A030' : '#2CC56F' }} />{low.length ? `${low.length} lågt batteri` : 'Alla batterier OK'}</span>
+        <span className="stat"><span className="pill-dot" style={{ background: s.online ? '#2CC56F' : '#E5484D' }} />{s.source || 'Ansluter'} · {s.online ? 'online' : 'offline'}</span>
+        <span className="stat">{real.length} riktiga{demo ? ` · ${demo} demo` : ''}</span>
+        {low.length > 0 && <span className="stat"><span className="pill-dot" style={{ background: '#F0A030' }} />{low.length} lågt batteri</span>}
       </div>
 
       <div className="tip in" style={{ marginTop: 14 }}>
         <div className="tip-body upd">
           <Icon name="hub" size={26} color="#C9CACD" />
           <div className="upd-text">
-            <span className="upd-titel">Agir Hub</span>
+            <span className="upd-titel">{real.length ? 'Riktiga enheter' : 'Demohemmet'}</span>
             <span className="tip-text dim">
-              Matter över Thread · fungerar utan internet · batteribackup 4 timmar vid strömavbrott.
-              {weak.length ? ` ${weak.length} enheter har svag signal – varje nätansluten enhet du lägger till förstärker nätet.` : ' Alla enheter har god signal.'}
+              {real.length ? `${real.length} enheter styrs via ${s.source.replace(' + demo', '')}.` : 'Alla enheter här är låtsasenheter så att du kan prova appen.'}
+              {demo && real.length ? ` ${demo} är fortfarande demo.` : ''}
+              {weak.length ? ` ${weak.length} har svag signal.` : ''}
+              {' '}Koppla riktiga enheter under Anslut.
             </span>
           </div>
         </div>
@@ -60,8 +64,9 @@ export function Enheter() {
                 <div className="enh-rum-huvud"><span className="enh-rum-namn">{r.name}</span><span className="rad-sub">{dv.length} enheter</span></div>
                 {dv.map((p) => {
                   const d = s.devices[p.id];
-                  const bat = BATTERY_KINDS.includes(p.kind) ? d?.battery ?? 100 : null;
-                  const sig = d?.signal ?? 90;
+                  const isDemo = isDemoDevice(p.id);
+                  const bat = !isDemo && BATTERY_KINDS.includes(p.kind) && typeof d?.battery === 'number' ? d.battery : null;
+                  const sig = !isDemo && typeof d?.signal === 'number' ? d.signal : null;
                   return (
                     <button key={p.id} className="enh-rad tryck" onClick={() => { setView({ floor: p.floor }); go(`/?enhet=${p.id}`); }}>
                       <span className={'enh-ikon' + (active(p.id) ? ' pa' : '')} aria-hidden="true"><Icon name={p.kind} size={17} stroke={1.8} /></span>
@@ -70,7 +75,8 @@ export function Enheter() {
                         <span className="enh-sub">{deviceStatus(p, s)} · {p.product ?? PRODUCT[p.kind] ?? KIND_LABEL[p.kind]}</span>
                       </span>
                       <span className="enh-meta">
-                        <span className={sig < 65 ? 'lag' : ''} aria-label={`Signal ${sig} procent`}><Icon name="signal" size={12} stroke={2} />{sig}%</span>
+                        {isDemo && <span className="dim">Demo</span>}
+                        {sig !== null && <span className={sig < 65 ? 'lag' : ''} aria-label={`Signal ${sig} procent`}><Icon name="signal" size={12} stroke={2} />{sig}%</span>}
                         {bat !== null && <span className={bat < 30 ? 'lag' : ''} aria-label={`Batteri ${bat} procent`}><Icon name="battery" size={12} stroke={2} />{bat}%</span>}
                       </span>
                     </button>

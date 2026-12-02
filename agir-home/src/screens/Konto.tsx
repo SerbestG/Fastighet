@@ -4,7 +4,7 @@ import { Logo } from '../components/Logo';
 import { toast } from '../components/toast';
 import { HOME } from '../home/model';
 import {
-  cloudAlert, createHousehold, disablePush, enablePush, joinHousehold, leaveHousehold, newInviteCode, PUSH_URL,
+  cloudAlert, createHousehold, delaInbjudan, sparadInbjudan, disablePush, enablePush, joinHousehold, leaveHousehold, newInviteCode, PUSH_URL,
   resetPassword, setDisplayName, signIn, signOut, signUp, useCloud,
 } from '../cloud';
 import { clock } from '../state/derived';
@@ -37,7 +37,8 @@ export function Konto() {
 }
 
 function Inloggning() {
-  const [mode, setMode] = useState<'in' | 'ny'>('in');
+  const inbjuden = sparadInbjudan();
+  const [mode, setMode] = useState<'in' | 'ny'>(() => (sparadInbjudan() ? 'ny' : 'in'));
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [sent, setSent] = useState<string | null>(null);
@@ -57,6 +58,7 @@ function Inloggning() {
   return (
     <form className="konto-block" onSubmit={(e) => { e.preventDefault(); if (ok) void submit(); }}>
       <Logo width={120} />
+      {inbjuden && <p className="konto-text"><b>Du är inbjuden till ett hem.</b> Logga in eller skapa ett konto, så går du med i nästa steg.</p>}
       <p className="konto-text">Med ett konto delar alla i hushållet samma scener, scheman, knappar och foton, och får varningar i telefonen även när appen är stängd.</p>
       <div className="hem4-scener konto-flikar" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'in'} className={'scenknapp' + (mode === 'in' ? ' is-on' : '')} onClick={() => setMode('in')}>Logga in</button>
@@ -76,7 +78,7 @@ function Inloggning() {
 }
 
 function UtanHushall() {
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => sparadInbjudan() ?? '');
   const a = useAction();
   return (
     <div className="konto-block">
@@ -84,7 +86,7 @@ function UtanHushall() {
       <p className="konto-text">Skapa hushållet för {HOME.name}. Inställningarna i den här telefonen blir hushållets, och du blir ägare.</p>
       <button className="knapp-fylld" disabled={a.busy} onClick={() => void a.run(() => createHousehold(HOME.name), `${HOME.name} är skapat.`)}>Skapa {HOME.name}</button>
       <SectionLabel>Eller gå med</SectionLabel>
-      <p className="konto-text">Har någon i familjen redan skapat hemmet? Skriv in koden från deras app.</p>
+      <p className="konto-text">{sparadInbjudan() ? 'Du har fått en inbjudan. Koden är redan ifylld – tryck Gå med.' : 'Har någon i familjen redan skapat hemmet? Skriv in koden från deras app eller öppna länken de skickade.'}</p>
       <input className="stor-input kod" aria-label="Inbjudningskod" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6))} placeholder="KOD" autoCapitalize="characters" />
       {a.err && <p className="konto-fel" role="alert">{a.err}</p>}
       <button className="knapp-linje bred" disabled={code.length !== 6 || a.busy} onClick={() => void a.run(() => joinHousehold(code), 'Du är med i hushållet.')}>Gå med</button>
@@ -133,8 +135,9 @@ function MittHushall() {
       <SectionLabel>Bjud in</SectionLabel>
       <div className="konto-kod">
         <span className="konto-kodtext" aria-label={`Inbjudningskod ${h.invite_code.split('').join(' ')}`}>{h.invite_code}</span>
-        <span className="fotnot inline">Den som ska med loggar in i Agir Home, väljer Gå med och skriver koden.</span>
+        <span className="fotnot inline">Skicka länken. Den som ska med loggar in eller skapar ett konto, och koden är redan ifylld.</span>
       </div>
+      <button className="knapp-fylld konto-luft" onClick={() => void a.run(async () => { const r = await delaInbjudan(h.name, h.invite_code); if (r === 'kopierad') toast('Länken är kopierad. Klistra in den i ett sms.'); })}>Skicka inbjudan</button>
       {owner && <button className="textknapp konto-luft" onClick={() => void a.run(newInviteCode, 'Ny kod. Den gamla gäller inte längre.')}>Ny kod</button>}
 
       <SectionLabel>Push till den här telefonen</SectionLabel>

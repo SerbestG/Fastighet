@@ -10,6 +10,8 @@ export class HybridAdapter implements DeviceAdapter {
     this.label = `${real.label} + demo`;
   }
 
+  isDemo(id: string) { return !this.isReal(id); }
+
   async connect(): Promise<Snapshot> {
     const demo = await this.demo.connect();
     try {

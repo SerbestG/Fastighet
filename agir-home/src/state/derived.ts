@@ -67,10 +67,8 @@ export function devicePower(p: Placement, d: DeviceStates): number {
     case 'media': return s.on ? 0.03 : 0.002;
     case 'charger': {
       if (!s.on) return 0;
-      const h = new Date().getHours();
-      if (s.mode === 'now') return 7.4;
-      if (s.mode === 'smart' && h >= 2 && h < 5) return 7.4;
-      return 0;
+      // Mäter laddboxen själv används det, annars en vanlig 11 kW-box på 7,4 kW (32 A, en fas). Visas som uppskattat.
+      return s.charging ? (s.power ?? 7.4) : 0;
     }
     case 'camera': return 0.005;
     case 'strip': return s.on ? 0.03 * (s.value / 100) + 0.002 : 0;

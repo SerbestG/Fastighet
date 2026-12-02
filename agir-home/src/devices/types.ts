@@ -43,6 +43,8 @@ export interface DeviceState {
   /** Senaste rörelse (ms). */
   lastMotion?: number;
   lux?: number;
+  /** Laddboxen laddar just nu (smart laddning startar och pausar själv). */
+  charging?: boolean;
   /** Signalstyrka 0–100 i Thread-nätet. */
   signal?: number;
   /** Kamera: adress till livebild (MJPEG) eller stillbild, t.ex. från Home Assistant. */
@@ -69,6 +71,8 @@ export type AdapterEvent =
 export interface DeviceAdapter {
   /** Visas i Inställningar, t.ex. "Demo-läge" eller "Home Assistant". */
   readonly label: string;
+  /** true = låtsasenhet (demo). Demo-händelser larmar aldrig och styr inga riktiga enheter. */
+  isDemo?(id: string): boolean;
   connect(): Promise<Snapshot>;
   setDevice(id: string, patch: Partial<DeviceState>): Promise<void>;
   /** Flera ändringar på en gång (scener). Adaptern får skicka dem i ett anrop. */

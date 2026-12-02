@@ -15,7 +15,7 @@ const ROOM_WORDS: [string, string][] = [
 function findRooms(t: string) {
   return ROOM_WORDS.filter(([w]) => t.includes(w)).map(([, id]) => id).filter((v, i, a) => a.indexOf(v) === i);
 }
-const roomName = (id: string) => ROOMS.find((r) => r.id === id)!.def;
+const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.def ?? id;
 const num = (t: string) => { const m = t.match(/(\d+(?:[.,]\d)?)/); return m ? Number(m[1].replace(',', '.')) : null; };
 const scene = (id: string) => sceneById(id) ?? HOME_SCENES.find((s) => s.id === id)!;
 
@@ -72,21 +72,26 @@ export function handle(input: string): Reply {
   }
 
   if (/mysig|myspys|mys/.test(t)) {
-    setMany({ l2: { on: true, value: 30, tone: 'warm' }, st1: { on: true, value: 25, tone: 'warm' }, l4: { on: true, value: 10, tone: 'warm' }, m1: { on: true, value: 20 } });
-    const h = s.devices.h2; if (h) setDevice('h2', { value: Math.min(30, h.value + 0.5), mode: 'comfort', on: true });
-    return { title: 'Nu är det mysigt.', detail: 'Köket på 30 % i varmt ljus, LED-listen dämpad och lugn musik på 20 %. Jag höjde golvvärmen en halv grad.' };
+    // Där ni är (köket/vardagsrummet om inget rum sägs): dämpat varmt ljus, lugn musik och en halv grad varmare.
+    const rum = rooms.length ? rooms : ['kok'];
+    const lampor = P.filter((p) => rum.includes(p.room) && isLightLike(p));
+    const media = P.find((p) => p.kind === 'media');
+    const varme = P.find((p) => p.kind === 'heat' && rum.includes(p.room));
+    setMany({ ...Object.fromEntries(lampor.map((p, i) => [p.id, { on: true, value: i === 0 ? 30 : 20, tone: 'warm' as const }])), ...(media ? { [media.id]: { on: true, value: 20 } } : {}) });
+    const h = varme && s.devices[varme.id]; if (varme && h) setDevice(varme.id, { value: Math.min(30, h.value + 0.5), mode: 'comfort', on: true });
+    return { title: 'Nu är det mysigt.', detail: [lampor.length ? `${lampor.length} ${lampor.length === 1 ? 'lampa' : 'lampor'} i ${rum.map(roomName).join(' och ')} på 20–30 % i varmt ljus` : 'Inga lampor i rummet', media ? 'lugn musik på 20 %' : '', h ? 'golvvärmen en halv grad varmare' : ''].filter(Boolean).join(', ') + '.' };
   }
   if (/jag går|går nu|hej då|borta/.test(t) && !/larm/.test(t)) {
     applyScene(scene('borta'));
     return { title: 'Ha det bra.', detail: 'Jag har släckt allt, stängt av fläkten och kaffebryggaren, låst och slagit på larmet.' };
   }
   if (/god ?natt|sova|lägga oss/.test(t) && !/larm/.test(t)) {
-    applyScene(scene('natt'));
-    return { title: 'Godnatt.', detail: 'Allt är släckt utom entrén på 5 %, dörren är låst och skalskyddet är på.' };
+    const sc = scene('natt'); applyScene(sc);
+    return { title: 'Godnatt.', detail: sc.say };
   }
   if (/film|bio/.test(t)) {
-    applyScene(scene('film'));
-    return { title: 'Filmdags.', detail: 'Vardagsrummet är nedsläckt till 15 %, persiennerna är nere och högtalaren på 60 %.' };
+    const sc = scene('film'); applyScene(sc);
+    return { title: 'Filmdags.', detail: sc.say };
   }
   if (/jag är hemma|kommit hem|hemma/.test(t) && !/tänd|släck|larm/.test(t)) {
     applyScene(scene('hemma'));
@@ -116,7 +121,8 @@ export function handle(input: string): Reply {
   }
 
   if (/lås/.test(t)) {
-    const lock = P.find((p) => p.kind === 'lock')!;
+    const lock = P.find((p) => p.kind === 'lock');
+    if (!lock) return { title: 'Det finns inget smart lås.', detail: 'Lägg till ett lås under Lägg till enhet.' };
     if (/är|låst\b.*\?|allt låst/.test(t) && !/lås (upp|dörren)/.test(t)) {
       const ok = s.devices[lock.id]?.on; const win = openWindows(s);
       return { title: ok ? 'Ja, dörren är låst.' : 'Nej, dörren är olåst.', detail: win.length ? `Men fönstret i ${roomName(win[0].room)} står öppet.` : 'Alla fönster är stängda.' };
@@ -126,10 +132,11 @@ export function handle(input: string): Reply {
   }
 
   if (/ladd|bilen/.test(t)) {
-    const c = P.find((p) => p.kind === 'charger')!;
+    const c = P.find((p) => p.kind === 'charger');
+    if (!c) return { title: 'Det finns ingen laddbox.', detail: 'Lägg till en laddbox under Lägg till enhet.' };
     if (/paus|stopp|sluta/.test(t)) { setDevice(c.id, { mode: 'pause' }); return { title: 'Laddningen är pausad.', detail: 'Säg "ladda smart" när du vill fortsätta.' }; }
-    if (/nu|direkt/.test(t)) { setDevice(c.id, { mode: 'now' }); return { title: 'Laddar nu, 7,4 kW.', detail: `Elen kostar ${fmtNum(priceNow(), 2)} kr just nu.` }; }
-    setDevice(c.id, { mode: 'smart' }); return { title: 'Smart laddning.', detail: 'Bilen laddas när elen är som billigast i natt.' };
+    if (/nu|direkt/.test(t)) { setDevice(c.id, { mode: 'now' }); return { title: 'Laddar nu.', detail: `Elen kostar ${fmtNum(priceNow(), 2)} kr just nu.` }; }
+    setDevice(c.id, { mode: 'smart' }); return { title: 'Smart laddning.', detail: `Bilen laddas ${cheapestWindow().when} ${cheapestWindow().label}, när elen är som billigast.` };
   }
 
   if (/persienn|mörklägg|gardin/.test(t)) {

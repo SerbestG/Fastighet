@@ -127,7 +127,7 @@ export function Kamera() {
           {s ? <button className="knapp-linje bred" onClick={stoppa}>Sluta sända</button>
             : <button className="knapp-fylld" disabled={vantar} onClick={() => void starta()}>{vantar ? 'Startar …' : 'Börja sända'}</button>}
           <Link to="/kamerahandelser" className="textknapp" style={{ alignSelf: 'flex-start' }}>Se kamerahändelser</Link>
-          <p className="fotnot inline">Bilden går direkt mellan telefonerna och sparas ingenstans. Ställ telefonen i laddaren – skärmen hålls tänd medan den sänder. Fungerar bäst när telefonerna är på samma wifi.</p>
+          <p className="fotnot inline">Livebilden går direkt mellan telefonerna och spelas inte in. Bara vid larm och ringningar sparas en bild och ett kort klipp i hushållets molnmapp, som bara ni ser. De raderas efter 30 dagar. Ställ telefonen i laddaren – skärmen hålls tänd medan den sänder. Fungerar bäst när telefonerna är på samma wifi.</p>
         </div>
       )}
     </div>

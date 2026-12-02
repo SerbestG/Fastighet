@@ -5,14 +5,14 @@ import { Icon } from '../components/Icon';
 import { GlowSlider } from '../components/GlowSlider';
 import { FLOORS, HOME, isLightLike, ROOMS } from '../home/model';
 import { ALL_PRODUCTS, CATALOG, type Product } from '../home/catalog';
-import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice, setMany, setView } from '../state/store';
+import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice, setMany, setView, upsertSchedule } from '../state/store';
 import { fmtTemp } from '../state/derived';
 import { go } from '../router';
 
 /* ---------------- Lägg till enhet ---------------- */
 
-const NEARBY = ['d1', 'lk'];
-const GUESS: Partial<Record<string, string>> = { d1: 'kok', lk: 'wc', m1: 'hall', k1: 'entre', v1: 'sov', sp1: 'kok', sp2: 'vard', j1: 'vard' };
+const GUESS: Partial<Record<string, string>> = { d1: 'kok', lk: 'bad', m1: 'entre', k1: 'entre', v1: 'sov', sp1: 'kok', sp2: 'kok', j1: 'kok' };
+const gissaRum = (id: string) => { const g = GUESS[id]; return g && ROOMS.some((r) => r.id === g) ? g : ROOMS[0].id; };
 
 export function LaggTill() {
   const [step, setStep] = useState(0);
@@ -24,9 +24,9 @@ export function LaggTill() {
   useEffect(() => () => window.clearTimeout(t.current), []);
 
   const start = (pr: Product) => {
-    setProd(pr); setRoom(GUESS[pr.id] ?? 'vard'); setStep(1); setTip(null);
+    setProd(pr); setRoom(gissaRum(pr.id)); setStep(1); setTip(null);
     window.scrollTo(0, 0);
-    t.current = window.setTimeout(() => setStep(2), 1800);
+    t.current = window.setTimeout(() => setStep(2), 700);
   };
   const finish = () => {
     const pl = addDevice(prod.kind, room, prod.defaultName, prod.name, prod.variant);
@@ -41,7 +41,7 @@ export function LaggTill() {
 
   return (
     <div className="skarm lista-skarm">
-      <Header title="Lägg till enhet" status={['Steg 1 av 4 · välj eller skanna', 'Steg 2 av 4 · ansluter', 'Steg 3 av 4 · placera', 'Klart'][step]} />
+      <Header title="Lägg till enhet" status={['Steg 1 av 4 · välj', 'Steg 2 av 4 · förbereder', 'Steg 3 av 4 · placera', 'Klart'][step]} />
       <div className="flode">
         {step === 0 && haOnly && (
           <div className="tip in" style={{ margin: 0 }}>
@@ -53,19 +53,13 @@ export function LaggTill() {
         )}
         {step === 0 && !haOnly && (
           <div className="in kolumn">
-            <button className="skanna tryck" onClick={() => start(ALL_PRODUCTS[0])} aria-label="Skanna QR-kod">
-              <span className="hörn tl" /><span className="hörn tr" /><span className="hörn bl" /><span className="hörn br" />
-              <span className="skanna-linje" aria-hidden="true" />
-              <span className="skanna-text">Skanna Matter-koden på kartongen · tryck för att skanna</span>
-            </button>
-            <span className="mini-label pad">AGIR HITTADE I NÄRHETEN</span>
-            {NEARBY.map((id) => ALL_PRODUCTS.find((x) => x.id === id)!).map((n) => (
-              <button key={n.id} className="nara tryck" onClick={() => start(n)}>
-                <Icon name={n.kind} size={24} stroke={1.7} color="#C9CACD" />
-                <span className="rad-text"><span className="rad-titel">{n.name}</span><span className="rad-sub">Ny · redo att kopplas</span></span>
-                <span className="nara-cta">Lägg till</span>
-              </button>
-            ))}
+            <div className="tip in" style={{ margin: 0 }}>
+              <div className="tip-body">
+                <span className="tip-label"><Icon name="home" size={15} stroke={1.8} />Riktiga enheter kopplas via Home Assistant</span>
+                <span className="tip-text dim">Para enheten i Home Assistant (Matter, Zigbee eller wifi) och koppla den sedan under Anslut. Här nedanför lägger du till en låtsasenhet i demohemmet för att prova.</span>
+                <button className="textknapp" style={{ alignSelf: 'flex-start' }} onClick={() => go('/anslut')}>Till Anslut</button>
+              </div>
+            </div>
             {CATALOG.map((g) => (
               <div key={g.id} className="kolumn tät">
                 <span className="mini-label pad">{g.label.toUpperCase()}</span>
@@ -90,17 +84,17 @@ export function LaggTill() {
               <circle cx="60" cy="60" r="54" fill="none" stroke="#2C2D30" strokeWidth="4" />
               <circle cx="60" cy="60" r="54" fill="none" stroke="#D4B483" strokeWidth="4" strokeLinecap="round" strokeDasharray="110 400" />
             </svg>
-            <span className="flode-titel">Ansluter {prod.name}</span>
-            <span className="rad-sub">Matter över Thread · via Agir Hub</span>
+            <span className="flode-titel">Förbereder {prod.name}</span>
+            <span className="rad-sub">Demoenhet · styr inget riktigt</span>
             <div className="kort checklista" role="status">
-              <span><b>✓</b> Enheten hittad</span><span><b>✓</b> Säker krypterad koppling</span><span className="dim">{prod.sub}</span>
+              <span className="dim">{prod.sub}</span>
             </div>
           </div>
         )}
         {step === 2 && (
           <div className="in kolumn">
             <span className="flode-titel pad">Var sitter den?</span>
-            <span className="rad-sub pad">Agir gissar <b className="vit">{ROOMS.find((r) => r.id === (GUESS[prod.id] ?? 'vard'))?.name}</b> utifrån signalstyrkan.</span>
+            <span className="rad-sub pad">Förslag: <b className="vit">{ROOMS.find((r) => r.id === gissaRum(prod.id))?.name}</b>, där den brukar sitta.</span>
             {FLOORS.map((f) => (
               <div key={f.id} className="kolumn tät">
                 <span className="mini-label pad">{f.label.toUpperCase()}</span>
@@ -118,7 +112,7 @@ export function LaggTill() {
           <div className="in kolumn centrerad">
             <span className="bock"><Icon name="check" size={40} stroke={2.2} color="#2CC56F" /></span>
             <span className="flode-titel">{prod.defaultName} i {roomDef} är klar</span>
-            <span className="rad-sub">Syns på ritningen och kan styras av Agir.</span>
+            <span className="rad-sub">Syns på ritningen som demoenhet. Koppla en riktig under Anslut.</span>
           </div>
         )}
       </div>
@@ -156,7 +150,7 @@ export function Valkommen() {
   const [namn, setNamn] = useState(getState().ownerName);
   const [temp, setTemp] = useState(getState().comfort);
   const [pref, setPref] = useState({ borta: true, natt: true, sol: true });
-  const [inv, setInv] = useState({ sambo: true, barn: false, gast: false });
+  const [inv, setInv] = useState({ sambo: false, barn: false, gast: false });
   const antal = Object.values(inv).filter(Boolean).length;
   const next = () => setStep((x) => Math.min(3, x + 1));
 
@@ -164,20 +158,19 @@ export function Valkommen() {
     const s = getState();
     const heat = allPlacements(s).filter((p) => p.kind === 'heat' && s.devices[p.id]?.mode === 'comfort');
     setMany(Object.fromEntries(heat.map((h) => [h.id, { value: temp }])));
-    if (pref.sol) {
-      const [h, m] = wake.split(':').map(Number);
-      const t = new Date(0, 0, 1, h, m - 20);
-      const at = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-      addAutomation('Mjuk väckning', `${at} · sovrummet tonas upp inför ${wake}`, `time:${at}`, ['wake']);
-    }
+    // Väckningen är ett schema (sch-vakna): uppdatera det i stället för att lägga till en dubblett.
+    const w = getState().schedules.find((x) => x.id === 'sch-vakna');
+    const lamp = allPlacements(s).find((p) => p.room === 'sov' && isLightLike(p));
+    if (w || pref.sol) upsertSchedule({ ...(w ?? { id: 'sch-vakna', name: 'Mjukt uppvaknande', targets: lamp ? [lamp.id] : [], value: 80, stop: 'time:08:00', days: [1, 2, 3, 4, 5], fade: 20 }), on: pref.sol, start: `time:${wake}` });
     patchApp({
       onboarded: true, wake, comfort: temp, ownerName: namn.trim().split(/\s+/)[0] ?? '',
       automations: getState().automations.map((a) => (a.id === 'a1' ? { ...a, on: pref.natt } : a.id === 'a2' ? { ...a, on: pref.borta } : a)),
     });
-    go('/', { replace: true });
+    // Valde man att bjuda in någon: till Konto, där inbjudan skickas som en länk.
+    go(antal ? '/konto' : '/', { replace: true });
   };
 
-  const prefs: [keyof typeof pref, string, string][] = [['borta', 'När sista personen går', 'Släck allt, lås och larma'], ['natt', 'Godnatt', 'Kl 23 släcks allt utom entrén'], ['sol', 'Mjuk väckning', 'Ljuset tonas upp 20 min innan']];
+  const prefs: [keyof typeof pref, string, string][] = [['borta', 'När du trycker Borta', 'Dörren låses också'], ['natt', 'Godnatt', 'Kl 23 släcks allt utom entrén'], ['sol', 'Mjuk väckning', 'Ljuset tonas upp 20 min innan']];
   const invs: [keyof typeof inv, string, string][] = [['sambo', 'Sambo eller partner', 'Full behörighet'], ['barn', 'Barn', 'Styr sitt eget rum'], ['gast', 'Gäst eller familj', 'Tidsbegränsad tillgång']];
 
   return (
@@ -236,7 +229,7 @@ export function Valkommen() {
       {step === 2 && (
         <div className="in valk-steg gap">
           <h1 className="valk-h2">Bor du med någon?</h1>
-          <span className="rad-sub stor">De får egen inloggning med BankID. Barn får en enklare vy.</span>
+          <span className="rad-sub stor">De får en egen inloggning. Du skickar en länk från Konto i nästa steg.</span>
           {invs.map(([k, name, sub]) => (
             <button key={k} className={'bjudin tryck' + (inv[k] ? ' is-on' : '')} aria-pressed={inv[k]} onClick={() => setInv({ ...inv, [k]: !inv[k] })}>
               <span className="rad-text"><span className="rad-titel">{name}</span><span className="rad-sub">{sub}</span></span>
@@ -244,7 +237,7 @@ export function Valkommen() {
             </button>
           ))}
           <div className="flex1" />
-          <button className="knapp-stor tryck" onClick={next}>{antal ? `Skicka ${antal} ${antal === 1 ? 'inbjudan' : 'inbjudningar'}` : 'Hoppa över'}</button>
+          <button className="knapp-stor tryck" onClick={next}>{antal ? 'Fortsätt' : 'Hoppa över'}</button>
         </div>
       )}
 
@@ -256,8 +249,8 @@ export function Valkommen() {
             <span className="sammanfattning-text">
               Väckning {wake}{pref.sol ? ' med mjukt ljus' : ''}<br />
               Komfort {fmtTemp(temp)} i alla rum<br />
-              {pref.borta ? 'Borta-läge när sista går' : 'Borta-läge manuellt'}{pref.natt ? ' · Godnatt kl 23' : ''}<br />
-              Golvvärmen och laddningen följer elpriset
+              {pref.borta ? 'Borta låser dörren' : 'Borta-läge manuellt'}{pref.natt ? ' · Godnatt kl 23' : ''}<br />
+              Smart laddning och Eko-värme följer elpriset{antal ? <><br />Sedan: skicka inbjudan från Konto</> : null}
             </span>
           </div>
           <button className="knapp-stor tryck" onClick={done}>Öppna mitt hem</button>

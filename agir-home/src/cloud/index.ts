@@ -4,7 +4,7 @@
  */
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
-import { getState, patchApp, setAlertForwarder, subscribeApp, type AppState } from '../state/store';
+import { claimRunner, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
@@ -12,6 +12,26 @@ export const sb = createClient(URL_, KEY, { auth: { persistSession: true, storag
 export const PUSH_URL = `${URL_}/functions/v1/agir-push`;
 export const TURN_URL = `${URL_}/functions/v1/agir-turn`;
 export const PUBLIC_KEY = KEY;
+
+/* ---------- inbjudningslänk ---------- */
+
+const INBJUDAN = 'agir.inbjudan';
+// Öppnades appen från en inbjudningslänk (…?kod=ABC123) sparas koden tills personen loggat in och gått med.
+try { const k = new URLSearchParams(location.search).get('kod'); if (k && /^[0-9A-F]{6}$/i.test(k)) localStorage.setItem(INBJUDAN, k.toUpperCase()); } catch { /* ingen lagring */ }
+export const sparadInbjudan = () => { try { return localStorage.getItem(INBJUDAN); } catch { return null; } };
+const glomInbjudan = () => { try { localStorage.removeItem(INBJUDAN); } catch { /* ingen lagring */ } };
+/** Länken som delas: öppnar Konto med koden ifylld. */
+export function inbjudningslank(code: string) {
+  return import.meta.env.VITE_ROUTER === 'hash' ? `${location.origin}${location.pathname}?kod=${code}#konto` : `${location.origin}/konto?kod=${code}`;
+}
+/** Delar länken med telefonens delameny, eller kopierar den. */
+export async function delaInbjudan(hem: string, code: string) {
+  const url = inbjudningslank(code);
+  const text = `Gå med i ${hem} i Agir Home. Öppna länken, logga in och tryck Gå med. Koden är ${code}.`;
+  if (navigator.share) { try { await navigator.share({ title: 'Agir Home', text, url }); return 'delad'; } catch { return 'avbruten'; } }
+  await navigator.clipboard.writeText(`${text} ${url}`);
+  return 'kopierad';
+}
 
 export interface Household { id: string; name: string; invite_code: string; role: string }
 export interface Member { user_id: string; role: string; display_name: string }
@@ -35,7 +55,7 @@ export function useCloud() {
 }
 
 /** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera'];
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName'];
 const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
 const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop']);
@@ -82,6 +102,7 @@ export async function joinHousehold(code: string) {
   const { error } = await sb.rpc('join_household', { p_code: code, p_display_name: getState().ownerName });
   if (error) throw new Error(swe(error.message));
   dirty = false; // den som går med tar hushållets inställningar
+  glomInbjudan();
   await loadHousehold(false);
 }
 export async function newInviteCode() {
@@ -141,9 +162,12 @@ let applying = false;
 function applyRemote(data: Record<string, unknown>) {
   const patch: Partial<AppState> = {};
   for (const k of SHARED) if (k in data && data[k] !== undefined && data[k] !== null) (patch as Record<string, unknown>)[k] = data[k];
+  const prevAlarm = getState().alarm;
   applying = true;
   patchApp(patch);
   applying = false;
+  // Larmet slogs på/av i en annan telefon: ge det riktiga larmet samma läge.
+  if (patch.alarm && patch.alarm !== prevAlarm) syncAlarmToDevices(patch.alarm);
   lastShared = sharedJson(getState());
   try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ }
 }
@@ -191,6 +215,9 @@ async function startSync(seed: boolean) {
   const { data: ph } = await sb.from('room_photos').select('room, data').eq('household_id', hh);
   if (seed || !(ph ?? []).length) { lastPhotos = {}; await pushPhotos(); } else applyPhotos(ph ?? [], true);
   lastShared = sharedJson(getState());
+  setSharedHome(true);
+  // Ingen telefon kör automationerna än: den här tar det.
+  if (!getState().runner) claimRunner();
   setC({ synced: Date.now() });
 
   channel = sb.channel(`hem-${hh}`)
@@ -208,6 +235,7 @@ async function startSync(seed: boolean) {
 
 function stopSync() {
   live = false;
+  setSharedHome(false);
   if (channel) { void sb.removeChannel(channel); channel = null; }
 }
 

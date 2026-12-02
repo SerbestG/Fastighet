@@ -1,3 +1,4 @@
+import { useCloud } from '../cloud';
 import { Header, Link } from '../components/ui';
 import { HOME } from '../home/model';
 import { Logo } from '../components/Logo';
@@ -9,6 +10,7 @@ interface Tile { to: string; label: string; big: string; sub: string; rgb: strin
 
 export function Meny() {
   const s = useApp((x) => x);
+  const cloud = useCloud();
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
   const locked = lock ? s.devices[lock.id]?.on : true;
@@ -38,7 +40,7 @@ export function Meny() {
 
       <Link to="/konto" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
         <span className="hushall-ava" aria-hidden="true">{HOME.short.slice(0, 2).toUpperCase()}</span>
-        <span className="hushall-text"><span className="hushall-namn">{HOME.name}</span><span className="rad-sub">Ägare · {s.members.length} {s.members.length === 1 ? 'person' : 'personer'}</span></span>
+        <span className="hushall-text"><span className="hushall-namn">{HOME.name}</span><span className="rad-sub">{cloud.household ? `${({ agare: 'Ägare', vuxen: 'Vuxen', barn: 'Barn', gast: 'Gäst' } as Record<string, string>)[cloud.household.role] ?? 'Medlem'} · ${cloud.members.length} ${cloud.members.length === 1 ? 'person' : 'personer'}` : 'Inte delat än · logga in under Konto'}</span></span>
         <span className="avatarer" aria-hidden="true">{s.members.map((m) => <span key={m.id} style={{ background: m.color }} />)}</span>
       </Link>
 

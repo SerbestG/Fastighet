@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { go } from '../router';
 import { AgirTip, Chip, Done, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation, togglePerm,
+  addAutomation, allPlacements, claimRunner, getState, PHONE_ID, deleteScene, dismiss, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation, togglePerm,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
@@ -17,6 +18,17 @@ import { loadHAConfig } from '../devices';
 
 /* ---------------- Automationer ---------------- */
 
+/** Nästa tidsstyrda automation idag, t.ex. "Godnatt 23:00". */
+function nasta(s: ReturnType<typeof getState>) {
+  const now = new Date(), hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const tider = s.automations.filter((a) => a.on).map((a) => {
+    const w = a.when ?? ({ a1: 'time:23:00', a5: 'sun' } as Record<string, string>)[a.id];
+    const t = w?.startsWith('time:') ? w.slice(5) : w === 'sun' ? sunTime('sunset') : null;
+    return t ? { namn: a.name, t } : null;
+  }).filter((x): x is { namn: string; t: string } => !!x).sort((a, b) => ((a.t > hm ? '' : '~') + a.t).localeCompare((b.t > hm ? '' : '~') + b.t));
+  return tider[0] ? `${tider[0].namn} ${tider[0].t}` : '';
+}
+
 const WHEN = { hem: 'Jag kommer hem', klocka: 'Kl 07:00', dorr: 'Dörren låses upp', sol: 'Solnedgång', pris: 'Billig el' } as const;
 const WHEN_RULE: Record<keyof typeof WHEN, string> = { hem: 'home', klocka: 'time:07:00', dorr: 'door', sol: 'sun', pris: 'cheap' };
 const DO = { hall: 'Tänd i entrén', varme: 'Höj värmen', pers: 'Persienner ner', musik: 'Spela musik', las: 'Lås dörren' } as const;
@@ -25,21 +37,17 @@ export function Automationer() {
   const s = useApp((x) => x);
   const [when, setWhen] = useState<keyof typeof WHEN>('hem');
   const [dos, setDos] = useState<(keyof typeof DO)[]>(['hall', 'varme']);
-  const [tip, setTip] = useState<'ja' | null>(null);
-  const tipOpen = !s.dismissed.includes('tip-kaffe') && tip === null;
+  const cloud = useCloud();
   const aktiva = s.automations.filter((a) => a.on).length;
   const kan = dos.length > 0;
   return (
     <div className="skarm lista-skarm">
-      <Header title="Automationer" status={`${aktiva} aktiva · nästa: Godnatt 23:00`} />
+      <Header title="Automationer" status={`${aktiva} aktiva${nasta(s) ? ` · nästa: ${nasta(s)}` : ''}`} />
       <div className="mellan" />
-      {tipOpen && (
-        <AgirTip label="Agir har sett ett mönster" text="Ni stänger av kaffebryggaren varje vardag runt 07:45. Ska jag göra det automatiskt när sista personen går?"
-          yes="Skapa automation" no="Inte nu"
-          onYes={() => { addAutomation('Kaffebryggaren av', 'När ni går (Borta)', 'leave', ['plug-off:p2']); setTip('ja'); dismiss('tip-kaffe'); }}
-          onNo={() => dismiss('tip-kaffe')} />
-      )}
-      {tip === 'ja' && <Done>Klart. Kaffebryggaren stängs av när ni går.</Done>}
+      <p className="fotnot">{cloud.household
+        ? s.runner === PHONE_ID ? 'Den här telefonen kör hushållets automationer och scheman medan Agir Home är öppen.'
+          : <>Automationerna körs av {s.runnerName || 'en annan telefon'} medan appen är öppen där. <button className="textknapp" onClick={() => { claimRunner(); toast('Den här telefonen kör nu automationerna.'); }}>Kör här i stället</button></>
+        : 'Automationerna körs i den här telefonen medan Agir Home är öppen. Med Agir Hub körs de dygnet runt.'}</p>
 
       <div className="kort ny-auto">
         <span className="ny-auto-titel">Ny automation</span>
@@ -92,7 +100,6 @@ export function Hushallet() {
   const s = useApp((x) => x);
   const [selRaw, setSel] = useState(() => s.members[0]?.id ?? 'du');
   const sel = s.members.some((x) => x.id === selRaw) ? selRaw : s.members[0]?.id ?? 'du';
-  const [invited, setInvited] = useState(false);
   const extended = s.dismissed.includes('tip-mormor-ja');
   const tipOpen = !s.dismissed.includes('tip-mormor');
   const m = s.members.find((x) => x.id === sel) ?? s.members[0];
@@ -109,9 +116,9 @@ export function Hushallet() {
             <span className="medlem-roll">{x.id === 'gast' && extended ? 't.o.m. nästa sön' : x.role}</span>
           </button>
         ))}
-        <button className="medlem tryck bjud" onClick={() => { setInvited(true); toast('Inbjudan skickad. Den gäller i 48 timmar.'); }}>
+        <button className="medlem tryck bjud" onClick={() => go('/konto')}>
           <span className="medlem-ava plus"><Icon name="plus" size={22} stroke={2} /></span>
-          <span className="medlem-namn">{invited ? 'Skickad' : 'Bjud in'}</span>
+          <span className="medlem-namn">Bjud in</span>
         </button>
       </div>
       {tipOpen && (
@@ -196,7 +203,7 @@ export function Installningar() {
     ['/anslut', 'home', 'Home Assistant', ha ? `Ansluten · ${Object.keys(ha.map).length} riktiga enheter` : 'Koppla in riktiga enheter'],
     ['/sortiment', 'spark', 'Agir-sortimentet', 'Dimrar, reläer, LED, sensorer · boka elektriker'],
     ['/enheter', 'hub', 'Agir Hub', `${s.source || 'Demo-läge'} · fungerar även utan internet`],
-    ['/installningar', 'shield', 'Integritet', 'All data i EU · kameror och röst lokalt'],
+    ['/integritet', 'shield', 'Integritet', 'Vad som sparas, var och hur länge'],
   ];
   const notes: [string, string, string, boolean?][] = [
     ['lacka', 'Vattenläcka', 'Alltid på', true], ['las', 'Dörren lämnas olåst', 'Efter 10 minuter'], ['larm', 'Larmet går', 'Till alla vuxna'],

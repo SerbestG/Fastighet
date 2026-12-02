@@ -6,7 +6,9 @@ import { join } from 'node:path';
 const dir = 'dist-artifact';
 const assets = join(dir, 'assets');
 const files = readdirSync(assets);
-const js = files.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(assets, f), 'utf8')).join('\n');
+// Bara huvudfilen. Småbitar som importerar den (t.ex. Supabase reserv för ws, som aldrig används i webbläsaren) skulle
+// försöka hämta en fil som inte finns i den inbakade sidan.
+const js = files.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(assets, f), 'utf8')).filter((c) => !/^import\{[^}]*\}from"\.\/index-/.test(c)).join('\n');
 let css = files.filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(assets, f), 'utf8')).join('\n');
 
 // Bara woff2 (alla moderna webbläsare); woff-reserverna tas bort.

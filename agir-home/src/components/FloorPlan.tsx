@@ -37,7 +37,7 @@ export function roomStats(s: AppState, roomId: string) {
   const lamps = dv.filter((p) => isLightLike(p));
   const lit = lamps.filter((p) => s.devices[p.id]?.on).length;
   const heat = dv.find((p) => p.kind === 'heat');
-  const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].value) : null;
+  const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
   return { dv, lamps, lit, heat, temp };
 }
 
