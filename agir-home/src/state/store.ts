@@ -81,6 +81,8 @@ export interface AppState {
   /** Golvvärme som Agir sänkt för att elen är dyr: id → börvärdet innan. */
   ecoSank: Record<string, number>;
   runnerName: string;
+  /** Har telefonen som kör automationerna riktiga enheter? */
+  runnerRiktig: boolean;
   /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
   hubSeen: number;
   /** Kartan till Home Assistant (Agir-id → entitet), delad så att Agir Hub vet vilka enheter som är riktiga. */
@@ -131,6 +133,7 @@ const DEFAULT: AppState = {
   tema: 'auto',
   simulera: false,
   runner: null,
+  runnerRiktig: false,
   hubSeen: 0,
   haMap: {},
   ecoSank: {},
@@ -141,7 +144,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'hubSeen', 'haMap', 'ecoSank'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'hubSeen', 'haMap', 'ecoSank'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -213,15 +216,36 @@ export const setSharedHome = (on: boolean) => { sharedHome = on; };
 /** Utan hushåll kör varje telefon sitt eget hem. I ett hushåll kör bara en telefon automationer, scheman och varningar. */
 export const hubLever = (s: AppState = state) => s.runner === 'hub' && Date.now() - s.hubSeen < 15 * 60000;
 /** Hubben kör allt så länge den lever. Har den tystnat tar telefonerna över tills den är tillbaka. */
-export const runsHere = () => !sharedHome || !state.runner || state.runner === PHONE_ID || (state.runner === 'hub' && !hubLever());
+export const runsHere = () => !sharedHome || !state.runner || state.runner === PHONE_ID;
+/** Har den här telefonen riktiga enheter (Home Assistant)? Bara då är den en bra kandidat att köra hushållets automationer. */
+export const riktigtHem = () => adapter.label !== 'Demo-läge · låtsasenheter';
+/**
+ * Vem ska köra automationerna? Ingen kör, eller den som kör har bara låtsasenheter medan den här telefonen har riktiga,
+ * eller hubben har tystnat: då tar den här telefonen över (med riktiga enheter först). Annars ändras ingenting.
+ */
+export function valjKorare() {
+  if (!sharedHome) return;
+  const r = state.runner;
+  if (!r) { claimRunner(); return; }
+  if (r === PHONE_ID) return;
+  if (r === 'hub') { if (!hubLever() && riktigtHem()) claimRunner(); return; }
+  if (!state.runnerRiktig && riktigtHem()) claimRunner();
+}
 /** Låtsasenhet (demo) – visas så i appen och styr inget riktigt. */
 export const isDemoDevice = (id: string) => adapter.isDemo?.(id) ?? false;
 /* ---------- behörigheter (från household_members.perms i molnet) ---------- */
 
 type Perms = Partial<Record<PermKey, boolean>>;
-let me: { role: string; perms: Perms } | null = null;
+// Senast kända roll sparas, så att en begränsad medlem inte har fulla rättigheter medan appen startar eller är offline.
+let me: { role: string; perms: Perms } | null = (() => { try { return JSON.parse(localStorage.getItem('agir.mig') ?? 'null'); } catch { return null; } })();
 /** Molnet säger vilken roll och vilka behörigheter den inloggade har i hushållet. null = inget hushåll. */
-export const setMe = (m: typeof me) => { me = m; subs.forEach((f) => f()); };
+export const setMe = (m: typeof me) => {
+  me = m;
+  try { if (m) localStorage.setItem('agir.mig', JSON.stringify(m)); else localStorage.removeItem('agir.mig'); } catch { /* ingen lagring */ }
+  subs.forEach((f) => f());
+};
+/** Vuxna och ägaren får skapa och köra automationer för hand. Barn och gäster får inte (de skulle kunna gå runt sina behörigheter). */
+export const fullBehorighet = () => !me || me.role === 'agare' || me.role === 'vuxen';
 export const getMe = () => me;
 let system = 0;
 /** Kör något som Agir (automation, schema, timer) – då gäller inte den inloggades behörigheter. */
@@ -232,7 +256,10 @@ export function can(key: PermKey) {
   if (system || !me || me.role === 'agare') return true;
   return me.perms[key] !== false;
 }
-function nej(key: PermKey) { toast(`Du har inte behörighet att ${PERM_LABEL[key]}. Ägaren kan ändra det under Behörigheter.`); return false; }
+let nekad: string | null = null;
+/** Senaste nekade åtgärden (för Agir-chatten), töms när den läses. */
+export const taNekad = () => { const n = nekad; nekad = null; return n; };
+function nej(key: PermKey) { nekad = `Du har inte behörighet att ${PERM_LABEL[key]}. Ägaren kan ändra det under Behörigheter.`; toast(nekad); return false; }
 function tillats(id: string, patch: Partial<DeviceState>) {
   const p = placement(id);
   if (!p) return true;
@@ -240,7 +267,7 @@ function tillats(id: string, patch: Partial<DeviceState>) {
   return !key || can(key) || nej(key);
 }
 
-export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.ownerName || 'Den här telefonen' });
+export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.ownerName || 'Den här telefonen', runnerRiktig: riktigtHem() });
 
 /* ---------- enhetskälla ---------- */
 
@@ -250,7 +277,10 @@ export async function boot() {
   adapter.subscribe((e) => asSystem(() => {
     if (e.type === 'device') {
       const before = state.devices[e.id];
-      set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id] } } }));
+      // Timern finns bara i appen – behåll den när enheten skickar sitt nya läge.
+      set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id], ...(s.timers[e.id] ? { timerUntil: s.timers[e.id] } : {}) } } }));
+      // En riktig knapp trycktes: gör det som är kopplat till den (en gång, av den som kör hushållet).
+      if (placement(e.id)?.kind === 'button' && e.state.lastPress && before?.lastPress && e.state.lastPress !== before.lastPress && runsHere()) pressButtonAs(e.id, e.state.press ?? 'single');
       if (e.state.lastMotion && e.state.lastMotion !== before?.lastMotion) onMotion(e.id, adapter.isDemo?.(e.id) ?? false);
       // Låstes dörren upp utanför appen (nyckel, knappsats, Home Assistant) låser Agir ändå igen efter två minuter.
       if (e.source === 'device' && placement(e.id)?.kind === 'lock' && before?.on && !e.state.on && !state.autoLockAt && runsHere()) {
@@ -284,6 +314,15 @@ export async function boot() {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeTimers(); });
   } catch {
     set({ ready: true, online: false, source: adapter.label });
+    // Bara Home Assistant och den svarade inte: försök igen tills den gör det.
+    const igen = (ms: number) => window.setTimeout(async () => {
+      try {
+        const snap = await adapter.connect();
+        set((s) => ({ online: true, devices: { ...s.devices, ...snap.devices }, alarm: snap.alarm }));
+        resumeTimers();
+      } catch { igen(Math.min(120000, ms * 2)); }
+    }, ms);
+    igen(5000);
   }
 }
 
@@ -399,11 +438,28 @@ function onMotion(id: string, demo = false) {
   }, Math.max(1, d.value) * 60000));
 }
 
+/* Påminnelser om fönster, valda i fönstrets ark. Gäller medan appen är öppen i den här telefonen. */
+const fonsterVakt = new Set<string>();
+/** En påminnelse man själv bett om: visas alltid, oavsett notisinställningar. */
+function paminn(title: string, body: string) {
+  toast(`${title}. ${body}`);
+  void showNotify('agir', title, body, { url: '/klimat', force: true });
+}
+export function paminnFonster(id: string, nar: 'om15' | 'oppnas') {
+  const p = placement(id);
+  if (!p) return;
+  if (nar === 'oppnas') { fonsterVakt.add(id); return; }
+  window.setTimeout(() => {
+    if (state.devices[id] && !state.devices[id].on) paminn(`${p.name} står fortfarande öppet`, `${roomById(p.room)?.name ?? ''} · du bad mig påminna dig.`);
+  }, 15 * 60000);
+}
+
 /** Fönster/dörr öppnas: larma om skalskyddet är på, och pausa värmen i rummet tills det stängs. */
 const heatPaused = new Map<string, { id: string; mode: DeviceState['mode'] }[]>();
 function onWindow(id: string, open: boolean) {
   const p = placement(id);
   if (!p) return;
+  if (open && fonsterVakt.delete(id)) paminn(`${p.name} öppnades`, `${roomById(p.room)?.name ?? ''} · du bad mig säga till.`);
   if (open && (state.alarm === 'perimeter' || state.alarm === 'full') && !(adapter.isDemo?.(id) ?? false)) larma(p.room, `${p.name} öppnades`);
   if (!runsHere()) return;
   const heat = allPlacements().filter((x) => x.room === p.room && x.kind === 'heat');
@@ -596,6 +652,8 @@ export function runAutomation(a: Automation, reason = '') {
 
 /** Kör alla aktiva automationer som har en viss händelse som "När". */
 export function trigger(event: string) {
+  // Dörr och läcka märker hubben (eller telefonen som kör) själv – annars körs de en gång per telefon.
+  if ((event === 'door' || event === 'leak') && !runsHere()) return;
   state.automations.filter((a) => a.on && rule(a)?.when === event).forEach((a) => runAutomation(a));
 }
 
@@ -615,7 +673,8 @@ export const setForslagKalla = (f: typeof forslagKalla) => { forslagKalla = f; }
 
 /* ---------- energi: laddning och värme efter elpriset ---------- */
 
-let wasCheap = false;
+// null = precis startad: "Billig el" ska inte köras bara för att appen öppnades mitt i en billig period.
+let wasCheap: boolean | null = null;
 let prisNotisDag = '';
 /** Dyrt = bland dygnets 25 % dyraste timmar och över 1 kr/kWh. */
 export function dyrNu() {
@@ -647,6 +706,8 @@ function tickEnergy(now: Date) {
   for (const h of P.filter((p) => p.kind === 'heat')) {
     const d = state.devices[h.id];
     if (!d) continue;
+    // Har någon ändrat temperaturen sedan Agir sänkte den gäller den nya – återställ inte till det gamla.
+    if (h.id in sank && Math.abs(d.value - (sank[h.id] - 1)) > 0.01) { delete sank[h.id]; changed = true; continue; }
     const lowered = h.id in sank;
     if (dyr && d.mode === 'eco' && d.on && !lowered) { sank[h.id] = d.value; changed = true; setDevice(h.id, { value: d.value - 1 }, true); }
     else if (lowered && (!dyr || d.mode !== 'eco')) { const base = sank[h.id]; delete sank[h.id]; changed = true; if (d.mode === 'eco') setDevice(h.id, { value: base }, true); }
@@ -661,7 +722,7 @@ function tickEnergy(now: Date) {
     prisNotisDag = dag;
     void notify('pris', 'Elen är dyr just nu', `${String(priceHours().today[now.getHours()].toFixed(2)).replace('.', ',')} kr/kWh. Tvätt och disk kan vänta till ${cheapestWindow().label}.`, '/energi');
   }
-  const started = cheapNow && !wasCheap;
+  const started = cheapNow && wasCheap === false;
   wasCheap = cheapNow;
   return started;
 }
@@ -671,6 +732,7 @@ function tick() {
   const now = new Date();
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const sun = hm === sunTime('sunset', now);
+  valjKorare();
   if (!runsHere()) return;
   tickSchedules(now);
   tickSimulation(now);
@@ -768,11 +830,17 @@ function fadeStep(sc: Schedule, now: Date) {
 
 function tickSchedules(now: Date) {
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const idag = now.getDay(), igar = (idag + 6) % 7;
   for (const sc of state.schedules) {
-    if (!sc.on || !sc.days.includes(now.getDay())) continue;
-    if (sc.fade) fadeStep(sc, now);
-    if (resolveAt(sc.start, now) === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
-    if (sc.stop && resolveAt(sc.stop, now) === hm && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
+    if (!sc.on) continue;
+    const start = resolveAt(sc.start, now), stop = sc.stop ? resolveAt(sc.stop, now) : null;
+    if (sc.days.includes(idag)) {
+      if (sc.fade) fadeStep(sc, now);
+      if (start === hm && !(sc.lastStart && Date.now() - sc.lastStart < 90000)) runSchedule(sc, 'start');
+    }
+    // Slutar schemat efter midnatt (t.ex. 22:00–01:00) hör släckningen till gårdagens dag.
+    const stopDag = stop && start && stop < start ? igar : idag;
+    if (stop === hm && sc.days.includes(stopDag) && !(sc.lastStop && Date.now() - sc.lastStop < 90000)) runSchedule(sc, 'stop');
   }
 }
 

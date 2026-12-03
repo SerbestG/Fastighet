@@ -38,6 +38,7 @@ const ALARM_ENTITY = 'alarm_control_panel.hemmet';
 
 interface HAState { entity_id: string; state: string; attributes: Record<string, unknown>; last_changed: string }
 
+const OKAND = new Set(['unavailable', 'unknown']);
 const TONE_K = { warm: 2700, neutral: 3500, cool: 5000 } as const;
 
 export class HomeAssistantAdapter implements DeviceAdapter {
@@ -68,7 +69,8 @@ export class HomeAssistantAdapter implements DeviceAdapter {
     let alarm: AlarmMode = 'off';
     for (const s of all) {
       const id = this.byEntity.get(s.entity_id);
-      if (id) devices[id] = this.toState(id, s);
+      // Enheter som tappat kontakten (tomt batteri, utom räckhåll) är inte "öppna" eller "olåsta" – hoppa över dem.
+      if (id && !OKAND.has(s.state)) devices[id] = this.toState(id, s);
       if (s.entity_id === (this.map.alarm ?? ALARM_ENTITY)) alarm = toAlarm(s.state);
     }
     this.openSocket();
@@ -81,7 +83,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
       if (!res.ok) return;
       for (const s of (await res.json()) as HAState[]) {
         const id = this.byEntity.get(s.entity_id);
-        if (id) this.emit({ type: 'device', id, state: this.toState(id, s), source: 'device' });
+        if (id && !OKAND.has(s.state)) this.emit({ type: 'device', id, state: this.toState(id, s), source: 'device' });
       }
     } catch { /* nästa återanslutning försöker igen */ }
   }
@@ -122,8 +124,9 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         if (patch.mode === 'off' || patch.on === false) return call('climate', 'set_hvac_mode', { hvac_mode: 'off' });
         // Slå på värmen igen innan läge eller temperatur ändras – annars förblir zonen avstängd.
         if (patch.on === true || patch.mode) await call('climate', 'set_hvac_mode', { hvac_mode: 'heat' });
-        if (patch.mode) await call('climate', 'set_preset_mode', { preset_mode: patch.mode === 'eco' ? 'eco' : 'comfort' });
-        if (patch.value !== undefined) return call('climate', 'set_temperature', { temperature: patch.value });
+        // Temperaturen först – alla termostater har inte förinställningar (eco/comfort), och då ska bara läget strunta i det.
+        if (patch.value !== undefined) await call('climate', 'set_temperature', { temperature: patch.value });
+        if (patch.mode) await call('climate', 'set_preset_mode', { preset_mode: patch.mode === 'eco' ? 'eco' : 'comfort' }).catch(() => {});
         return;
       case 'lock':
         if (patch.on === undefined) return;
@@ -195,7 +198,7 @@ export class HomeAssistantAdapter implements DeviceAdapter {
         if (!ns) return;
         if (ns.entity_id === (this.map.alarm ?? ALARM_ENTITY)) { this.emit({ type: 'alarm', mode: toAlarm(ns.state) }); return; }
         const id = this.byEntity.get(ns.entity_id);
-        if (id) this.emit({ type: 'device', id, state: this.toState(id, ns), source: 'device' });
+        if (id && !OKAND.has(ns.state)) this.emit({ type: 'device', id, state: this.toState(id, ns), source: 'device' });
       }
     };
     ws.onclose = () => {
@@ -213,7 +216,12 @@ export class HomeAssistantAdapter implements DeviceAdapter {
     switch (kind) {
       case 'relay': return { on: s.state === 'on', value: 0, changedAt };
       case 'motion': return { on: true, value: 2, lastMotion: s.state === 'on' ? Date.now() : undefined, changedAt };
-      case 'button': return { on: true, value: 0, mode: 'toggle', changedAt };
+      // Knappar i Home Assistant är event-entiteter: tillståndet är tidpunkten för senaste trycket.
+      case 'button': {
+        const t = Date.parse(s.state);
+        const typ = String(a.event_type ?? '');
+        return { on: true, value: 0, changedAt, lastPress: Number.isNaN(t) ? undefined : t, press: /double|2/.test(typ) ? 'double' : /long|hold/.test(typ) ? 'long' : 'single' };
+      }
       case 'plug':
         if (s.entity_id.startsWith('switch.')) return { on: s.state === 'on', value: 0, power: Number(a.current_power_w ?? 0) / 1000, changedAt };
       // eslint-disable-next-line no-fallthrough

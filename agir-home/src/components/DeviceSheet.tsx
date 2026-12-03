@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
-import { actionLabel, allPlacements, can, buttonBinding, placement, setDevice, useApp } from '../state/store';
+import { actionLabel, allPlacements, can, isDemoDevice, paminnFonster, buttonBinding, placement, setDevice, useApp } from '../state/store';
 import { go } from '../router';
 import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
@@ -216,13 +216,13 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
     action = 'Öppna livebild';
     run = () => setLive(true);
   } else if (p.kind === 'leak') {
-    status = d.alert ? 'Vatten upptäckt!' : d.on ? `Torrt. Inga läckor. Batteri ${d.battery ?? 90} %.` : 'Vattnet är avstängt.';
+    status = d.alert ? 'Vatten upptäckt!' : d.on ? `Torrt. Inga läckor.${typeof d.battery === 'number' && !isDemoDevice(p.id) ? ` Batteri ${d.battery} %.` : ''}` : 'Vattnet är avstängt.';
     action = d.on ? 'Stäng vattnet' : 'Slå på vattnet';
     run = () => set({ on: !d.on, alert: false });
   } else if (p.kind === 'window') {
     status = d.on ? 'Stängt.' : `Öppet${since ? ` sedan ${since}` : ''}.${allPlacements(s).some((x) => x.room === p.room && x.kind === 'heat') ? ' Golvvärmen i rummet pausas tills det stängs.' : ''}`;
     action = d.on ? 'Påminn om det öppnas' : 'Påminn mig om 15 min';
-    run = () => toast(d.on ? 'Jag säger till om fönstret öppnas.' : `Jag påminner dig ${clock(Date.now() + 15 * 60000)}.`);
+    run = () => { paminnFonster(p.id, d.on ? 'oppnas' : 'om15'); toast(d.on ? 'Jag säger till om fönstret öppnas.' : `Jag påminner dig ${clock(Date.now() + 15 * 60000)} om det fortfarande står öppet.`); };
   }
 
   return (
@@ -259,13 +259,15 @@ function CameraLiveInner({ onClose, name, stream: haStream, startCam, autoPrata 
   const [prat, setPrat] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const tittare = useRef<Tittare | null>(null);
+  // Ett tillstånd (inte bara ref) så att livebilden startar så fort uppkopplingen är klar.
+  const [redo, setRedo] = useState(false);
 
   useEffect(() => { const t = window.setInterval(() => setTid(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   // Telefoner i hushållet som sänder just nu.
   useEffect(() => {
     if (!cloud.household) return;
     let stopp = false;
-    startTittare((k) => { if (!stopp) setKameror(k); }).then((t) => { if (stopp) t.stop(); else tittare.current = t; }).catch(() => setStatus('Kunde inte nå Agir-molnet.'));
+    startTittare((k) => { if (!stopp) setKameror(k); }).then((t) => { if (stopp) t.stop(); else { tittare.current = t; setRedo(true); } }).catch(() => setStatus('Kunde inte nå Agir-molnet.'));
     return () => { stopp = true; tittare.current?.stop(); tittare.current = null; };
   }, [cloud.household?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!vald && !haStream && kameror.length) setVald(kameror[0].camId); }, [kameror]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -280,7 +282,7 @@ function CameraLiveInner({ onClose, name, stream: haStream, startCam, autoPrata 
       if (st && autoPrata && !pratStartat) { pratStartat = true; void tittare.current?.prata(true).then((ok) => { if (ok) { setPrat(true); setLyssna(true); } }); }
       if (video.current) { video.current.srcObject = st; if (st) void video.current.play().catch(() => {}); }
     });
-  }, [vald, !!tittare.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vald, redo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kam = kameror.find((k) => k.camId === vald);
   const titel = vald === 'ha' ? name : kam?.name ?? name;

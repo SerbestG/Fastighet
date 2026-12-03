@@ -9,6 +9,7 @@ import { addDevice, addAutomation, allPlacements, getState, patchApp, setDevice,
 import { fmtTemp } from '../state/derived';
 import { go } from '../router';
 import { loadHAConfig } from '../devices';
+import { getCloud } from '../cloud';
 
 /* ---------------- Lägg till enhet ---------------- */
 
@@ -160,6 +161,12 @@ export function Valkommen() {
 
   const done = () => {
     const s = getState();
+    // Med i ett hushåll redan: spara bara det personliga, rör inte hushållets värme, väckning och automationer.
+    if (getCloud().household) {
+      patchApp({ onboarded: true, wake, ownerName: namn.trim().split(/\s+/)[0] ?? '' });
+      go(antal ? '/konto' : '/', { replace: true });
+      return;
+    }
     const heat = allPlacements(s).filter((p) => p.kind === 'heat' && s.devices[p.id]?.mode === 'comfort');
     setMany(Object.fromEntries(heat.map((h) => [h.id, { value: temp }])));
     // Väckningen är ett schema (sch-vakna): uppdatera det i stället för att lägga till en dubblett.

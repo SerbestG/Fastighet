@@ -12,7 +12,7 @@ import type { AlarmMode, DeviceState, DeviceStates } from '../src/devices/types'
 import { isLightLike, PLACEMENTS, roomById, type Placement } from '../src/home/model';
 import { HOME_SCENES, LIGHT_SCENES, type Scene } from '../src/home/scenes';
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 // Som Home Assistant-tillägg kommer inställningarna från /data/options.json och Home Assistant nås via Supervisor.
 const OPT: { hub_token?: string; map?: string; name?: string } = existsSync('/data/options.json') ? JSON.parse(readFileSync('/data/options.json', 'utf8')) : {};
@@ -46,6 +46,10 @@ interface Shared {
   place?: { lat: number; lon: number } | null; region?: string; comfort?: number; runner?: string | null;
   /** Agir-enhet → Home Assistant-entitet, delad från telefonen som kopplade Home Assistant. */
   haMap?: Record<string, string>;
+  /** Inställningar som bara finns i appen: laddläge, rörelsevaktens tid m.m. (Agir-id → del av enhetens läge). */
+  local?: Record<string, Partial<DeviceState>>;
+  buttons?: Record<string, { single: string; double: string; long: string }>;
+  simulera?: boolean;
 }
 let shared: Shared = {};
 interface Kod { id: string; label: string; code: string; slot: number; valid_until: string | null; status: string }
@@ -77,6 +81,10 @@ let ha!: HomeAssistantAdapter;
 let devices: DeviceStates = {};
 let alarm: AlarmMode = 'off';
 const real = (id: string) => id in MAP;
+/** Larmläget: från Home Assistants larmpanel om en är kopplad, annars det man valt i appen. */
+const larmLage = (): AlarmMode => ('alarm' in MAP ? alarm : (shared.alarm ?? 'off'));
+/** Hubben kör hushållet – annars har en telefon tagit över och då gör hubben ingenting (inga dubbla notiser). */
+const jagKor = () => !shared.runner || shared.runner === 'hub';
 
 async function set(id: string, patch: Partial<DeviceState>) {
   if (!real(id)) return;
@@ -87,31 +95,39 @@ const sceneById = (id: string) => [...(shared.customScenes ?? []), ...HOME_SCENE
 async function applyScene(sc: Scene) {
   const others = sc.offOthers ? Object.fromEntries(placements().filter((p) => isLightLike(p) && !(p.id in sc.patches)).map((p) => [p.id, { on: false }])) : {};
   await setMany({ ...others, ...sc.patches });
-  if (sc.alarm && sc.alarm !== alarm) { try { await ha.setAlarm(sc.alarm); alarm = sc.alarm; } catch { /* larm saknas */ } }
+  if (sc.alarm && sc.alarm !== larmLage() && 'alarm' in MAP) { try { await ha.setAlarm(sc.alarm); alarm = sc.alarm; } catch { /* larm saknas */ } }
   hand('agir', `Scenen ${sc.label} startade`, 'Av Agir Hub.');
 }
 
 /* ---------- elpris och sol ---------- */
 
-let prices: { day: string; hours: number[] } | null = null;
-async function priser() {
-  const d = new Date();
-  const key = d.toDateString();
-  if (prices?.day === key) return prices.hours;
+const prisCache = new Map<string, number[] | null>();
+async function dygnspris(d: Date) {
   const ymd = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const r = await fetch(`https://www.elprisetjustnu.se/api/v1/prices/${ymd}_${shared.region ?? 'SE3'}.json`);
-  if (!r.ok) return null;
+  const key = `${ymd}_${shared.region ?? 'SE3'}`;
+  if (prisCache.get(key)) return prisCache.get(key)!;
+  const r = await fetch(`https://www.elprisetjustnu.se/api/v1/prices/${key}.json`);
+  if (!r.ok) return null; // Morgondagens priser publiceras runt 13.
   const rows = await r.json() as { SEK_per_kWh: number; time_start: string }[];
   const sum = Array(24).fill(0), n = Array(24).fill(0);
   for (const x of rows) { const h = new Date(x.time_start).getHours(); sum[h] += x.SEK_per_kWh; n[h]++; }
-  prices = { day: key, hours: sum.map((v, h) => (n[h] ? v / n[h] : NaN)) };
-  return prices.hours;
+  const hours = sum.map((v, h) => (n[h] ? v / n[h] : NaN));
+  if (prisCache.size > 6) prisCache.clear();
+  prisCache.set(key, hours);
+  return hours;
 }
-/** Billigaste tre sammanhängande timmarna som återstår idag. */
-function billigNu(hours: number[], h0: number) {
-  let best = h0, bestAvg = Infinity;
-  for (let i = h0; i + 3 <= 24; i++) { const a = (hours[i] + hours[i + 1] + hours[i + 2]) / 3; if (a < bestAvg) { bestAvg = a; best = i; } }
-  return h0 >= best && h0 < best + 3;
+/**
+ * Är vi i de billigaste tre sammanhängande timmarna framåt (idag och i morgon när de finns)?
+ * Samma regel som appen, så att det inte spelar någon roll om hubben eller en telefon kör.
+ */
+function billigNu(idag: number[], imorgon: number[] | null, h0: number) {
+  const seq: number[] = [];
+  for (let h = h0; h < 24; h++) seq.push(idag[h]);
+  for (let h = 0; seq.length < 24; h++) seq.push(imorgon && !Number.isNaN(imorgon[h]) ? imorgon[h] : idag[h]);
+  const pris = seq.map((x, i) => (Number.isNaN(x) ? idag[(h0 + i) % 24] : x));
+  let best = 0, bestAvg = Infinity;
+  for (let i = 0; i + 3 <= pris.length; i++) { const a = (pris[i] + pris[i + 1] + pris[i + 2]) / 3; if (a < bestAvg - 1e-9) { bestAvg = a; best = i; } }
+  return best === 0;
 }
 function solTid(d: Date, rise: boolean) {
   const lat = shared.place?.lat ?? 59.33, lon = shared.place?.lon ?? 18.07, rad = Math.PI / 180;
@@ -171,13 +187,16 @@ async function trigger(event: string) {
 const larmSent = new Map<string, number>();
 let autoLock: NodeJS.Timeout | undefined;
 let unlockedSince: number | null = null, unlockedSent = false;
+const motionLit = new Map<string, string[]>();
+const motionOff = new Map<string, NodeJS.Timeout>();
+const heatPaused = new Map<string, { id: string; mode: DeviceState['mode'] }[]>();
 const lyssna = () => ha.subscribe((e) => {
   if (e.type === 'alarm') { alarm = e.mode; return; }
   if (e.type !== 'device') return;
   const before = devices[e.id];
   devices[e.id] = { ...before, ...e.state };
   const p = placement(e.id);
-  if (!p) return;
+  if (!p || !jagKor()) return;
   const rum = (roomById(p.room)?.name ?? '').toLowerCase();
   if (p.kind === 'leak' && e.state.alert && !before?.alert) {
     void trigger('leak');
@@ -190,8 +209,15 @@ const lyssna = () => ha.subscribe((e) => {
     hand('sak', 'Larmet går', `${vad} i ${rum} medan huset är larmat.`);
     void push('larm', 'Larmet går', `${vad} i ${rum} medan huset är larmat.`, '/sakerhet');
   };
-  if (p.kind === 'motion' && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion && alarm === 'full') larma('Rörelse');
-  if (p.kind === 'window' && before && before.on && !e.state.on && alarm !== 'off') larma(`${p.name} öppnades`);
+  const rorelse = p.kind === 'motion' && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion;
+  if (rorelse && larmLage() === 'full') larma('Rörelse');
+  if (rorelse) void tandVidRorelse(p.id, p.room, e.state.lux);
+  if (p.kind === 'window' && before && before.on !== e.state.on) {
+    if (!e.state.on && larmLage() !== 'off') larma(`${p.name} öppnades`);
+    void fonsterVarme(p.room, p.name, !e.state.on);
+  }
+  // En riktig knapp trycktes.
+  if (p.kind === 'button' && e.state.lastPress && before?.lastPress && e.state.lastPress !== before.lastPress) void tryck(p.id, p.room, e.state.press ?? 'single');
   if (p.kind === 'lock' && before?.on && !e.state.on) {
     void trigger('door');
     clearTimeout(autoLock);
@@ -199,18 +225,104 @@ const lyssna = () => ha.subscribe((e) => {
   }
 });
 
+/** Rörelsevakten: tänd rummet när det är mörkt och alla lampor är släckta, släck efter vald tid utan rörelse. */
+async function tandVidRorelse(id: string, room: string, lux?: number) {
+  const inst = shared.local?.[id] ?? {};
+  if (inst.on === false) return;
+  const h = new Date().getHours();
+  const dark = h >= 16 || h < 8 || (lux ?? 100) < 20;
+  const lampor = placements().filter((x) => x.room === room && isLightLike(x) && real(x.id));
+  if (dark && lampor.length && lampor.every((l) => !devices[l.id]?.on)) {
+    const natt = h >= 23 || h < 6;
+    await setMany(Object.fromEntries(lampor.map((l) => [l.id, { on: true, value: natt ? 8 : 70 }])));
+    motionLit.set(room, lampor.map((l) => l.id));
+  }
+  const lit = motionLit.get(room);
+  if (!lit) return;
+  clearTimeout(motionOff.get(room));
+  motionOff.set(room, setTimeout(() => { void setMany(Object.fromEntries(lit.map((l) => [l, { on: false }]))); motionLit.delete(room); }, Math.max(1, Number(inst.value ?? 2)) * 60000));
+}
+/** Fönster öppet: pausa golvvärmen i rummet tills det stängs. */
+async function fonsterVarme(room: string, namn: string, open: boolean) {
+  const heat = placements().filter((x) => x.room === room && x.kind === 'heat' && real(x.id));
+  if (open) {
+    const on = heat.filter((h) => devices[h.id]?.on && devices[h.id]?.mode !== 'off');
+    if (!on.length || heatPaused.has(room)) return;
+    heatPaused.set(room, on.map((h) => ({ id: h.id, mode: devices[h.id]?.mode })));
+    await setMany(Object.fromEntries(on.map((h) => [h.id, { mode: 'off' as const }])));
+    hand('energi', `Värmen pausad i ${roomById(room)?.def ?? ''}`, `${namn} är öppet.`);
+  } else {
+    const was = heatPaused.get(room);
+    if (!was) return;
+    heatPaused.delete(room);
+    await setMany(Object.fromEntries(was.map((h) => [h.id, { mode: h.mode ?? ('comfort' as const) }])));
+    hand('energi', `Värmen på igen i ${roomById(room)?.def ?? ''}`, `${namn} stängdes.`);
+  }
+}
+/** Ett tryck på en trådlös knapp: det som är kopplat i appen (Knappar). */
+async function tryck(id: string, room: string, press: 'single' | 'double' | 'long') {
+  const a = shared.buttons?.[id]?.[press] ?? (press === 'single' ? 'toggle' : '');
+  if (!a) return;
+  if (a === 'toggle') {
+    const lampor = placements().filter((x) => x.room === room && isLightLike(x) && real(x.id));
+    const nagonPa = lampor.some((l) => devices[l.id]?.on);
+    await setMany(Object.fromEntries(lampor.map((l) => [l.id, { on: !nagonPa, value: devices[l.id]?.value || 70 }])));
+  } else if (a === 'allt-av') {
+    await setMany(Object.fromEntries(placements().filter((x) => isLightLike(x) && devices[x.id]?.on).map((x) => [x.id, { on: false }])));
+  } else {
+    const sc = sceneById(a.startsWith('scene:') ? a.slice(6) : a);
+    if (sc) await applyScene(sc);
+  }
+}
+/** Närvarosimulering när huset är larmat: tänd och släck i kök, sovrum och entré från solnedgången till 23:30. */
+let simNext = 0;
+const simLit = new Set<string>();
+async function simulering(now: Date) {
+  const [sh, sm] = solTid(now, false).split(':').map(Number);
+  const m = now.getHours() * 60 + now.getMinutes();
+  const pa = shared.simulera && larmLage() === 'full' && m >= sh * 60 + sm && m < 23 * 60 + 30;
+  if (!pa) {
+    if (simLit.size) { await setMany(Object.fromEntries([...simLit].map((id) => [id, { on: false }]))); simLit.clear(); }
+    return;
+  }
+  if (Date.now() < simNext) return;
+  simNext = Date.now() + (10 + Math.random() * 25) * 60000;
+  const kand = placements().filter((x) => ['kok', 'sov', 'entre'].includes(x.room) && isLightLike(x) && real(x.id));
+  if (!kand.length) return;
+  const p = kand[Math.floor(Math.random() * kand.length)];
+  const tand = !devices[p.id]?.on;
+  await set(p.id, tand ? { on: true, value: 40 + Math.round(Math.random() * 40) } : { on: false });
+  if (tand) simLit.add(p.id); else simLit.delete(p.id);
+}
+
 /* ---------- varje halvminut ---------- */
 
-const eco = new Map<string, number>();
-let wasCheap = false;
+// Golvvärme som hubben sänkt för dyr el sparas på disk, så att den återställs även efter en omstart.
+const ECO_FIL = existsSync('/data') ? '/data/agir-eco.json' : './agir-hub-eco.json';
+const eco = new Map<string, number>((() => { try { return Object.entries(JSON.parse(readFileSync(ECO_FIL, 'utf8'))) as [string, number][]; } catch { return []; } })());
+const sparaEco = () => { try { writeFileSync(ECO_FIL, JSON.stringify(Object.fromEntries(eco))); } catch { /* skrivskyddat */ } };
+// null = vet inte än (precis startad): starta inte "Billig el" bara för att hubben startade mitt i en billig period.
+let wasCheap: boolean | null = null;
+let tickar = false;
 async function tick() {
+  if (tickar) return; // Förra varvet pågår fortfarande (långsamt nät): hoppa över det här.
+  tickar = true;
+  try { await varv(); } finally { tickar = false; }
+}
+async function varv() {
   const now = new Date(), t = hm(now);
   try { await hamta(); } catch (e) { log(String(e)); }
-  if (shared.runner && shared.runner !== 'hub') return; // En telefon har tagit över ("Kör här i stället").
-  // Scheman, med mjuk uppvakning.
+  if (!jagKor()) return; // En telefon har tagit över ("Kör här i stället").
+  // Gamla körmarkeringar (från tidigare dygn) rensas.
+  for (const k of lastRun.keys()) if (k.includes(':') && !k.includes(now.toDateString()) && !k.includes(new Date(Date.now() - 86400000).toDateString())) lastRun.delete(k);
+  // Scheman, med mjuk uppvakning. Slutar ett schema efter midnatt hör släckningen till gårdagens dag.
+  const idag = now.getDay(), igar = (idag + 6) % 7;
   for (const sc of shared.schedules ?? []) {
-    if (!sc.on || !sc.days.includes(now.getDay())) continue;
+    if (!sc.on) continue;
     const start = resolveAt(sc.start, now), stop = sc.stop ? resolveAt(sc.stop, now) : null;
+    const stopDag = stop && start && stop < start ? igar : idag;
+    if (stop === t && sc.days.includes(stopDag) && !lastRun.has(`${sc.id}:${now.toDateString()}e`)) { lastRun.set(`${sc.id}:${now.toDateString()}e`, 1); await Promise.all(sc.targets.map((id) => set(id, { on: false }))); }
+    if (!sc.days.includes(idag)) continue;
     if (sc.fade && start) {
       const [h, m] = start.split(':').map(Number);
       const target = new Date(now); target.setHours(h, m, 0, 0);
@@ -222,7 +334,6 @@ async function tick() {
     }
     const key = `${sc.id}:${now.toDateString()}`;
     if (start === t && !lastRun.has(key + 's')) { lastRun.set(key + 's', 1); hand('agir', `Schema: ${sc.name}`, 'Tändes av Agir Hub.'); await Promise.all(sc.targets.map((id) => set(id, { on: true, ...(isLightLike(placement(id) ?? { kind: 'relay' }) ? { value: sc.value } : {}) }))); }
-    if (stop === t && !lastRun.has(key + 'e')) { lastRun.set(key + 'e', 1); await Promise.all(sc.targets.map((id) => set(id, { on: false }))); }
   }
   // Tid och solnedgång.
   for (const a of shared.automations ?? []) {
@@ -231,10 +342,11 @@ async function tick() {
     if (r.when === `time:${t}` || (r.when === 'sun' && solTid(now, false) === t)) await trigger(r.when);
   }
   // Elpriset: smart laddning och Eko-värme.
-  const hours = await priser().catch(() => null);
+  const hours = await dygnspris(now).catch(() => null);
   if (hours) {
-    const h = now.getHours(), cheap = billigNu(hours, h);
-    if (cheap && !wasCheap) await trigger('cheap');
+    const imorgon = now.getHours() >= 13 ? await dygnspris(new Date(now.getTime() + 86400000)).catch(() => null) : null;
+    const h = now.getHours(), cheap = billigNu(hours, imorgon, h);
+    if (cheap && wasCheap === false) await trigger('cheap');
     wasCheap = cheap;
     const sorted = [...hours].filter((x) => !Number.isNaN(x)).sort((x, y) => x - y);
     const dyr = hours[h] >= sorted[Math.floor(sorted.length * 0.75)] && hours[h] > 1;
@@ -242,15 +354,21 @@ async function tick() {
       const d = devices[p.id];
       if (!d || !real(p.id)) continue;
       if (p.kind === 'charger' && d.on) {
-        const want = d.mode === 'now' || (d.mode !== 'pause' && cheap);
+        // Laddläget (Smart/Nu/Paus) väljs i appen och finns i hushållets inställningar.
+        const lage = (shared.local?.[p.id]?.mode as string | undefined) ?? d.mode;
+        const want = lage === 'now' || (lage !== 'pause' && cheap);
         if (!!d.charging !== want) { hand('energi', want ? 'Laddningen startade' : 'Laddningen pausades', want ? 'Elen är som billigast nu.' : 'Väntar på billigare el.'); await set(p.id, { charging: want }); }
       }
-      if (p.kind === 'heat' && d.mode === 'eco') {
-        if (dyr && !eco.has(p.id)) { eco.set(p.id, d.value); await set(p.id, { value: d.value - 1 }); hand('energi', 'Golvvärmen sänktes 1°', `${p.name} · elen är dyr just nu.`); }
-        else if (!dyr && eco.has(p.id)) { await set(p.id, { value: eco.get(p.id)! }); eco.delete(p.id); hand('energi', 'Golvvärmen tillbaka', `${p.name} · elen är billigare igen.`); }
+      if (p.kind === 'heat') {
+        // Har någon ändrat temperaturen eller läget sedan hubben sänkte den gäller det nya.
+        if (eco.has(p.id) && (d.mode !== 'eco' || Math.abs(d.value - (eco.get(p.id)! - 1)) > 0.01)) { eco.delete(p.id); sparaEco(); continue; }
+        if (d.mode !== 'eco') continue;
+        if (dyr && !eco.has(p.id)) { eco.set(p.id, d.value); sparaEco(); await set(p.id, { value: d.value - 1 }); hand('energi', 'Golvvärmen sänktes 1°', `${p.name} · elen är dyr just nu.`); }
+        else if (!dyr && eco.has(p.id)) { await set(p.id, { value: eco.get(p.id)! }); eco.delete(p.id); sparaEco(); hand('energi', 'Golvvärmen tillbaka', `${p.name} · elen är billigare igen.`); }
       }
     }
   }
+  await simulering(now);
   await dorrkoder();
   // Söndag kl 18: veckan som gick, som notis till hushållet (molnet ser till att det bara blir en).
   if (now.getDay() === 0 && t === '18:00') void cloud('POST', { action: 'vecka' }).catch(() => {});

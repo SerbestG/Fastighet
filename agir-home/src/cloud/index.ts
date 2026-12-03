@@ -4,7 +4,7 @@
  */
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
-import { claimRunner, setMe, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
+import { valjKorare, setMe, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
@@ -62,11 +62,25 @@ export function useCloud() {
 }
 
 /** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'hubSeen', 'haMap'];
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'hubSeen', 'haMap', 'ecoSank'];
 const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
 const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop', 'hubSeen']);
 const sharedJson = (s: AppState) => JSON.stringify(SHARED.map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
+/** Det telefonen själv kan ha ändrat. Larmläget kommer från enheterna vid start och räknas inte som en egen ändring. */
+const ownJson = (s: AppState) => JSON.stringify(SHARED.filter((k) => !['alarm', 'hubSeen', 'runner', 'runnerName', 'runnerRiktig', 'ecoSank', 'haMap'].includes(k)).map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
+let lastOwn = '';
+type Kord = { id: string; lastRun?: number; lastStart?: number; lastStop?: number };
+/** Behåller den senaste körtiden per automation/schema, så att en annan telefons gamla kopia inte får något att köras igen. */
+function behallKortider<T extends Kord>(lokal: T[], fjarr: T[]): T[] {
+  const m = new Map(lokal.map((x) => [x.id, x]));
+  return fjarr.map((r) => {
+    const l = m.get(r.id);
+    if (!l) return r;
+    const max = (a?: number, b?: number) => (a || b ? Math.max(a ?? 0, b ?? 0) : undefined);
+    return { ...r, lastRun: max(l.lastRun, r.lastRun), lastStart: max(l.lastStart, r.lastStart), lastStop: max(l.lastStop, r.lastStop) };
+  });
+}
 
 const swe = (m: string) =>
   /Invalid login/i.test(m) ? 'Fel e-post eller lösenord.'
@@ -110,6 +124,8 @@ export async function joinHousehold(code: string) {
   if (error) throw new Error(swe(error.message));
   dirty = false; // den som går med tar hushållets inställningar
   glomInbjudan();
+  // Hemmet är redan inställt av hushållet: hoppa över välkomstguiden, så att den inte skriver över deras inställningar.
+  patchApp({ onboarded: true });
   await loadHousehold(false);
 }
 export async function newInviteCode() {
@@ -232,14 +248,18 @@ let applying = false;
 function applyRemote(data: Record<string, unknown>) {
   const patch: Partial<AppState> = {};
   for (const k of SHARED) if (k in data && data[k] !== undefined && data[k] !== null) (patch as Record<string, unknown>)[k] = data[k];
-  const prevAlarm = getState().alarm;
+  const cur = getState();
+  if (Array.isArray(patch.automations)) patch.automations = behallKortider(cur.automations, patch.automations);
+  if (Array.isArray(patch.schedules)) patch.schedules = behallKortider(cur.schedules, patch.schedules);
+  const prevAlarm = cur.alarm;
   applying = true;
   patchApp(patch);
   applying = false;
   // Larmet slogs på/av i en annan telefon: ge det riktiga larmet samma läge.
   if (patch.alarm && patch.alarm !== prevAlarm) syncAlarmToDevices(patch.alarm);
   lastShared = sharedJson(getState());
-  try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ }
+  lastOwn = ownJson(getState());
+  try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ }
 }
 
 function applyPhotos(rows: { room: string; data: string }[], replace: boolean) {
@@ -257,17 +277,32 @@ async function pushShared() {
   const s = getState();
   const data = Object.fromEntries(SHARED.map((k) => [k, s[k]]));
   const { error } = await sb.from('household_state').upsert({ household_id: cs.household.id, data, updated_at: new Date().toISOString(), updated_by: cs.user?.id, client_id: CLIENT });
-  if (!error) { lastShared = sharedJson(s); try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ } setC({ synced: Date.now() }); }
+  if (!error) { lastShared = sharedJson(s); lastOwn = ownJson(s); try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ } setC({ synced: Date.now() }); }
 }
 
+/** Skickar upp väntande ändringar direkt (t.ex. innan appen startas om). */
+export async function flushSync() {
+  if (!live || !cs.household) return;
+  window.clearTimeout(saveTimer);
+  if (sharedJson(getState()) !== lastShared) await pushShared();
+}
+
+let fotonPagar = false;
 async function pushPhotos() {
-  if (!cs.household) return;
-  const now = getState().photos;
-  const hh = cs.household.id;
-  for (const [room, data] of Object.entries(now)) if (lastPhotos[room] !== data) await sb.from('room_photos').upsert({ household_id: hh, room, data, updated_at: new Date().toISOString() });
-  for (const room of Object.keys(lastPhotos)) if (!(room in now)) await sb.from('room_photos').delete().eq('household_id', hh).eq('room', room);
-  lastPhotos = now;
-  setC({ synced: Date.now() });
+  if (!cs.household || fotonPagar) return;
+  fotonPagar = true;
+  try {
+    // Ändras fotona under uppladdningen tas de med i nästa varv, aldrig två gånger samtidigt.
+    for (;;) {
+      const now = getState().photos, fore = lastPhotos;
+      if (now === fore) break;
+      lastPhotos = now;
+      const hh = cs.household!.id;
+      for (const [room, data] of Object.entries(now)) if (fore[room] !== data) await sb.from('room_photos').upsert({ household_id: hh, room, data, updated_at: new Date().toISOString() });
+      for (const room of Object.keys(fore)) if (!(room in now)) await sb.from('room_photos').delete().eq('household_id', hh).eq('room', room);
+    }
+    setC({ synced: Date.now() });
+  } finally { fotonPagar = false; }
 }
 
 async function startSync(seed: boolean) {
@@ -277,7 +312,17 @@ async function startSync(seed: boolean) {
   const remote = (st?.data ?? {}) as Record<string, unknown>;
   const remoteAt = st?.updated_at ? Date.parse(st.updated_at) : 0;
   // Den senaste ändringen vinner: telefonens (gjord medan appen startade eller offline) eller hushållets i molnet.
-  if (seed || !Object.keys(remote).length || (dirty && dirtyAt > remoteAt)) await pushShared(); else applyRemote(remote);
+  if (seed || !Object.keys(remote).length || (dirty && dirtyAt > remoteAt)) {
+    // Telefonens egna ändringar vinner, men larmläget och vem som kör automationerna tas alltid från hushållet.
+    if (!seed && Object.keys(remote).length) {
+      const keep: Partial<AppState> = {};
+      for (const k of ['alarm', 'runner', 'runnerName', 'hubSeen'] as const) if (remote[k] !== undefined) (keep as Record<string, unknown>)[k] = remote[k];
+      const prevAlarm = getState().alarm;
+      applying = true; patchApp(keep); applying = false;
+      if (keep.alarm && keep.alarm !== prevAlarm) syncAlarmToDevices(keep.alarm);
+    }
+    await pushShared();
+  } else applyRemote(remote);
   dirty = false;
   live = true;
   // Ändrades något medan vi laddade upp eller ner tas det med nu.
@@ -287,7 +332,7 @@ async function startSync(seed: boolean) {
   lastShared = sharedJson(getState());
   setSharedHome(true);
   // Ingen telefon kör automationerna än: den här tar det.
-  if (!getState().runner) claimRunner();
+  valjKorare();
   setC({ synced: Date.now() });
 
   await loadKoder();
@@ -370,10 +415,11 @@ export async function cloudAlert(kind: string, title: string, body: string, url 
 /** Följer ändringar i telefonen från start: före synken markeras de, efter synken skickas de upp. */
 function watchApp() {
   lastShared = sharedJson(getState());
+  lastOwn = ownJson(getState());
   const SYNCED_KEY = 'agir.synk.v1';
   try {
     // Ändrat sedan förra synken, men vi vet inte exakt när: räkna det som gjort direkt efter synken.
-    if (localStorage.getItem(SYNCED_KEY) && localStorage.getItem(SYNCED_KEY) !== lastShared) { dirty = true; dirtyAt = Number(localStorage.getItem('agir.synk.at')) || 0; }
+    if (localStorage.getItem(SYNCED_KEY) && localStorage.getItem('agir.synk.egen') !== lastOwn) { dirty = true; dirtyAt = Number(localStorage.getItem('agir.synk.at')) || 0; }
   } catch { /* ingen lagring */ }
   subscribeApp(() => {
     if (applying) return;
@@ -381,7 +427,7 @@ function watchApp() {
     const j = sharedJson(s);
     if (j !== lastShared) {
       if (live && cs.household) { window.clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void pushShared(), 1200); }
-      else { dirty = true; dirtyAt = Date.now(); }
+      else if (ownJson(s) !== lastOwn) { dirty = true; dirtyAt = Date.now(); lastOwn = ownJson(s); }
     }
     if (live && cs.household && s.photos !== lastPhotos) void pushPhotos();
   });

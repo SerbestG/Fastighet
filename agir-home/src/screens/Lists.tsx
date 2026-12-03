@@ -5,7 +5,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, claimRunner, getState, hubLever, PHONE_ID, deleteScene, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation,
+  addAutomation, allPlacements, claimRunner, fullBehorighet, getState, hubLever, PHONE_ID, deleteScene, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
@@ -57,7 +57,7 @@ export function Automationer() {
         <span className="mini-label">GÖR</span>
         <div className="chips">{(Object.keys(DO) as (keyof typeof DO)[]).map((k) => <Chip key={k} on={dos.includes(k)} onClick={() => setDos(dos.includes(k) ? dos.filter((x) => x !== k) : [...dos, k])}>{DO[k]}</Chip>)}</div>
         <button className={'knapp-stor tryck' + (kan ? '' : ' av')} disabled={!kan}
-          onClick={() => { addAutomation(WHEN[when], dos.map((d) => DO[d]).join(', '), WHEN_RULE[when], dos); setDos([]); toast('Automationen är sparad och aktiv.'); }}>
+          onClick={() => { if (!fullBehorighet()) { toast('Bara vuxna i hushållet kan skapa automationer.'); return; } addAutomation(WHEN[when], dos.map((d) => DO[d]).join(', '), WHEN_RULE[when], dos); setDos([]); toast('Automationen är sparad och aktiv.'); }}>
           {kan ? 'Spara automation' : 'Välj minst en åtgärd'}
         </button>
       </div>
@@ -80,7 +80,7 @@ export function Automationer() {
         {s.automations.map((a) => (
           <Row key={a.id} label={a.name} sub={a.lastRun ? `${a.sub} · körde ${clock(a.lastRun)}` : a.sub}
             right={<div className="rad-knappar">
-              {a.on && <button className="chip liten tryck" onClick={() => { runAutomation(a, 'Kördes för hand.'); toast(`${a.name} körs nu.`); }}>Kör nu</button>}
+              {a.on && <button className="chip liten tryck" onClick={() => { if (!fullBehorighet()) { toast('Bara vuxna i hushållet kan köra automationer för hand.'); return; } runAutomation(a, 'Kördes för hand.'); toast(`${a.name} körs nu.`); }}>Kör nu</button>}
               <Switch on={a.on} label={a.name} onToggle={() => toggleAutomation(a.id)} />
             </div>} />
         ))}

@@ -45,6 +45,9 @@ export interface DeviceState {
   lux?: number;
   /** Laddboxen laddar just nu (smart laddning startar och pausar själv). */
   charging?: boolean;
+  /** Knapp: senaste trycket (ms) och vilken sorts tryck. */
+  lastPress?: number;
+  press?: 'single' | 'double' | 'long';
   /** Signalstyrka 0–100 i Thread-nätet. */
   signal?: number;
   /** Kamera: adress till livebild (MJPEG) eller stillbild, t.ex. från Home Assistant. */

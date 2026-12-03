@@ -18,11 +18,23 @@ export class HybridAdapter implements DeviceAdapter {
       const real = await this.real.connect();
       return { ...demo, devices: { ...demo.devices, ...real.devices }, alarm: this.realAlarm ? real.alarm : demo.alarm };
     } catch (e) {
-      // Home Assistant svarar inte: visa demo, men säg till.
+      // Home Assistant svarar inte: visa demo, säg till och försök igen (5 s, 10 s … högst var 2:e minut).
       queueMicrotask(() => this.listeners.forEach((l) => l({ type: 'connection', online: false })));
       console.warn('Home Assistant:', e);
+      this.forsokIgen(5000);
       return demo;
     }
+  }
+
+  private forsokIgen(ms: number) {
+    setTimeout(async () => {
+      try {
+        const real = await this.real.connect();
+        for (const [id, st] of Object.entries(real.devices)) if (this.isReal(id)) this.listeners.forEach((l) => l({ type: 'device', id, state: st, source: 'device' }));
+        if (this.realAlarm) this.listeners.forEach((l) => l({ type: 'alarm', mode: real.alarm }));
+        this.listeners.forEach((l) => l({ type: 'connection', online: true }));
+      } catch { this.forsokIgen(Math.min(120000, ms * 2)); }
+    }, ms);
   }
 
   private listeners = new Set<(e: AdapterEvent) => void>();

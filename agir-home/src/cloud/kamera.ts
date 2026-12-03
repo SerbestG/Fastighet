@@ -166,6 +166,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
   hogtalare.autoplay = true;
   const camId = id();
   const peers = new Map<string, RTCPeerConnection>();
+  const vantande = new Map<string, RTCIceCandidateInit[]>();
   const ch: RealtimeChannel = await kanal(`kam-${camId}`);
   const send = (event: string, payload: Signal) => ch.send({ type: 'broadcast', event, payload });
   const rapport = () => onViewers([...peers.values()].filter((p) => p.connectionState === 'connected').length);
@@ -184,7 +185,7 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
     pc.ontrack = (e) => { if (e.track.kind === 'audio') { hogtalare.srcObject = new MediaStream([e.track]); void hogtalare.play().catch(() => {}); } };
     pc.onicecandidate = (e) => { if (e.candidate) void send('ice', { to: p.from, from: camId, ice: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
-      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) { pc.close(); peers.delete(p.from); }
+      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) { pc.close(); peers.delete(p.from); vantande.delete(p.from); }
       rapport();
     };
     await pc.setLocalDescription(await pc.createOffer());
@@ -192,11 +193,20 @@ export async function startSandare(name: string, onViewers: (n: number) => void,
   });
   ch.on('broadcast', { event: 'answer' }, async ({ payload }) => {
     const p = payload as Signal;
-    if (p.to === camId && p.sdp) await peers.get(p.from)?.setRemoteDescription(p.sdp);
+    const pc = peers.get(p.from);
+    if (p.to === camId && p.sdp && pc) {
+      await pc.setRemoteDescription(p.sdp);
+      // Kandidater som kom före svaret läggs till nu.
+      for (const c of vantande.get(p.from) ?? []) await pc.addIceCandidate(c).catch(() => {});
+      vantande.delete(p.from);
+    }
   });
   ch.on('broadcast', { event: 'ice' }, async ({ payload }) => {
     const p = payload as Signal;
-    if (p.to === camId && p.ice) await peers.get(p.from)?.addIceCandidate(p.ice).catch(() => {});
+    if (p.to !== camId || !p.ice) return;
+    const pc = peers.get(p.from);
+    if (pc?.remoteDescription) await pc.addIceCandidate(p.ice).catch(() => {});
+    else vantande.set(p.from, [...(vantande.get(p.from) ?? []), p.ice]);
   });
   await new Promise<void>((res, rej) => ch.subscribe((s) => {
     if (s === 'SUBSCRIBED') { void ch.track({ camId, name, since: Date.now() } satisfies KameraInfo); res(); }
@@ -243,6 +253,8 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
   let cb: ((s: MediaStream | null, status: string) => void) | null = null;
   let current = '';
   let minMic: MediaStreamTrack | null = null;
+  // ICE-kandidater som kommer innan uppkopplingen fått kamerans erbjudande sparas och läggs till sedan.
+  let ko: RTCIceCandidateInit[] = [];
   const send = (event: string, payload: Signal) => ch.send({ type: 'broadcast', event, payload });
   const ljudSandare = () => pc?.getTransceivers().find((t) => t.receiver.track.kind === 'audio')?.sender ?? null;
 
@@ -255,14 +267,18 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
   ch.on('broadcast', { event: 'offer' }, async ({ payload }) => {
     const p = payload as Signal;
     if (p.to !== me || p.from !== current || !p.sdp) return;
-    pc?.close();
-    pc = new RTCPeerConnection(await iceConfig());
+    pc?.close(); pc = null;
+    const cfg = await iceConfig();
+    if (p.from !== current) return;
+    pc = new RTCPeerConnection(cfg);
     pc.ontrack = (e) => cb?.(e.streams[0], 'Live');
     pc.onicecandidate = (e) => { if (e.candidate) void send('ice', { to: p.from, from: me, ice: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
       if (pc?.connectionState === 'failed') cb?.(null, 'Ingen förbindelse. Prova med båda telefonerna på samma wifi.');
     };
     await pc.setRemoteDescription(p.sdp);
+    for (const c of ko) await pc.addIceCandidate(c).catch(() => {});
+    ko = [];
     // Gör ljudkanalen tvåvägs, så att "Prata" kan slås på senare utan ny uppkoppling.
     pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio').forEach((t) => { t.direction = 'sendrecv'; });
     if (minMic) await ljudSandare()?.replaceTrack(minMic.enabled ? minMic : null);
@@ -271,7 +287,9 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
   });
   ch.on('broadcast', { event: 'ice' }, async ({ payload }) => {
     const p = payload as Signal;
-    if (p.to === me && p.ice) await pc?.addIceCandidate(p.ice).catch(() => {});
+    if (p.to !== me || !p.ice || p.from !== current) return;
+    if (pc?.remoteDescription) await pc.addIceCandidate(p.ice).catch(() => {});
+    else ko.push(p.ice);
   });
   await new Promise<void>((res, rej) => ch.subscribe((s) => {
     // Den som tittar anmäler sig också – annars skickar kanalen ingen lista över kameror.
@@ -281,7 +299,7 @@ export async function startTittare(onKameror: (k: KameraInfo[]) => void): Promis
 
   return {
     titta: (camId, onStream) => {
-      current = camId; cb = onStream;
+      current = camId; cb = onStream; ko = [];
       onStream(null, 'Ansluter …');
       void send('vill-se', { to: camId, from: me });
     },

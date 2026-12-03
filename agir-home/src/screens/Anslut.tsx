@@ -7,6 +7,7 @@ import { commissionMatter, fetchEntities, matterKod, type HAEntity } from '../de
 import { FLOORS, KIND_LABEL, ROOMS, roomById } from '../home/model';
 import { addDevice, allPlacements, patchApp, useApp } from '../state/store';
 import { query, reloadTo } from '../router';
+import { flushSync } from '../cloud';
 
 /**
  * Anslut Home Assistant direkt i appen – ingen kod, inga miljövariabler.
@@ -106,12 +107,14 @@ export function Anslut() {
     // Agir Hub läser kartan från hushållet – nyckeln till Home Assistant stannar i telefonen.
     patchApp({ haMap: map });
     toast(`${Object.keys(map).length} enheter kopplade. Startar om …`);
-    setTimeout(() => reloadTo('/enheter'), 900);
+    // Skicka upp de nya enheterna till hushållet innan appen startas om, annars kan de försvinna.
+    void Promise.race([flushSync(), new Promise((r) => setTimeout(r, 4000))]).finally(() => setTimeout(() => reloadTo('/enheter'), 400));
   };
 
   const disconnect = () => {
     saveHAConfig(null);
     patchApp({ haMap: {} });
+    void flushSync();
     toast('Home Assistant är frånkopplat. Startar om …');
     setTimeout(() => reloadTo('/installningar'), 900);
   };

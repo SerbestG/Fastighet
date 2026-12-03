@@ -56,6 +56,7 @@ var ENTITY_MAP = {
   bt2: "event.entre_knapp"
 };
 var ALARM_ENTITY = "alarm_control_panel.hemmet";
+var OKAND = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
 var TONE_K = { warm: 2700, neutral: 3500, cool: 5e3 };
 var HomeAssistantAdapter = class {
   /**
@@ -86,7 +87,7 @@ var HomeAssistantAdapter = class {
     let alarm2 = "off";
     for (const s of all) {
       const id = this.byEntity.get(s.entity_id);
-      if (id) devices2[id] = this.toState(id, s);
+      if (id && !OKAND.has(s.state)) devices2[id] = this.toState(id, s);
       if (s.entity_id === (this.map.alarm ?? ALARM_ENTITY)) alarm2 = toAlarm(s.state);
     }
     this.openSocket();
@@ -98,7 +99,7 @@ var HomeAssistantAdapter = class {
       if (!res.ok) return;
       for (const s of await res.json()) {
         const id = this.byEntity.get(s.entity_id);
-        if (id) this.emit({ type: "device", id, state: this.toState(id, s), source: "device" });
+        if (id && !OKAND.has(s.state)) this.emit({ type: "device", id, state: this.toState(id, s), source: "device" });
       }
     } catch {
     }
@@ -140,8 +141,9 @@ var HomeAssistantAdapter = class {
       case "heat":
         if (patch.mode === "off" || patch.on === false) return call("climate", "set_hvac_mode", { hvac_mode: "off" });
         if (patch.on === true || patch.mode) await call("climate", "set_hvac_mode", { hvac_mode: "heat" });
-        if (patch.mode) await call("climate", "set_preset_mode", { preset_mode: patch.mode === "eco" ? "eco" : "comfort" });
-        if (patch.value !== void 0) return call("climate", "set_temperature", { temperature: patch.value });
+        if (patch.value !== void 0) await call("climate", "set_temperature", { temperature: patch.value });
+        if (patch.mode) await call("climate", "set_preset_mode", { preset_mode: patch.mode === "eco" ? "eco" : "comfort" }).catch(() => {
+        });
         return;
       case "lock":
         if (patch.on === void 0) return;
@@ -204,7 +206,7 @@ var HomeAssistantAdapter = class {
           return;
         }
         const id = this.byEntity.get(ns.entity_id);
-        if (id) this.emit({ type: "device", id, state: this.toState(id, ns), source: "device" });
+        if (id && !OKAND.has(ns.state)) this.emit({ type: "device", id, state: this.toState(id, ns), source: "device" });
       }
     };
     ws.onclose = () => {
@@ -224,8 +226,11 @@ var HomeAssistantAdapter = class {
         return { on: s.state === "on", value: 0, changedAt };
       case "motion":
         return { on: true, value: 2, lastMotion: s.state === "on" ? Date.now() : void 0, changedAt };
-      case "button":
-        return { on: true, value: 0, mode: "toggle", changedAt };
+      case "button": {
+        const t = Date.parse(s.state);
+        const typ = String(a.event_type ?? "");
+        return { on: true, value: 0, changedAt, lastPress: Number.isNaN(t) ? void 0 : t, press: /double|2/.test(typ) ? "double" : /long|hold/.test(typ) ? "long" : "single" };
+      }
       case "plug":
         if (s.entity_id.startsWith("switch.")) return { on: s.state === "on", value: 0, power: Number(a.current_power_w ?? 0) / 1e3, changedAt };
       case "strip":
@@ -405,7 +410,7 @@ var LIGHT_SCENES = [
 ];
 
 // hub/main.ts
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 var OPT = existsSync("/data/options.json") ? JSON.parse(readFileSync("/data/options.json", "utf8")) : {};
 var SUP = process.env.SUPERVISOR_TOKEN;
 var CLOUD = process.env.AGIR_CLOUD ?? "https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1";
@@ -456,6 +461,8 @@ var ha;
 var devices = {};
 var alarm = "off";
 var real = (id) => id in MAP;
+var larmLage = () => "alarm" in MAP ? alarm : shared.alarm ?? "off";
+var jagKor = () => !shared.runner || shared.runner === "hub";
 async function set(id, patch) {
   if (!real(id)) return;
   try {
@@ -470,7 +477,7 @@ var sceneById = (id) => [...shared.customScenes ?? [], ...HOME_SCENES, ...LIGHT_
 async function applyScene(sc) {
   const others = sc.offOthers ? Object.fromEntries(placements().filter((p2) => isLightLike(p2) && !(p2.id in sc.patches)).map((p2) => [p2.id, { on: false }])) : {};
   await setMany({ ...others, ...sc.patches });
-  if (sc.alarm && sc.alarm !== alarm) {
+  if (sc.alarm && sc.alarm !== larmLage() && "alarm" in MAP) {
     try {
       await ha.setAlarm(sc.alarm);
       alarm = sc.alarm;
@@ -479,13 +486,12 @@ async function applyScene(sc) {
   }
   hand("agir", `Scenen ${sc.label} startade`, "Av Agir Hub.");
 }
-var prices = null;
-async function priser() {
-  const d = /* @__PURE__ */ new Date();
-  const key = d.toDateString();
-  if (prices?.day === key) return prices.hours;
+var prisCache = /* @__PURE__ */ new Map();
+async function dygnspris(d) {
   const ymd = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const r2 = await fetch(`https://www.elprisetjustnu.se/api/v1/prices/${ymd}_${shared.region ?? "SE3"}.json`);
+  const key = `${ymd}_${shared.region ?? "SE3"}`;
+  if (prisCache.get(key)) return prisCache.get(key);
+  const r2 = await fetch(`https://www.elprisetjustnu.se/api/v1/prices/${key}.json`);
   if (!r2.ok) return null;
   const rows = await r2.json();
   const sum = Array(24).fill(0), n = Array(24).fill(0);
@@ -494,19 +500,25 @@ async function priser() {
     sum[h] += x.SEK_per_kWh;
     n[h]++;
   }
-  prices = { day: key, hours: sum.map((v, h) => n[h] ? v / n[h] : NaN) };
-  return prices.hours;
+  const hours = sum.map((v, h) => n[h] ? v / n[h] : NaN);
+  if (prisCache.size > 6) prisCache.clear();
+  prisCache.set(key, hours);
+  return hours;
 }
-function billigNu(hours, h0) {
-  let best = h0, bestAvg = Infinity;
-  for (let i = h0; i + 3 <= 24; i++) {
-    const a = (hours[i] + hours[i + 1] + hours[i + 2]) / 3;
-    if (a < bestAvg) {
+function billigNu(idag, imorgon, h0) {
+  const seq = [];
+  for (let h = h0; h < 24; h++) seq.push(idag[h]);
+  for (let h = 0; seq.length < 24; h++) seq.push(imorgon && !Number.isNaN(imorgon[h]) ? imorgon[h] : idag[h]);
+  const pris = seq.map((x, i) => Number.isNaN(x) ? idag[(h0 + i) % 24] : x);
+  let best = 0, bestAvg = Infinity;
+  for (let i = 0; i + 3 <= pris.length; i++) {
+    const a = (pris[i] + pris[i + 1] + pris[i + 2]) / 3;
+    if (a < bestAvg - 1e-9) {
       bestAvg = a;
       best = i;
     }
   }
-  return h0 >= best && h0 < best + 3;
+  return best === 0;
 }
 function solTid(d, rise) {
   const lat = shared.place?.lat ?? 59.33, lon = shared.place?.lon ?? 18.07, rad = Math.PI / 180;
@@ -597,6 +609,9 @@ var larmSent = /* @__PURE__ */ new Map();
 var autoLock;
 var unlockedSince = null;
 var unlockedSent = false;
+var motionLit = /* @__PURE__ */ new Map();
+var motionOff = /* @__PURE__ */ new Map();
+var heatPaused = /* @__PURE__ */ new Map();
 var lyssna = () => ha.subscribe((e) => {
   if (e.type === "alarm") {
     alarm = e.mode;
@@ -606,7 +621,7 @@ var lyssna = () => ha.subscribe((e) => {
   const before = devices[e.id];
   devices[e.id] = { ...before, ...e.state };
   const p2 = placement(e.id);
-  if (!p2) return;
+  if (!p2 || !jagKor()) return;
   const rum = (roomById(p2.room)?.name ?? "").toLowerCase();
   if (p2.kind === "leak" && e.state.alert && !before?.alert) {
     void trigger("leak");
@@ -619,8 +634,14 @@ var lyssna = () => ha.subscribe((e) => {
     hand("sak", "Larmet g\xE5r", `${vad} i ${rum} medan huset \xE4r larmat.`);
     void push("larm", "Larmet g\xE5r", `${vad} i ${rum} medan huset \xE4r larmat.`, "/sakerhet");
   };
-  if (p2.kind === "motion" && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion && alarm === "full") larma("R\xF6relse");
-  if (p2.kind === "window" && before && before.on && !e.state.on && alarm !== "off") larma(`${p2.name} \xF6ppnades`);
+  const rorelse = p2.kind === "motion" && e.state.lastMotion && e.state.lastMotion !== before?.lastMotion;
+  if (rorelse && larmLage() === "full") larma("R\xF6relse");
+  if (rorelse) void tandVidRorelse(p2.id, p2.room, e.state.lux);
+  if (p2.kind === "window" && before && before.on !== e.state.on) {
+    if (!e.state.on && larmLage() !== "off") larma(`${p2.name} \xF6ppnades`);
+    void fonsterVarme(p2.room, p2.name, !e.state.on);
+  }
+  if (p2.kind === "button" && e.state.lastPress && before?.lastPress && e.state.lastPress !== before.lastPress) void tryck(p2.id, p2.room, e.state.press ?? "single");
   if (p2.kind === "lock" && before?.on && !e.state.on) {
     void trigger("door");
     clearTimeout(autoLock);
@@ -632,19 +653,122 @@ var lyssna = () => ha.subscribe((e) => {
     }, 12e4);
   }
 });
-var eco = /* @__PURE__ */ new Map();
-var wasCheap = false;
+async function tandVidRorelse(id, room, lux) {
+  const inst = shared.local?.[id] ?? {};
+  if (inst.on === false) return;
+  const h = (/* @__PURE__ */ new Date()).getHours();
+  const dark = h >= 16 || h < 8 || (lux ?? 100) < 20;
+  const lampor = placements().filter((x) => x.room === room && isLightLike(x) && real(x.id));
+  if (dark && lampor.length && lampor.every((l) => !devices[l.id]?.on)) {
+    const natt = h >= 23 || h < 6;
+    await setMany(Object.fromEntries(lampor.map((l) => [l.id, { on: true, value: natt ? 8 : 70 }])));
+    motionLit.set(room, lampor.map((l) => l.id));
+  }
+  const lit = motionLit.get(room);
+  if (!lit) return;
+  clearTimeout(motionOff.get(room));
+  motionOff.set(room, setTimeout(() => {
+    void setMany(Object.fromEntries(lit.map((l) => [l, { on: false }])));
+    motionLit.delete(room);
+  }, Math.max(1, Number(inst.value ?? 2)) * 6e4));
+}
+async function fonsterVarme(room, namn, open) {
+  const heat = placements().filter((x) => x.room === room && x.kind === "heat" && real(x.id));
+  if (open) {
+    const on = heat.filter((h) => devices[h.id]?.on && devices[h.id]?.mode !== "off");
+    if (!on.length || heatPaused.has(room)) return;
+    heatPaused.set(room, on.map((h) => ({ id: h.id, mode: devices[h.id]?.mode })));
+    await setMany(Object.fromEntries(on.map((h) => [h.id, { mode: "off" }])));
+    hand("energi", `V\xE4rmen pausad i ${roomById(room)?.def ?? ""}`, `${namn} \xE4r \xF6ppet.`);
+  } else {
+    const was = heatPaused.get(room);
+    if (!was) return;
+    heatPaused.delete(room);
+    await setMany(Object.fromEntries(was.map((h) => [h.id, { mode: h.mode ?? "comfort" }])));
+    hand("energi", `V\xE4rmen p\xE5 igen i ${roomById(room)?.def ?? ""}`, `${namn} st\xE4ngdes.`);
+  }
+}
+async function tryck(id, room, press) {
+  const a = shared.buttons?.[id]?.[press] ?? (press === "single" ? "toggle" : "");
+  if (!a) return;
+  if (a === "toggle") {
+    const lampor = placements().filter((x) => x.room === room && isLightLike(x) && real(x.id));
+    const nagonPa = lampor.some((l) => devices[l.id]?.on);
+    await setMany(Object.fromEntries(lampor.map((l) => [l.id, { on: !nagonPa, value: devices[l.id]?.value || 70 }])));
+  } else if (a === "allt-av") {
+    await setMany(Object.fromEntries(placements().filter((x) => isLightLike(x) && devices[x.id]?.on).map((x) => [x.id, { on: false }])));
+  } else {
+    const sc = sceneById(a.startsWith("scene:") ? a.slice(6) : a);
+    if (sc) await applyScene(sc);
+  }
+}
+var simNext = 0;
+var simLit = /* @__PURE__ */ new Set();
+async function simulering(now) {
+  const [sh, sm] = solTid(now, false).split(":").map(Number);
+  const m = now.getHours() * 60 + now.getMinutes();
+  const pa = shared.simulera && larmLage() === "full" && m >= sh * 60 + sm && m < 23 * 60 + 30;
+  if (!pa) {
+    if (simLit.size) {
+      await setMany(Object.fromEntries([...simLit].map((id) => [id, { on: false }])));
+      simLit.clear();
+    }
+    return;
+  }
+  if (Date.now() < simNext) return;
+  simNext = Date.now() + (10 + Math.random() * 25) * 6e4;
+  const kand = placements().filter((x) => ["kok", "sov", "entre"].includes(x.room) && isLightLike(x) && real(x.id));
+  if (!kand.length) return;
+  const p2 = kand[Math.floor(Math.random() * kand.length)];
+  const tand = !devices[p2.id]?.on;
+  await set(p2.id, tand ? { on: true, value: 40 + Math.round(Math.random() * 40) } : { on: false });
+  if (tand) simLit.add(p2.id);
+  else simLit.delete(p2.id);
+}
+var ECO_FIL = existsSync("/data") ? "/data/agir-eco.json" : "./agir-hub-eco.json";
+var eco = new Map((() => {
+  try {
+    return Object.entries(JSON.parse(readFileSync(ECO_FIL, "utf8")));
+  } catch {
+    return [];
+  }
+})());
+var sparaEco = () => {
+  try {
+    writeFileSync(ECO_FIL, JSON.stringify(Object.fromEntries(eco)));
+  } catch {
+  }
+};
+var wasCheap = null;
+var tickar = false;
 async function tick() {
+  if (tickar) return;
+  tickar = true;
+  try {
+    await varv();
+  } finally {
+    tickar = false;
+  }
+}
+async function varv() {
   const now = /* @__PURE__ */ new Date(), t = hm(now);
   try {
     await hamta();
   } catch (e) {
     log(String(e));
   }
-  if (shared.runner && shared.runner !== "hub") return;
+  if (!jagKor()) return;
+  for (const k of lastRun.keys()) if (k.includes(":") && !k.includes(now.toDateString()) && !k.includes(new Date(Date.now() - 864e5).toDateString())) lastRun.delete(k);
+  const idag = now.getDay(), igar = (idag + 6) % 7;
   for (const sc of shared.schedules ?? []) {
-    if (!sc.on || !sc.days.includes(now.getDay())) continue;
+    if (!sc.on) continue;
     const start = resolveAt(sc.start, now), stop = sc.stop ? resolveAt(sc.stop, now) : null;
+    const stopDag = stop && start && stop < start ? igar : idag;
+    if (stop === t && sc.days.includes(stopDag) && !lastRun.has(`${sc.id}:${now.toDateString()}e`)) {
+      lastRun.set(`${sc.id}:${now.toDateString()}e`, 1);
+      await Promise.all(sc.targets.map((id) => set(id, { on: false })));
+    }
+    if (!sc.days.includes(idag)) continue;
     if (sc.fade && start) {
       const [h, m] = start.split(":").map(Number);
       const target = new Date(now);
@@ -661,20 +785,17 @@ async function tick() {
       hand("agir", `Schema: ${sc.name}`, "T\xE4ndes av Agir Hub.");
       await Promise.all(sc.targets.map((id) => set(id, { on: true, ...isLightLike(placement(id) ?? { kind: "relay" }) ? { value: sc.value } : {} })));
     }
-    if (stop === t && !lastRun.has(key + "e")) {
-      lastRun.set(key + "e", 1);
-      await Promise.all(sc.targets.map((id) => set(id, { on: false })));
-    }
   }
   for (const a of shared.automations ?? []) {
     const r2 = rule(a);
     if (!a.on || !r2) continue;
     if (r2.when === `time:${t}` || r2.when === "sun" && solTid(now, false) === t) await trigger(r2.when);
   }
-  const hours = await priser().catch(() => null);
+  const hours = await dygnspris(now).catch(() => null);
   if (hours) {
-    const h = now.getHours(), cheap = billigNu(hours, h);
-    if (cheap && !wasCheap) await trigger("cheap");
+    const imorgon = now.getHours() >= 13 ? await dygnspris(new Date(now.getTime() + 864e5)).catch(() => null) : null;
+    const h = now.getHours(), cheap = billigNu(hours, imorgon, h);
+    if (cheap && wasCheap === false) await trigger("cheap");
     wasCheap = cheap;
     const sorted = [...hours].filter((x) => !Number.isNaN(x)).sort((x, y) => x - y);
     const dyr = hours[h] >= sorted[Math.floor(sorted.length * 0.75)] && hours[h] > 1;
@@ -682,25 +803,35 @@ async function tick() {
       const d = devices[p2.id];
       if (!d || !real(p2.id)) continue;
       if (p2.kind === "charger" && d.on) {
-        const want = d.mode === "now" || d.mode !== "pause" && cheap;
+        const lage = shared.local?.[p2.id]?.mode ?? d.mode;
+        const want = lage === "now" || lage !== "pause" && cheap;
         if (!!d.charging !== want) {
           hand("energi", want ? "Laddningen startade" : "Laddningen pausades", want ? "Elen \xE4r som billigast nu." : "V\xE4ntar p\xE5 billigare el.");
           await set(p2.id, { charging: want });
         }
       }
-      if (p2.kind === "heat" && d.mode === "eco") {
+      if (p2.kind === "heat") {
+        if (eco.has(p2.id) && (d.mode !== "eco" || Math.abs(d.value - (eco.get(p2.id) - 1)) > 0.01)) {
+          eco.delete(p2.id);
+          sparaEco();
+          continue;
+        }
+        if (d.mode !== "eco") continue;
         if (dyr && !eco.has(p2.id)) {
           eco.set(p2.id, d.value);
+          sparaEco();
           await set(p2.id, { value: d.value - 1 });
           hand("energi", "Golvv\xE4rmen s\xE4nktes 1\xB0", `${p2.name} \xB7 elen \xE4r dyr just nu.`);
         } else if (!dyr && eco.has(p2.id)) {
           await set(p2.id, { value: eco.get(p2.id) });
           eco.delete(p2.id);
+          sparaEco();
           hand("energi", "Golvv\xE4rmen tillbaka", `${p2.name} \xB7 elen \xE4r billigare igen.`);
         }
       }
     }
   }
+  await simulering(now);
   await dorrkoder();
   if (now.getDay() === 0 && t === "18:00") void cloud("POST", { action: "vecka" }).catch(() => {
   });

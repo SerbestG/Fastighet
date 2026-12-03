@@ -1,7 +1,7 @@
 import type { DeviceState } from '../devices/types';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
+import { allPlacements, taNekad, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 export interface Reply { title: string; detail: string }
@@ -23,7 +23,20 @@ const scene = (id: string) => sceneById(id) ?? HOME_SCENES.find((s) => s.id === 
  * Tolkar vanlig svenska och utför det direkt. Körs helt i telefonen –
  * senare kan samma gränssnitt prata med en språkmodell i Agir Hub.
  */
+/** Svarar alltid sant: blev något nekat av behörigheterna säger Agir det, och ett fel ger ett svar i stället för tystnad. */
 export function handle(input: string): Reply {
+  taNekad();
+  try {
+    const r = tolka(input);
+    const nekad = taNekad();
+    return nekad ? { title: 'Det får du inte göra.', detail: nekad } : r;
+  } catch (e) {
+    console.warn('Agir:', e);
+    return { title: 'Något gick fel.', detail: 'Försök säga det på ett annat sätt.' };
+  }
+}
+
+function tolka(input: string): Reply {
   const t = input.toLowerCase().trim().replace(/[!?.]/g, '');
   const s = getState();
   const P = allPlacements(s);
@@ -159,8 +172,11 @@ export function handle(input: string): Reply {
       const temp = (id: string) => s.devices[id]?.reading ?? 21;
       if (rooms.length) {
         const r = heats.map((h) => `${fmtTemp(temp(h.id))} i ${roomName(h.room)}`).join(', ');
+        // Rummet har ingen golvvärme (t.ex. altanen): svara med utetemperaturen.
+        if (!r) return { title: s.outdoor !== null ? `Ute är det ${fmtTemp(s.outdoor)}.` : 'Det finns ingen termometer där.', detail: s.outdoor === null ? 'Välj ort under Inställningar så visar jag utetemperaturen.' : '' };
         return { title: r[0].toUpperCase() + r.slice(1) + '.', detail: s.outdoor !== null ? `Ute är det ${fmtTemp(s.outdoor)}.` : '' };
       }
+      if (!heats.length) return { title: `${fmtTemp(indoorTemp(s))} inne.`, detail: s.outdoor !== null ? `Ute är det ${fmtTemp(s.outdoor)}.` : '' };
       const sorted = [...heats].sort((a, b) => temp(b.id) - temp(a.id));
       const hi = sorted[0], lo = sorted[sorted.length - 1];
       return { title: `${fmtTemp(indoorTemp(s))} inne.`, detail: `Varmast i ${roomName(hi.room)} ${fmtTemp(temp(hi.id))}, svalast i ${roomName(lo.room)} ${fmtTemp(temp(lo.id))}.${s.outdoor !== null ? ` Ute är det ${fmtTemp(s.outdoor)}.` : ''}` };
