@@ -76,6 +76,10 @@ export interface DeviceAdapter {
   readonly label: string;
   /** true = låtsasenhet (demo). Demo-händelser larmar aldrig och styr inga riktiga enheter. */
   isDemo?(id: string): boolean;
+  /** Sätter en låtsasenhets läge tyst (från en annan telefon), utan att skicka en händelse. */
+  applyQuiet?(id: string, st: DeviceState): void;
+  /** Låtsasenheterna ändrar sig själva (temperatur, rörelse) bara när den här telefonen kör hushållet. */
+  setTicking?(on: boolean): void;
   connect(): Promise<Snapshot>;
   setDevice(id: string, patch: Partial<DeviceState>): Promise<void>;
   /** Flera ändringar på en gång (scener). Adaptern får skicka dem i ett anrop. */

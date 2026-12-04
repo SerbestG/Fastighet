@@ -24,6 +24,13 @@ function load(): Saved {
 export class MockAdapter implements DeviceAdapter {
   readonly label = 'Demo-läge · låtsasenheter';
   isDemo() { return true; }
+  private ticking = true;
+  setTicking(on: boolean) { this.ticking = on; }
+  applyQuiet(id: string, st: DeviceState) {
+    if (!this.state.devices[id]) return;
+    this.state.devices[id] = { ...this.state.devices[id], ...st };
+    this.save();
+  }
   private state: Saved = load();
   private listeners = new Set<(e: AdapterEvent) => void>();
   private timer: number | undefined;
@@ -77,6 +84,7 @@ export class MockAdapter implements DeviceAdapter {
 
   /** Rumstemperaturen rör sig mot börvärdet – så att siffrorna lever. */
   private tick() {
+    if (!this.ticking) return;
     let changed = false;
     for (const [id, s] of Object.entries(this.state.devices)) {
       if (s.reading === undefined) continue;

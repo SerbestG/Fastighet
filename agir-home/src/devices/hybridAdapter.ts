@@ -11,6 +11,8 @@ export class HybridAdapter implements DeviceAdapter {
   }
 
   isDemo(id: string) { return !this.isReal(id); }
+  applyQuiet(id: string, st: DeviceState) { if (!this.isReal(id)) this.demo.applyQuiet?.(id, st); }
+  setTicking(on: boolean) { this.demo.setTicking?.(on); }
 
   async connect(): Promise<Snapshot> {
     const demo = await this.demo.connect();

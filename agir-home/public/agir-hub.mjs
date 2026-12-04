@@ -468,9 +468,29 @@ async function set(id, patch) {
   try {
     await ha.setDevice(id, patch);
     devices[id] = { ...devices[id], ...patch };
+    rapportera(id);
   } catch (e) {
     log("Kunde inte styra", id, String(e));
   }
+}
+var attRapportera = /* @__PURE__ */ new Set();
+var rapportTimer;
+function rapportera(id) {
+  attRapportera.add(id);
+  rapportTimer ??= setTimeout(() => {
+    rapportTimer = void 0;
+    const rows = [...attRapportera].filter((x) => devices[x]).map((device_id) => {
+      const { timerUntil: _t, ...state } = devices[device_id];
+      return { device_id, state };
+    });
+    attRapportera.clear();
+    if (rows.length) void cloud("POST", { action: "states", rows }).catch((e) => log("Realtid:", String(e)));
+  }, 300);
+}
+async function kommandon() {
+  if (!jagKor()) return;
+  const j = await cloud("POST", { action: "commands" }).catch(() => null);
+  for (const k of j?.commands ?? []) if (real(k.device_id)) await set(k.device_id, k.patch);
 }
 var setMany = (patches) => Promise.all(Object.entries(patches).map(([id, p2]) => set(id, p2)));
 var sceneById = (id) => [...shared.customScenes ?? [], ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
@@ -620,6 +640,7 @@ var lyssna = () => ha.subscribe((e) => {
   if (e.type !== "device") return;
   const before = devices[e.id];
   devices[e.id] = { ...before, ...e.state };
+  rapportera(e.id);
   const p2 = placement(e.id);
   if (!p2 || !jagKor()) return;
   const rum = (roomById(p2.room)?.name ?? "").toLowerCase();
@@ -891,6 +912,15 @@ async function main() {
   await cloud("POST", { action: "claim", name: NAME });
   hand("agir", `${NAME} startade`, `K\xF6r hemmet dygnet runt \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant.`);
   setInterval(() => void tick().catch((e) => log("Fel", String(e))), 3e4);
+  for (const id of Object.keys(devices)) rapportera(id);
+  let hamtar = false;
+  setInterval(() => {
+    if (hamtar) return;
+    hamtar = true;
+    void kommandon().finally(() => {
+      hamtar = false;
+    });
+  }, 2e3);
   setInterval(() => void cloud("POST", { action: "heartbeat", name: NAME }).catch(() => {
   }), 5 * 6e4);
   void tick();

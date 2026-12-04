@@ -4,6 +4,8 @@
  */
 import { createClient, type RealtimeChannel, type User } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
+import { startEnheter, stopEnheter } from './enheter';
+import { loadHAConfig } from '../devices';
 import { valjKorare, setMe, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
@@ -62,13 +64,13 @@ export function useCloud() {
 }
 
 /** Det som delas i hushållet, även larmläget (så att kameratelefoner vet när huset är larmat). Tema, namn och händelser är personliga. */
-const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'hubSeen', 'haMap', 'ecoSank'];
-const CLIENT = Math.random().toString(36).slice(2);
+const SHARED: (keyof AppState)[] = ['alarm', 'customScenes', 'schedules', 'buttons', 'automations', 'place', 'region', 'comfort', 'extra', 'local', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'hubSeen', 'haMap', 'ecoSank'];
+export const CLIENT = Math.random().toString(36).slice(2);
 // Körningstider (lastRun, lastStart …) ändras av sig själva och räknas inte som ändringar.
 const VOLATILE = new Set(['lastRun', 'lastStart', 'lastStop', 'hubSeen']);
 const sharedJson = (s: AppState) => JSON.stringify(SHARED.map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
 /** Det telefonen själv kan ha ändrat. Larmläget kommer från enheterna vid start och räknas inte som en egen ändring. */
-const ownJson = (s: AppState) => JSON.stringify(SHARED.filter((k) => !['alarm', 'hubSeen', 'runner', 'runnerName', 'runnerRiktig', 'ecoSank', 'haMap'].includes(k)).map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
+const ownJson = (s: AppState) => JSON.stringify(SHARED.filter((k) => !['alarm', 'hubSeen', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'ecoSank', 'haMap'].includes(k)).map((k) => s[k]), (k, v) => (VOLATILE.has(k) ? undefined : v));
 let lastOwn = '';
 type Kord = { id: string; lastRun?: number; lastStart?: number; lastStop?: number };
 /** Behåller den senaste körtiden per automation/schema, så att en annan telefons gamla kopia inte får något att köras igen. */
@@ -331,6 +333,11 @@ async function startSync(seed: boolean) {
   if (seed || !(ph ?? []).length) { lastPhotos = {}; await pushPhotos(); } else applyPhotos(ph ?? [], true);
   lastShared = sharedJson(getState());
   setSharedHome(true);
+  // Den här telefonen når Home Assistant: se till att hushållet vet vilka enheter som är riktiga (för kommandon och Agir Hub).
+  const ha = loadHAConfig();
+  if (ha && Object.keys(ha.map).length && JSON.stringify({ ...getState().haMap, ...ha.map }) !== JSON.stringify(getState().haMap)) patchApp({ haMap: { ...getState().haMap, ...ha.map } });
+  // Enheternas läge i realtid för hela hushållet.
+  await startEnheter(hh).catch((e) => console.warn('Realtid:', e));
   // Ingen telefon kör automationerna än: den här tar det.
   valjKorare();
   setC({ synced: Date.now() });
@@ -358,6 +365,7 @@ async function startSync(seed: boolean) {
 
 function stopSync() {
   live = false;
+  stopEnheter();
   setSharedHome(false);
   if (channel) { void sb.removeChannel(channel); channel = null; }
 }

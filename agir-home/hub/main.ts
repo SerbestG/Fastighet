@@ -88,7 +88,28 @@ const jagKor = () => !shared.runner || shared.runner === 'hub';
 
 async function set(id: string, patch: Partial<DeviceState>) {
   if (!real(id)) return;
-  try { await ha.setDevice(id, patch); devices[id] = { ...devices[id], ...patch }; } catch (e) { log('Kunde inte styra', id, String(e)); }
+  try { await ha.setDevice(id, patch); devices[id] = { ...devices[id], ...patch }; rapportera(id); } catch (e) { log('Kunde inte styra', id, String(e)); }
+}
+
+/* ---------- realtid: lägen till telefonerna och kommandon från dem ---------- */
+
+const attRapportera = new Set<string>();
+let rapportTimer: NodeJS.Timeout | undefined;
+/** Enhetens nya läge till alla telefoner (samlat, högst var 300:e ms). */
+function rapportera(id: string) {
+  attRapportera.add(id);
+  rapportTimer ??= setTimeout(() => {
+    rapportTimer = undefined;
+    const rows = [...attRapportera].filter((x) => devices[x]).map((device_id) => { const { timerUntil: _t, ...state } = devices[device_id]; void _t; return { device_id, state }; });
+    attRapportera.clear();
+    if (rows.length) void cloud('POST', { action: 'states', rows }).catch((e) => log('Realtid:', String(e)));
+  }, 300);
+}
+/** Kommandon från telefoner som inte själva når Home Assistant (var 2:a sekund). */
+async function kommandon() {
+  if (!jagKor()) return;
+  const j = await cloud('POST', { action: 'commands' }).catch(() => null) as { commands?: { device_id: string; patch: Partial<DeviceState> }[] } | null;
+  for (const k of j?.commands ?? []) if (real(k.device_id)) await set(k.device_id, k.patch);
 }
 const setMany = (patches: Record<string, Partial<DeviceState>>) => Promise.all(Object.entries(patches).map(([id, p]) => set(id, p)));
 const sceneById = (id: string) => [...(shared.customScenes ?? []), ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
@@ -195,6 +216,7 @@ const lyssna = () => ha.subscribe((e) => {
   if (e.type !== 'device') return;
   const before = devices[e.id];
   devices[e.id] = { ...before, ...e.state };
+  rapportera(e.id);
   const p = placement(e.id);
   if (!p || !jagKor()) return;
   const rum = (roomById(p.room)?.name ?? '').toLowerCase();
@@ -423,6 +445,10 @@ async function main() {
   await cloud('POST', { action: 'claim', name: NAME });
   hand('agir', `${NAME} startade`, `Kör hemmet dygnet runt · ${Object.keys(devices).length} enheter från Home Assistant.`);
   setInterval(() => void tick().catch((e) => log('Fel', String(e))), 30000);
+  // Alla riktiga enheters läge till telefonerna direkt, sedan kommandon från dem löpande.
+  for (const id of Object.keys(devices)) rapportera(id);
+  let hamtar = false;
+  setInterval(() => { if (hamtar) return; hamtar = true; void kommandon().finally(() => { hamtar = false; }); }, 2000);
   // Säg till molnet att hubben lever, så att telefonerna låter den köra.
   setInterval(() => void cloud('POST', { action: 'heartbeat', name: NAME }).catch(() => {}), 5 * 60000);
   void tick();

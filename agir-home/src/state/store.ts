@@ -83,6 +83,8 @@ export interface AppState {
   runnerName: string;
   /** Har telefonen som kör automationerna riktiga enheter? */
   runnerRiktig: boolean;
+  /** När telefonen som kör senast hördes av (ms). Har den tystnat tar en annan över. */
+  runnerSeen: number;
   /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
   hubSeen: number;
   /** Kartan till Home Assistant (Agir-id → entitet), delad så att Agir Hub vet vilka enheter som är riktiga. */
@@ -134,6 +136,7 @@ const DEFAULT: AppState = {
   simulera: false,
   runner: null,
   runnerRiktig: false,
+  runnerSeen: 0,
   hubSeen: 0,
   haMap: {},
   ecoSank: {},
@@ -144,7 +147,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'hubSeen', 'haMap', 'ecoSank'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'hubSeen', 'haMap', 'ecoSank'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -227,8 +230,14 @@ export function valjKorare() {
   if (!sharedHome) return;
   const r = state.runner;
   if (!r) { claimRunner(); return; }
-  if (r === PHONE_ID) return;
+  if (r === PHONE_ID) {
+    // Livstecken var fjärde minut, så att de andra vet att den här telefonen fortfarande kör.
+    if (Date.now() - state.runnerSeen > 4 * 60000) set({ runnerSeen: Date.now() });
+    return;
+  }
   if (r === 'hub') { if (!hubLever() && riktigtHem()) claimRunner(); return; }
+  // Telefonen som körde har tystnat (stängd, avinstallerad): ta över.
+  if (Date.now() - state.runnerSeen > 10 * 60000) { claimRunner(); return; }
   if (!state.runnerRiktig && riktigtHem()) claimRunner();
 }
 /** Låtsasenhet (demo) – visas så i appen och styr inget riktigt. */
@@ -267,7 +276,7 @@ function tillats(id: string, patch: Partial<DeviceState>) {
   return !key || can(key) || nej(key);
 }
 
-export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.ownerName || 'Den här telefonen', runnerRiktig: riktigtHem() });
+export const claimRunner = () => set({ runner: PHONE_ID, runnerName: state.ownerName || 'Den här telefonen', runnerRiktig: riktigtHem(), runnerSeen: Date.now() });
 
 /* ---------- enhetskälla ---------- */
 
@@ -279,6 +288,8 @@ export async function boot() {
       const before = state.devices[e.id];
       // Timern finns bara i appen – behåll den när enheten skickar sitt nya läge.
       set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id], ...(s.timers[e.id] ? { timerUntil: s.timers[e.id] } : {}) } } }));
+      // Riktiga enheter rapporterar alla telefoner som ser dem; låtsasenheternas egna händelser bara den som kör.
+      if (!(adapter.isDemo?.(e.id) ?? true) || runsHere()) tillMolnet(e.id, 'enhet');
       // En riktig knapp trycktes: gör det som är kopplat till den (en gång, av den som kör hushållet).
       if (placement(e.id)?.kind === 'button' && e.state.lastPress && before?.lastPress && e.state.lastPress !== before.lastPress && runsHere()) pressButtonAs(e.id, e.state.press ?? 'single');
       if (e.state.lastMotion && e.state.lastMotion !== before?.lastMotion) onMotion(e.id, adapter.isDemo?.(e.id) ?? false);
@@ -333,12 +344,37 @@ export const placement = (id: string, s: AppState = state) => allPlacements(s).f
 
 /* ---------- åtgärder ---------- */
 
+/* ---------- realtid: molnet kopplar in sig här ---------- */
+
+type Kalla = 'app' | 'enhet';
+let enhetSink: ((id: string, st: DeviceState, kalla: Kalla) => void) | null = null;
+let kommandoSink: ((id: string, patch: Partial<DeviceState>) => boolean) | null = null;
+let historikSink: ((id: string, patch: Partial<DeviceState>) => void) | null = null;
+/** Molnet får veta varje ändring av en enhet (för att visa den i hushållets andra telefoner). */
+export const setEnhetSink = (f: typeof enhetSink) => { enhetSink = f; };
+/** Molnet kan ta hand om en ändring av en riktig enhet som den här telefonen inte själv når (returnerar true då). */
+export const setKommandoSink = (f: typeof kommandoSink) => { kommandoSink = f; };
+/** Det medlemmen själv gör med enheterna – underlag för att Agir ska lära sig vanor. */
+export const setHistorikSink = (f: typeof historikSink) => { historikSink = f; };
+let tarEmot = false;
+/** En annan telefon (eller hubben) ändrade en enhet: visa det här, utan att skicka tillbaka det. */
+export function applyRemoteDevice(id: string, st: DeviceState) {
+  tarEmot = true;
+  try {
+    set((s) => ({ devices: { ...s.devices, [id]: { ...s.devices[id], ...st, ...(s.timers[id] ? { timerUntil: s.timers[id] } : {}) } } }));
+    // Låtsasenheter i den här telefonen får samma läge, så att de inte glider isär.
+    if (adapter.isDemo?.(id)) adapter.applyQuiet?.(id, state.devices[id]);
+  } finally { tarEmot = false; }
+}
+const tillMolnet = (id: string, kalla: Kalla) => { if (!tarEmot && state.devices[id]) enhetSink?.(id, state.devices[id], kalla); };
+
 function optimistic(patches: Record<string, Partial<DeviceState>>) {
   set((s) => {
     const devices = { ...s.devices };
     for (const [id, p] of Object.entries(patches)) if (devices[id]) devices[id] = { ...devices[id], ...p, changedAt: Date.now() };
     return { devices };
   });
+  for (const id of Object.keys(patches)) tillMolnet(id, 'app');
 }
 
 let autoLock: number | undefined;
@@ -391,6 +427,8 @@ function resumeTimers() {
 
 /** Skickar till enheten; misslyckas det rullas ändringen tillbaka och användaren får veta. */
 function send(id: string, patch: Partial<DeviceState>, prev?: DeviceState) {
+  // Riktig enhet i hushållet som den här telefonen inte når: Agir Hub eller telefonen med Home Assistant utför det.
+  if (kommandoSink?.(id, patch)) return;
   adapter.setDevice(id, patch).catch(() => {
     if (prev) set((s) => ({ devices: { ...s.devices, [id]: prev } }));
     toast(`${placement(id)?.name ?? 'Enheten'} svarar inte. Försök igen om en stund.`);
@@ -493,6 +531,7 @@ export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = fals
   // Släcks enheten tas timern bort; sätts en ny timer schemaläggs den.
   if (patch.on === false && state.devices[id]?.timerUntil) patch = { ...patch, timerUntil: undefined };
   const prev = state.devices[id];
+  if (!byAgir && !system) historikSink?.(id, patch);
   optimistic({ [id]: patch });
   const { timerUntil, ...toDevice } = patch;
   if (Object.keys(toDevice).length) send(id, toDevice, prev);
@@ -524,7 +563,9 @@ export function setMany(patches: Record<string, Partial<DeviceState>>) {
   for (const [id, p] of Object.entries(patches)) if (p.on === false || p.on === true) clearTimer(id);
   patches = Object.fromEntries(Object.entries(patches).map(([id, p]) => [id, p.on !== undefined ? { ...p, timerUntil: undefined } : p]));
   optimistic(patches);
-  adapter.setMany(patches).catch(() => toast('Några enheter svarade inte. Försök igen om en stund.'));
+  const har = Object.fromEntries(Object.entries(patches).filter(([id, p]) => !kommandoSink?.(id, p)));
+  if (Object.keys(har).length) adapter.setMany(har).catch(() => toast('Några enheter svarade inte. Försök igen om en stund.'));
+  if (!system) for (const [id, p] of Object.entries(patches)) historikSink?.(id, p);
 }
 
 export function applyScene(sc: Scene, kind: 'home' | 'light' = 'home') {
@@ -733,6 +774,8 @@ function tick() {
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const sun = hm === sunTime('sunset', now);
   valjKorare();
+  // I ett hushåll "lever" låtsasenheterna bara i telefonen som kör – de andra visar samma läge via molnet.
+  adapter.setTicking?.(runsHere());
   if (!runsHere()) return;
   tickSchedules(now);
   tickSimulation(now);
