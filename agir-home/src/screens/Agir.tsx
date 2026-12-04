@@ -1,3 +1,4 @@
+import { toast } from '../components/toast';
 import { useEffect, useRef, useState } from 'react';
 import { Header } from '../components/ui';
 import { Icon } from '../components/Icon';
@@ -32,10 +33,19 @@ export function Agir() {
   const voice = useRef(false);
 
   useEffect(() => () => rec.current?.stop(), []);
+  // Från mikrofonknappen på Hem: börja lyssna direkt.
+  useEffect(() => {
+    let lyssna = false;
+    try { lyssna = sessionStorage.getItem('agir.lyssna') === '1'; sessionStorage.removeItem('agir.lyssna'); } catch { /* ok */ }
+    if (lyssna) mic();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ask = (q: string) => {
     const t = q.trim();
     if (!t) return;
+    // Skriver man medan Agir lyssnar ska svaret synas, inte "Jag lyssnar …".
+    if (!voice.current && rec.current && listening) { rec.current.onresult = () => {}; rec.current.stop(); setListening(false); setInterim(''); }
     const r: Reply = handle(t);
     setMsgs((m) => [...m, { who: 'du', text: t }, { who: 'agir', text: r.title, detail: r.detail }]);
     setText('');
@@ -46,9 +56,8 @@ export function Agir() {
   const mic = () => {
     if (listening) { rec.current?.stop(); setListening(false); return; }
     if (!SpeechRec) {
-      // Ingen röstigenkänning i webbläsaren – visa hur det fungerar med ett exempel.
-      setListening(true);
-      setTimeout(() => { setListening(false); ask('Gör det mysigt'); }, 1600);
+      // Ingen röstigenkänning här (t.ex. Firefox) – säg det i stället för att låtsas.
+      toast('Den här webbläsaren kan inte lyssna. Skriv i rutan, eller använd tangentbordets mikrofon.');
       return;
     }
     const r = new SpeechRec();
@@ -71,7 +80,7 @@ export function Agir() {
 
   return (
     <div className="skarm lista-skarm agir-skarm">
-      <Header title="Agir" status="Lär sig ert hem sedan 1 december · allt stannar i EU" />
+      <Header title="Agir" backTo="/" backLabel="Hem" status="Skriv eller säg vad du vill · allt stannar i EU" />
 
       <div className="agir-hero">
         <div className={'orb' + (listening ? ' lyssnar' : '')} aria-hidden="true" />
@@ -93,6 +102,7 @@ export function Agir() {
 
       <span className="logg-rubrik">Det här har Agir gjort själv idag</span>
       <div className="logg">
+        {log.length === 0 && <span className="tom">Inget än. Agir lär sig huset från i dag och säger till när den har gjort något själv.</span>}
         {log.map((e) => (
           <div key={e.id} className="logg-rad">
             <span className="logg-tid">{clock(e.at)}</span>

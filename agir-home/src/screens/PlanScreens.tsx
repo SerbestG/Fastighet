@@ -1,128 +1,199 @@
 import { useState } from 'react';
 import { PlanScreen } from '../components/PlanScreen';
-import type { Layer } from '../components/FloorPlan';
-import { AgirButton, Header, Pills, RoundLink } from '../components/ui';
-import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES } from '../home/scenes';
-import { allPlacements, applyScene, setAlarm, useApp, type AppState } from '../state/store';
-import { fmtNum, fmtTemp, indoorTemp, kwhToday, openWindows, priceNow, totalPower } from '../state/derived';
+import { RoomModal } from '../components/RoomModal';
+import { Header, Pills, Switch } from '../components/ui';
+import { Icon } from '../components/Icon';
+import { ALARM_MODES } from '../home/scenes';
+import { ROOMS, type Placement } from '../home/model';
+import { REGIONS } from '../live';
+import { go } from '../router';
+import { allPlacements, applyScene, homeScenes, setSimulera, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
+import { cheapestWindow, devicePower, deviceStatus, fmtKw, fmtNum, fmtTemp, indoorTemp, kwhToday, priceHours, totalPower } from '../state/derived';
 
-const unread = (s: AppState) => s.events.some((e) => e.action && !e.done);
-
-function Stat({ dot, children }: { dot?: string; children: React.ReactNode }) {
-  return (
-    <span className="stat">
-      {dot && <span className="pill-dot" aria-hidden="true" style={{ background: dot, boxShadow: `0 0 8px ${dot}` }} />}
-      {children}
-    </span>
-  );
-}
-
-const HeaderBell = () => {
-  const dot = useApp(unread);
-  return <RoundLink to="/handelser" label="Händelser" icon="bell" dot={dot} />;
-};
-
-export function Hem() {
+/** Huset i 3D – nås från Hem. */
+export function Huset() {
   const s = useApp((x) => x);
-  const lock = allPlacements(s).find((p) => p.kind === 'lock');
-  const olast = lock && s.devices[lock.id] && !s.devices[lock.id].on;
-  const win = openWindows(s).length;
-  const lugn = olast ? 'Dörren är olåst' : win ? `${win} fönster öppet` : 'Allt är lugnt';
   return (
-    <PlanScreen ctx="hem" layer="allt" nav
-      top={
-        <header className="head">
-          <span className="varumarke">AGIR HOME</span>
-          <div className="head-row">
-            <div className="head-text">
-              <span className="status" style={olast || win ? { color: '#F0A030', fontWeight: 600 } : { fontWeight: 600 }}>
-                {lugn} · {fmtTemp(indoorTemp(s))} inne · {fmtTemp(s.outdoor)} ute
-              </span>
-              <h1>Villa Agir</h1>
-            </div>
-            <div className="head-knappar">
-              <RoundLink to="/meny" label="Meny" icon="menu" />
-              <AgirButton />
-            </div>
-          </div>
-        </header>
-      }
-      chips={<Pills label="Scener" options={HOME_SCENES} value={s.scene} onPick={(id) => applyScene(HOME_SCENES.find((x) => x.id === id)!)} />}
+    <PlanScreen ctx="hem" layer="hem"
+      top={<Header title="Huset" backTo="/meny" backLabel="Mer" status={`${fmtTemp(indoorTemp(s))} inne · tryck på ett rum`} />}
+      chips={<Pills label="Scener" options={homeScenes(s)} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
     />
   );
 }
 
-const LAYERS: { id: Layer; label: string }[] = [
-  { id: 'allt', label: 'Allt' }, { id: 'ljus', label: 'Ljus' }, { id: 'klimat', label: 'Klimat' }, { id: 'sakerhet', label: 'Säkerhet' }, { id: 'media', label: 'Media' },
-];
-
-export function Kontroller() {
-  const s = useApp((x) => x);
-  const [layer, setLayer] = useState<Layer>('allt');
+/** Stor siffra i stil 4: heltal, liten decimal, enhet uppe till höger. */
+function Siffra({ v, unit, sub, label }: { v: number; unit: string; sub: React.ReactNode; label: string }) {
+  const [whole, dec] = fmtNum(Math.round(v * 10) / 10, 1).split(',');
   return (
-    <PlanScreen ctx="kontroller" layer={layer}
-      top={<Header title="Kontroller" status={`Villa · 186 m² · ${fmtTemp(indoorTemp(s))} inne`} right={<HeaderBell />} />}
-      chips={
-        <div role="group" aria-label="Visa på ritningen" className="lager">
-          {LAYERS.map((l) => (
-            <button key={l.id} className={'lagerknapp' + (layer === l.id ? ' is-on' : '')} aria-pressed={layer === l.id} onClick={() => setLayer(l.id)}>{l.label}</button>
-          ))}
-        </div>
-      }
-    />
+    <div className="hem4-siffra" aria-label={label}>
+      <span>{whole}<small>,{dec ?? '0'}</small></span><sup>{unit}</sup>
+      <span className="hem4-ute">{sub}</span>
+    </div>
   );
 }
 
-export function Ljus() {
-  const sc = useApp((x) => x.lightScene);
+function Rad({ namn, status, varn, onOpen, right }: { namn: string; status: string; varn?: boolean; onOpen: () => void; right?: React.ReactNode }) {
   return (
-    <PlanScreen ctx="ljus" layer="ljus"
-      top={<Header title="Ljus" status="Tryck på en lampa och dra" right={<HeaderBell />} />}
-      chips={<Pills label="Ljusscener" options={LIGHT_SCENES} value={sc} onPick={(id) => applyScene(LIGHT_SCENES.find((x) => x.id === id)!, 'light')} />}
-    />
+    <div className="linje">
+      <button className="linje-main" onClick={onOpen}>
+        <span className="linje-namn">{namn}</span>
+        <span className={'linje-status' + (varn ? ' varn' : '')}>{status}</span>
+      </button>
+      {right ?? <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
+    </div>
   );
 }
+
+function useSheet() {
+  const [open, setOpen] = useState<{ room: string; sel: string | null } | null>(null);
+  const show = (p: Placement) => setOpen({ room: p.room, sel: p.id });
+  const el = open && <RoomModal room={open.room} sel={open.sel} onClose={() => setOpen(null)} />;
+  return { show, el };
+}
+
+const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.name ?? '';
+
+/* ---------------- Klimat ---------------- */
 
 export function Klimat() {
   const s = useApp((x) => x);
-  const smart = allPlacements(s).filter((p) => p.kind === 'heat').some((p) => s.devices[p.id]?.mode === 'eco');
+  const { show, el } = useSheet();
+  const heats = allPlacements(s).filter((p) => p.kind === 'heat');
+  const windows = allPlacements(s).filter((p) => p.kind === 'window');
+  const eco = heats.some((p) => s.devices[p.id]?.mode === 'eco');
+  const step = (p: Placement, d: number) => {
+    const cur = s.devices[p.id];
+    if (!cur) return;
+    setDevice(p.id, { on: true, mode: cur.mode === 'off' ? 'comfort' : cur.mode, value: Math.min(28, Math.max(16, Math.round((cur.value + d) * 2) / 2)) });
+  };
   return (
-    <PlanScreen ctx="klimat" layer="klimat"
-      top={<Header title="Klimat" status={`Ute ${fmtTemp(s.outdoor)} · elpris ${fmtNum(priceNow(), 2)} kr/kWh`} right={<HeaderBell />} />}
-      chips={
-        <div className="stats">
-          <Stat dot="#FFB46E">Inne {fmtTemp(indoorTemp(s))}</Stat>
-          <Stat dot="#6FB6FF">Ute {fmtTemp(s.outdoor)}</Stat>
-          <Stat dot={smart ? '#2CC56F' : '#6C6E72'}>{smart ? 'Smart värme' : 'Komfort överallt'}</Stat>
-        </div>
-      }
-    />
+    <div className="skarm lista-skarm hem4">
+      <Header title="Klimat" status={eco ? 'Smart värme · följer elpriset' : 'Komfort i alla rum'} />
+      <Siffra v={indoorTemp(s)} unit="°" label={`${fmtTemp(indoorTemp(s))} inne`}
+        sub={<>inne{s.outdoor !== null ? <><br />{fmtTemp(s.outdoor)} ute</> : <><br />ute: välj ort</>}</>} />
+      <div className="linjer">
+        {heats.map((p) => {
+          const d = s.devices[p.id];
+          const off = !d || !d.on || d.mode === 'off';
+          return (
+            <div key={p.id} className="linje">
+              <button className="linje-main" onClick={() => show(p)}>
+                <span className="linje-namn">{roomName(p.room).split(' ')[0]}</span>
+                <span className="linje-status">{d ? `${fmtTemp(d.reading ?? d.value)}${off ? ' · av' : ` → ${fmtTemp(d.value)}`}` : '…'}</span>
+              </button>
+              <div className="stegare" role="group" aria-label={`Temperatur ${roomName(p.room)}`}>
+                <button className="stegknapp" aria-label={`Sänk ${roomName(p.room)}`} onClick={() => step(p, -0.5)}>−</button>
+                <button className="stegknapp" aria-label={`Höj ${roomName(p.room)}`} onClick={() => step(p, 0.5)}>+</button>
+              </div>
+            </div>
+          );
+        })}
+        <Rad namn="Smart värme" status={eco ? 'Sänker 1° när elen är dyr' : 'Av'} onOpen={() => heats.forEach((p) => setDevice(p.id, { mode: eco ? 'comfort' : 'eco' }))}
+          right={<Switch on={eco} label={eco ? 'Stäng av smart värme' : 'Slå på smart värme'} onToggle={() => heats.forEach((p) => setDevice(p.id, { mode: eco ? 'comfort' : 'eco' }))} />} />
+        {windows.map((p) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={deviceStatus(p, s)} varn={!s.devices[p.id]?.on} onOpen={() => show(p)} />)}
+      </div>
+      {el}
+    </div>
+  );
+}
+
+/* ---------------- Energi ---------------- */
+
+function PrisDiagram({ s }: { s: AppState }) {
+  const { today, live } = priceHours();
+  const c = cheapestWindow();
+  const now = new Date().getHours();
+  const max = Math.max(...today, 0.01);
+  const inCheap = (h: number) => c.when !== 'i natt' && c.when !== 'i morgon' && (c.to > c.from ? h >= c.from && h < c.to : h >= c.from || h < c.to);
+  return (
+    <figure className="prisdiagram" aria-label={`Elpris idag. Nu ${fmtNum(today[now], 2)} kr per kWh. Billigast ${c.when} ${c.label}.`}>
+      <div className="pris-staplar">
+        {today.map((p, h) => (
+          <span key={h} className={'pris-stapel' + (h === now ? ' nu' : '') + (inCheap(h) ? ' billig' : '') + (h < now ? ' forbi' : '')}
+            style={{ height: `${Math.max(4, (p / max) * 100)}%` }} title={`${String(h).padStart(2, '0')}: ${fmtNum(p, 2)} kr`} />
+        ))}
+      </div>
+      <div className="pris-axel"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <figcaption className="pris-kalla">
+        {live ? `Spotpris · ${s.region} · exkl. moms och nät` : `Uppskattat · typiskt dygn i ${s.region}`}
+      </figcaption>
+    </figure>
   );
 }
 
 export function Energi() {
   const s = useApp((x) => x);
-  const kw = totalPower(s);
+  const { show, el } = useSheet();
+  const { today } = priceHours();
+  const now = today[new Date().getHours()];
+  const c = cheapestWindow();
+  const P = allPlacements(s);
+  const charger = P.find((p) => p.kind === 'charger');
+  const heats = P.filter((p) => p.kind === 'heat');
+  const eco = heats.some((p) => s.devices[p.id]?.mode === 'eco');
+  const top = P.map((p) => ({ p, kw: devicePower(p, s.devices) })).filter((x) => x.kw >= 0.002).sort((a, b) => b.kw - a.kw).slice(0, 5);
+  const dyr = now > 1.0;
   return (
-    <PlanScreen ctx="energi" layer="energi"
-      top={<Header title="Energi" status="312 kr sparat i november" statusColor="#2CC56F" right={<HeaderBell />} />}
-      chips={
-        <div className="stats">
-          <Stat dot="#2CC56F">{fmtNum(Math.round(kw * 10) / 10)} kW nu</Stat>
-          <Stat>{Math.round(kwhToday(s))} kWh idag</Stat>
-          <Stat dot={priceNow() > 0.9 ? '#F0A030' : '#FFB46E'}>{fmtNum(priceNow(), 2)} kr</Stat>
-        </div>
-      }
-    />
+    <div className="skarm lista-skarm hem4">
+      <Header title="Energi" status={`Uppskattat ca ${Math.round(kwhToday(s))} kWh hittills idag`} />
+      <Siffra v={totalPower(s)} unit="kW" label={`Uppskattat ${fmtKw(totalPower(s))} just nu`}
+        sub={<>just nu<br /><span className={dyr ? 'varn-text' : ''}>{fmtNum(now, 2)} kr/kWh</span></>} />
+      <PrisDiagram s={s} />
+      <div className="sektion-rubrik">Agirs plan</div>
+      <div className="linjer">
+        <Rad namn="Billigast" status={`${c.when} ${c.label} · ${fmtNum(c.price, 2)} kr`} onOpen={() => {}} right={<span className="linje-pil-tom" />} />
+        {charger && s.devices[charger.id] && (() => {
+          const d = s.devices[charger.id];
+          const smart = d.mode === 'smart';
+          return <Rad namn="Laddbox" status={!d.on ? 'Ingen bil' : d.charging ? (smart ? 'Laddar nu · billigast just nu' : 'Laddar nu') : smart ? `Laddar ${c.when} ${c.label}` : 'Pausad'} onOpen={() => show(charger)}
+            right={<Switch on={d.mode !== 'pause'} label={d.mode !== 'pause' ? 'Pausa laddningen' : 'Ladda när elen är billig'} onToggle={() => setDevice(charger.id, { mode: d.mode !== 'pause' ? 'pause' : 'smart' })} />} />;
+        })()}
+        {heats.length > 0 && <Rad namn="Golvvärme" status={eco ? (Object.keys(s.ecoSank).length ? 'Sänkt 1° nu · elen är dyr' : 'Sänker 1° när elen är dyr') : 'Samma värme hela dygnet'} onOpen={() => show(heats[0])}
+          right={<Switch on={eco} label={eco ? 'Stäng av smart värme' : 'Låt golvvärmen följa elpriset'} onToggle={() => heats.forEach((p) => setDevice(p.id, { mode: eco ? 'comfort' : 'eco' }))} />} />}
+      </div>
+      <div className="sektion-rubrik">Drar mest nu</div>
+      <div className="linjer">
+        {top.length ? top.map(({ p, kw }) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={`ca ${kw < 1 ? `${Math.round(kw * 1000)} W` : fmtKw(kw)}`} onOpen={() => show(p)} />)
+          : <Rad namn="Inget drar ström just nu" status="" onOpen={() => {}} right={<span className="linje-pil-tom" />} />}
+      </div>
+      <p className="fotnot">Elområde {REGIONS.find((r) => r.id === s.region)?.label}. Ändra under Mer → Inställningar.</p>
+      {el}
+    </div>
   );
 }
 
+/* ---------------- Säkerhet ---------------- */
+
 export function Sakerhet() {
-  const alarm = useApp((x) => x.alarm);
+  const s = useApp((x) => x);
+  const { show, el } = useSheet();
+  const P = allPlacements(s);
+  const lock = P.find((p) => p.kind === 'lock');
+  const rest = P.filter((p) => ['window', 'leak', 'camera', 'motion'].includes(p.kind));
+  const order = { leak: 0, window: 1, camera: 2, motion: 3 } as Record<string, number>;
+  rest.sort((a, b) => order[a.kind] - order[b.kind]);
+  const warn = (p: Placement) => { const d = s.devices[p.id]; return !!d && ((p.kind === 'leak' && !!d.alert) || (p.kind === 'window' && !d.on)); };
+  const locked = lock ? !!s.devices[lock.id]?.on : true;
+  const issues = rest.filter(warn).length + (locked ? 0 : 1);
   return (
-    <PlanScreen ctx="sakerhet" layer="sakerhet"
-      top={<Header title="Säkerhet" status="Larm, lås och kameror" right={<HeaderBell />} />}
-      chips={<Pills label="Larm" options={ALARM_MODES} value={alarm} onPick={(m) => setAlarm(m)} />}
-    />
+    <div className="skarm lista-skarm hem4">
+      <Header title="Säkerhet" status={issues ? `${issues} sak${issues > 1 ? 'er' : ''} att se över` : 'Allt är stängt och låst'} statusColor={issues ? 'var(--on)' : undefined} />
+      <div className="hem4-scener" role="group" aria-label="Larm">
+        {ALARM_MODES.map((m) => (
+          <button key={m.id} className={'scenknapp' + (s.alarm === m.id ? ' is-on' : '')} aria-pressed={s.alarm === m.id} onClick={() => setAlarm(m.id)}>{m.label}</button>
+        ))}
+      </div>
+      {s.simulera && <p className="fotnot">När ni är borta tänds och släcks lampor i köket, sovrummet och entrén från solnedgången till 23:30, som om någon vore hemma.</p>}
+      <div className="linjer topp-luft">
+        {lock && <Rad namn={lock.name} status={deviceStatus(lock, s)} varn={!locked} onOpen={() => show(lock)}
+          right={<Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />} />}
+        <Rad namn="Närvarosimulering" status={s.simulera ? (s.alarm === 'full' ? 'Aktiv i kväll' : 'Startar när ni larmar') : 'Av'} onOpen={() => setSimulera(!s.simulera)}
+          right={<Switch on={s.simulera} label="Närvarosimulering" onToggle={() => setSimulera(!s.simulera)} />} />
+        <Rad namn="Telefonen som kamera" status="Livebild till hushållet" onOpen={() => go('/kamera')} />
+        <Rad namn="Kamerahändelser" status="Rörelse med bild" onOpen={() => go('/kamerahandelser')} />
+        {rest.map((p) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={deviceStatus(p, s).replace('Tänder vid rörelse · ', '').replace('Bara avkänning · ', '')} varn={warn(p)} onOpen={() => show(p)} />)}
+      </div>
+      {el}
+    </div>
   );
 }

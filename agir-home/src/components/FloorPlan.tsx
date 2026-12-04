@@ -1,20 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DeviceKind } from '../devices/types';
-import { PLAN_H, PLAN_W, ROOMS, WINDOWS, roomById, type Placement, type Room } from '../home/model';
+import { FLOORS, isLightLike, PLAN_H, PLAN_W, ROOMS, WINDOWS, roomById, type Placement, type Room } from '../home/model';
 import { toneOf } from '../home/tones';
 import { allPlacements, setView, useApp, type AppState } from '../state/store';
 import { fmtKw, fmtTemp, heatColor, roomPower } from '../state/derived';
 import { Icon } from './Icon';
 
-export type Layer = 'allt' | 'ljus' | 'klimat' | 'sakerhet' | 'media' | 'energi';
+/** 'hem' = lugn översikt: bara ljus, lås och det som behöver åtgärdas. */
+export type Layer = 'hem' | 'allt' | 'ljus' | 'klimat' | 'sakerhet' | 'media' | 'energi';
 
 const LAYER_KINDS: Record<Layer, DeviceKind[] | null> = {
+  hem: null,
   allt: null,
-  ljus: ['light'],
+  ljus: ['light', 'strip', 'plug', 'relay', 'button', 'motion'],
   klimat: ['heat', 'blind', 'window'],
-  sakerhet: ['lock', 'camera', 'leak', 'window'],
+  sakerhet: ['lock', 'camera', 'leak', 'window', 'motion'],
   media: ['media', 'charger', 'blind'],
-  energi: ['charger', 'heat'],
+  energi: ['charger', 'heat', 'plug', 'relay'],
 };
 
 interface Props {
@@ -27,15 +29,15 @@ interface Props {
   onRoom: (id: string | null) => void;
 }
 
-const ROOM_BG = '#202124';
+const ROOM_BG = 'var(--plan-golv, #202124)';
 const GLOW = '232,200,150';
 
 export function roomStats(s: AppState, roomId: string) {
   const dv = allPlacements(s).filter((p) => p.room === roomId);
-  const lamps = dv.filter((p) => p.kind === 'light');
+  const lamps = dv.filter((p) => isLightLike(p));
   const lit = lamps.filter((p) => s.devices[p.id]?.on).length;
   const heat = dv.find((p) => p.kind === 'heat');
-  const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].value) : null;
+  const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
   return { dv, lamps, lit, heat, temp };
 }
 
@@ -50,7 +52,6 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ pts: Map<number, { x: number; y: number }>; start: typeof cam; moved: boolean; d0: number; x0: number; y0: number } | null>(null);
   const wasDragged = useRef(false);
-  const lastTap = useRef<{ id: string; t: number } | null>(null);
   const camRef = useRef(cam);
   camRef.current = cam;
 
@@ -145,21 +146,17 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
     setView({ zoom });
   };
 
-  const zoomBy = (d: number) => { const zoom = clamp(+(view.zoom + d).toFixed(2), 0.5, 1.6); setView({ zoom }); };
   const reset = () => { setView({ rz: -38, rx: 56, zoom: 0.8 }); setCam((c) => ({ ...c, px: 0, py: 0 })); onRoom(null); };
 
   /* ---------- rum ---------- */
+  // Ett tryck öppnar rummet. Inga dubbeltryck att lära sig.
   const tapRoom = (rid: string) => {
-    if (wasDragged.current) return;
-    const now = Date.now(), lt = lastTap.current;
-    lastTap.current = { id: rid, t: now };
-    if (lt && lt.id === rid && now - lt.t < 380) { onRoom(rid); onRsel(rid); onSel(null); lastTap.current = null; return; }
-    if (room && room !== rid) return;
-    onRsel(rid); onSel(null);
+    if (wasDragged.current || room === rid) return;
+    onRoom(rid); onRsel(rid); onSel(null);
   };
 
   const roomStyle = (r: Room): React.CSSProperties => {
-    const lamps = P.filter((p) => p.kind === 'light' && p.room === r.id && s.devices[p.id]?.on);
+    const lamps = P.filter((p) => isLightLike(p) && p.room === r.id && s.devices[p.id]?.on);
     const tone = lamps.length ? toneOf(s.devices[lamps[0].id].tone).rgb : GLOW;
     const level = lamps.length ? lamps.reduce((a, p) => a + s.devices[p.id].value, 0) / lamps.length / 100 : 0;
     const heat = P.find((p) => p.kind === 'heat' && p.room === r.id);
@@ -173,7 +170,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
       const hs = s.devices[heat.id];
       const c = hs.mode === 'off' || !hs.on ? '110,150,210' : heatColor(hs.value);
       bg = `radial-gradient(circle at 50% 55%, rgba(${c},${hs.mode === 'off' ? 0.12 : 0.4}), rgba(${c},0.02) 78%), ${ROOM_BG}`;
-    } else if (level > 0 && (layer === 'allt' || layer === 'ljus')) {
+    } else if (level > 0 && (layer === 'allt' || layer === 'hem' || layer === 'ljus')) {
       bg = `radial-gradient(circle at 50% 42%, rgba(${tone},${(0.12 + level * 0.5).toFixed(2)}), rgba(${tone},0.02) 74%), ${ROOM_BG}`;
       if (tre) glow = `, 0 0 ${Math.round(18 + level * 34)}px rgba(${tone},${(level * 0.22).toFixed(2)})`;
     }
@@ -200,24 +197,32 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
   };
 
   /* ---------- symboler ---------- */
-  const kinds = LAYER_KINDS[layer];
-  const pins = P.filter((p) => (!kinds || kinds.includes(p.kind)) && (!RR || p.room === RR.id));
 
   const pinLook = (p: Placement) => {
     const d = s.devices[p.id];
-    if (!d) return { bg: '#2C2D30', fg: '#A4A6AA', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn: false };
+    if (!d) return { bg: 'var(--yta2)', fg: 'var(--dim)', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn: false };
     const warn = (p.kind === 'lock' && !d.on) || (p.kind === 'window' && !d.on) || (p.kind === 'leak' && (!d.on || !!d.alert));
-    const lit = p.kind === 'light' && d.on;
-    const active = !warn && (p.kind === 'light' || p.kind === 'media' ? d.on : p.kind === 'charger' ? d.mode !== 'pause' : true);
+    const lit = isLightLike(p) && d.on;
+    const switched: DeviceKind[] = ['light', 'strip', 'media', 'plug', 'relay'];
+    const active = !warn && (switched.includes(p.kind) ? d.on : p.kind === 'charger' ? d.mode !== 'pause' : p.kind === 'motion' ? d.on : true);
+    // Rörelsevakten lyser upp en stund efter att den känt rörelse.
+    if (p.kind === 'motion' && d.lastMotion && Date.now() - d.lastMotion < 90000) return { bg: '#E6CFA6', fg: '#2A1A08', shadow: '0 0 18px rgba(230,207,166,0.7)', warn: false };
     if (warn) return { bg: '#F0A030', fg: '#18191B', shadow: '0 0 14px rgba(240,160,48,0.55)', warn };
     if (lit) { const t = toneOf(d.tone); return { bg: t.hex, fg: '#2A1A08', shadow: `0 0 16px rgba(${t.rgb},0.6)`, warn }; }
     if (active) return { bg: '#FFFFFF', fg: '#18191B', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
-    return { bg: '#2C2D30', fg: '#A4A6AA', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
+    return { bg: 'var(--yta2)', fg: 'var(--dim)', shadow: '0 2px 8px rgba(0,0,0,0.7)', warn };
   };
 
+  // I ett öppnat rum syns allt i rummet. Annars styr lagret – och Hem visar bara det viktiga.
+  const kinds = LAYER_KINDS[layer];
+  const pins = RR
+    ? P.filter((p) => p.room === RR.id)
+    : P.filter((p) => (layer === 'hem' ? isLightLike(p) || p.kind === 'lock' || pinLook(p).warn : !kinds || kinds.includes(p.kind)));
+  const billboard = tre ? `rotateZ(${-cam.rz}deg) rotateX(${-cam.rx}deg)` : '';
+
   const walls = RR && tre ? glassWalls(RR) : [];
-  const hint = RR ? (tre ? 'Dra för att vrida rummet' : 'Tryck på en symbol för att styra den') : tre ? 'Dra för att vrida · nyp för att zooma · dubbeltryck på ett rum' : 'Dra för att flytta ritningen';
-  const rr = RR ? roomStats(s, RR.id) : null;
+  const moved = Math.abs(cam.rz + 38) > 1 || Math.abs(cam.rx - 56) > 1 || Math.abs(cam.zoom - 0.8) > 0.02 || cam.px !== 0 || cam.py !== 0;
+  const hint = RR ? '' : moved ? '' : 'Tryck på ett rum';
 
   return (
     <div ref={stageRef} className={'stage' + (dragging ? ' is-dragging' : '')} onPointerDown={onDown} onWheel={onWheel}>
@@ -228,10 +233,21 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
               <div key={r.id} className="rum" style={roomStyle(r)} onClick={() => tapRoom(r.id)}
                 role="button" tabIndex={RR && r.id !== RR.id ? -1 : 0} aria-label={`${r.name}, ${roomInfo(r)}`}
                 onKeyDown={(e) => { if (e.key === 'Enter') { onRoom(r.id); onRsel(r.id); } else if (e.key === ' ') { e.preventDefault(); onRsel(r.id); } }}>
-                <span className="rum-namn">{r.name}</span>
-                <span className="rum-info">{roomInfo(r)}</span>
+                {!tre && <><span className="rum-namn">{r.name}</span><span className="rum-info">{roomInfo(r)}</span></>}
               </div>
             ))}
+            {tre && rooms.filter((r) => !RR || r.id === RR.id).map((r) => {
+              // Rumsnamnet står upprätt och vänt mot dig, och väljer en plats där ingen symbol står.
+              const spots: [number, number][] = [[r.x + r.w / 2, r.y + r.h - 16], [r.x + r.w / 2, r.y + r.h / 2], [r.x + r.w * 0.3, r.y + r.h - 16], [r.x + r.w * 0.7, r.y + r.h - 16], [r.x + r.w / 2, r.y + 18]];
+              const free = spots.find(([x, y]) => !pins.some((p) => Math.abs(p.x - x) < 34 && Math.abs(p.y - y) < 24)) ?? spots[0];
+              return (
+              <span key={'s' + r.id} className="rumskylt" aria-hidden="true"
+                style={{ left: free[0], top: free[1], transform: `translate(-50%, -50%) ${billboard} translateY(-6px) scale(${pinScale.toFixed(3)})` }}>
+                <span className="rumskylt-namn">{r.name}</span>
+                <span className="rumskylt-info">{roomInfo(r)}</span>
+              </span>
+              );
+            })}
             {walls.map((w, i) => <span key={i} aria-hidden="true" className="glas" style={w} />)}
             {WINDOWS[view.floor].map(([x, y, w, h], i) => <span key={i} aria-hidden="true" className="win" style={{ left: x, top: y, width: w, height: h }} />)}
             {pins.map((p) => {
@@ -241,7 +257,7 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
                 <button key={p.id} className={'pin' + (look.warn ? ' pin-warn' : '')} data-ui aria-pressed={vald} aria-label={`${p.name}, ${roomById(p.room)?.name}`}
                   onClick={() => { if (wasDragged.current) return; onSel(vald ? null : p.id); onRsel(null); }}
                   style={{ left: p.x - 22, top: p.y - 22, transform: (tre ? `rotateZ(${-cam.rz}deg) rotateX(${-cam.rx}deg) translateY(-12px) ` : '') + `scale(${pinScale.toFixed(3)})` }}>
-                  <span className="pin-dot" style={{ background: look.bg, color: look.fg, boxShadow: vald ? '0 0 0 3px #18191B, 0 0 0 4.5px var(--acc)' : look.shadow }}>
+                  <span className="pin-dot" style={{ background: look.bg, color: look.fg, boxShadow: vald ? '0 0 0 3px var(--bg), 0 0 0 4.5px var(--acc)' : look.shadow }}>
                     <Icon name={p.kind} size={14} stroke={1.7} />
                   </span>
                 </button>
@@ -251,23 +267,23 @@ export function FloorPlan({ layer, sel, onSel, rsel, onRsel, room, onRoom }: Pro
         </div>
       </div>
 
-      <div className="zoomknappar" data-ui>
-        <button className="glasknapp" onClick={() => zoomBy(0.15)} aria-label="Zooma in"><Icon name="plus" size={18} /></button>
-        <button className="glasknapp" onClick={() => zoomBy(-0.15)} aria-label="Zooma ut"><Icon name="minus" size={18} /></button>
-        <button className="glasknapp" onClick={reset} aria-label="Återställ vyn"><Icon name="reset" size={16} stroke={1.6} /></button>
+      {/* Våning uppe till vänster; i ett öppnat rum blir det vägen tillbaka. Återställ syns bara när huset vridits. */}
+      <div className="stage-ui" data-ui>
+        {RR ? (
+          <button className="tillbaka-glas tryck" onClick={() => onRoom(null)}><Icon name="back" size={16} stroke={2} />Hela huset</button>
+        ) : FLOORS.length > 1 ? (
+          <div className="vaning" role="group" aria-label="Våning">
+            {FLOORS.map((f) => (
+              <button key={f.id} className={'vaning-knapp' + (view.floor === f.id ? ' is-on' : '')} aria-pressed={view.floor === f.id} onClick={() => setView({ floor: f.id })}>
+                {f.id === 'e' ? 'Nedre' : 'Övre'}
+              </button>
+            ))}
+          </div>
+        ) : <span />}
+        {!RR && moved && <button className="glasknapp" onClick={reset} aria-label="Räta upp huset"><Icon name="reset" size={16} stroke={1.6} /></button>}
       </div>
 
-      {RR && rr && (
-        <div className="rumhuvud" data-ui>
-          <button className="tillbaka-glas tryck" onClick={() => { onRoom(null); }}>
-            <Icon name="back" size={16} stroke={2} />Hela huset
-          </button>
-          <span className="rumhuvud-titel">{RR.name}</span>
-          <span className="rumhuvud-sub">{[rr.temp, rr.lamps.length ? `${rr.lit} av ${rr.lamps.length} lampor tända` : null, `${rr.dv.length} enheter`].filter(Boolean).join(' · ')}</span>
-        </div>
-      )}
-
-      <span className="draghint">{hint}</span>
+      {hint && <span className="draghint">{hint}</span>}
     </div>
   );
 }

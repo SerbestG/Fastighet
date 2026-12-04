@@ -1,13 +1,16 @@
+import { useCloud } from '../cloud';
 import { Header, Link } from '../components/ui';
+import { HOME } from '../home/model';
+import { Logo } from '../components/Logo';
 import { Icon, type IconName } from '../components/Icon';
-import { insightFor } from '../agir/insights';
-import { allPlacements, useApp } from '../state/store';
+import { allPlacements, homeScenes, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
 
 interface Tile { to: string; label: string; big: string; sub: string; rgb: string; icon: IconName }
 
 export function Meny() {
   const s = useApp((x) => x);
+  const cloud = useCloud();
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
   const locked = lock ? s.devices[lock.id]?.on : true;
@@ -19,23 +22,23 @@ export function Meny() {
   const alarmTxt = s.alarm === 'off' ? 'avlarmat' : s.alarm === 'perimeter' ? 'skalskydd' : 'larmat';
 
   const tiles: Tile[] = [
-    { to: '/energi', label: 'Energi', big: '312 kr', sub: `sparat i nov · ${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW nu`, rgb: '44,197,111', icon: 'bolt' },
-    { to: '/automationer', label: 'Automationer', big: `${active} aktiva`, sub: 'Godnatt kl 23:00', rgb: '212,180,131', icon: 'clock' },
+    { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
+    { to: '/automation', label: 'Automation', big: `${active + s.schedules.filter((x) => x.on).length} aktiva`, sub: 'scener, schema och knappar', rgb: '232,70,47', icon: 'spark' },
     { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
-    { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `ute ${fmtTemp(s.outdoor)} · ${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
+    { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
+    { to: '/huset', label: 'Huset', big: '3D', sub: 'planlösningen med alla enheter', rgb: '120,170,220', icon: 'home' },
     { to: '/installningar', label: 'Inställningar', big: `${P.length} enheter`, sub: s.online ? 'allt online' : 'offline', rgb: '164,166,170', icon: 'gear' },
   ];
 
-  const ins = insightFor(s, 'hem');
 
   return (
     <div className="skarm lista-skarm meny-glod">
-      <Header title="Meny" status="Allt i hemmet, ett tryck bort" />
+      <Header title="Mer" noBack status="Klimat, energi, säkerhet och inställningar" />
 
-      <Link to="/hushallet" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
-        <span className="hushall-ava" aria-hidden="true">VA</span>
-        <span className="hushall-text"><span className="hushall-namn">Villa Agir</span><span className="rad-sub">Ägare · {s.members.length} personer</span></span>
+      <Link to="/konto" className="kort hushall-kort tryck" style={{ ['--i' as string]: 0 }}>
+        <span className="hushall-ava" aria-hidden="true">{HOME.short.slice(0, 2).toUpperCase()}</span>
+        <span className="hushall-text"><span className="hushall-namn">{HOME.name}</span><span className="rad-sub">{cloud.household ? `${({ agare: 'Ägare', vuxen: 'Vuxen', barn: 'Barn', gast: 'Gäst' } as Record<string, string>)[cloud.household.role] ?? 'Medlem'} · ${cloud.members.length} ${cloud.members.length === 1 ? 'person' : 'personer'}` : 'Inte delat än · logga in under Konto'}</span></span>
         <span className="avatarer" aria-hidden="true">{s.members.map((m) => <span key={m.id} style={{ background: m.color }} />)}</span>
       </Link>
 
@@ -57,12 +60,35 @@ export function Meny() {
       <Link to="/lagg-till" className="kort lagg-till tryck" style={{ ['--i' as string]: 6 }}>
         <Icon name="plus" size={20} stroke={2} />Lägg till enhet eller rum
       </Link>
+      <div className="meny-fot"><Logo width={120} /><span>Agir Home för {HOME.name}</span></div>
 
-      <Link to="/agir" className="kort agir-rad tryck" style={{ ['--i' as string]: 7 }}>
-        <span className="agir-rad-ikon" aria-hidden="true"><Icon name="spark" size={16} stroke={1.6} /></span>
-        <span className="agir-rad-text"><span className="tip-label">Agir</span><span>{ins.text}</span></span>
-        <Icon name="chevron" size={18} color="#6C6E72" />
-      </Link>
+    </div>
+  );
+}
+
+/** Allt som får huset att sköta sig självt, samlat på ett ställe. */
+export function Automation() {
+  const s = useApp((x) => x);
+  const P = allPlacements(s);
+  const rader: { to: string; label: string; sub: string; icon: IconName }[] = [
+    { to: '/scener', label: 'Scener', sub: `${homeScenes(s).length} st · ett tryck, flera lampor`, icon: 'spark' },
+    { to: '/schema', label: 'Schema', sub: `${s.schedules.filter((x) => x.on).length} aktiva · efter klockan eller solen`, icon: 'sun' },
+    { to: '/automationer', label: 'När något händer', sub: `${s.automations.filter((a) => a.on).length} aktiva · rörelse, dörr, el`, icon: 'clock' },
+    { to: '/knappar', label: 'Knappar', sub: `${P.filter((p) => p.kind === 'button').length} st · knapparna på väggen`, icon: 'button' },
+  ];
+  return (
+    <div className="skarm lista-skarm">
+      <Header title="Automation" status="Det huset gör av sig självt" />
+      <div className="mellan" />
+      <nav className="meny-lista">
+        {rader.map((r) => (
+          <Link key={r.to} to={r.to} className="meny-rad tryck">
+            <Icon name={r.icon} size={24} stroke={1.7} color="#C9CACD" />
+            <span className="meny-rad-text"><span className="meny-rad-titel">{r.label}</span><span className="rad-sub">{r.sub}</span></span>
+            <Icon name="chevron" size={16} stroke={2} color="#8A8B8F" />
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

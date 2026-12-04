@@ -1,7 +1,7 @@
 import type { AdapterEvent, AlarmMode, DeviceAdapter, DeviceState, DeviceStates, Snapshot } from './types';
 import { INITIAL_STATES } from '../home/model';
 
-const KEY = 'agir.mock.v1';
+const KEY = 'agir.mock.v2';
 
 interface Saved { devices: DeviceStates; alarm: AlarmMode }
 
@@ -23,13 +23,26 @@ function load(): Saved {
  */
 export class MockAdapter implements DeviceAdapter {
   readonly label = 'Demo-läge · låtsasenheter';
+  isDemo() { return true; }
+  private ticking = true;
+  setTicking(on: boolean) { this.ticking = on; }
+  applyQuiet(id: string, st: DeviceState) {
+    if (!this.state.devices[id]) return;
+    this.state.devices[id] = { ...this.state.devices[id], ...st };
+    this.save();
+  }
   private state: Saved = load();
   private listeners = new Set<(e: AdapterEvent) => void>();
   private timer: number | undefined;
 
+  /** @param kindOf vilken sorts enhet ett id är – så att även tillagda rörelsevakter känner av rörelse. */
+  constructor(private kindOf: (id: string) => string | undefined = () => undefined) {}
+
   async connect(): Promise<Snapshot> {
+    // Låtsasenheter har ingen riktig signal – ta bort gamla påhittade värden.
+    for (const s of Object.values(this.state.devices)) delete s.signal;
     this.timer = window.setInterval(() => this.tick(), 6000);
-    return { devices: structuredClone(this.state.devices), alarm: this.state.alarm, outdoor: -3, pricePerKwh: 0.42 };
+    return { devices: structuredClone(this.state.devices), alarm: this.state.alarm };
   }
 
   disconnect() { window.clearInterval(this.timer); }
@@ -71,6 +84,7 @@ export class MockAdapter implements DeviceAdapter {
 
   /** Rumstemperaturen rör sig mot börvärdet – så att siffrorna lever. */
   private tick() {
+    if (!this.ticking) return;
     let changed = false;
     for (const [id, s] of Object.entries(this.state.devices)) {
       if (s.reading === undefined) continue;
@@ -79,6 +93,13 @@ export class MockAdapter implements DeviceAdapter {
       if (Math.abs(diff) < 0.05) continue;
       const reading = Math.round((s.reading + Math.sign(diff) * Math.min(0.1, Math.abs(diff))) * 10) / 10;
       this.state.devices[id] = { ...s, reading };
+      this.emit({ type: 'device', id, state: this.state.devices[id], source: 'device' });
+      changed = true;
+    }
+    // Rörelsevakterna känner av rörelse då och då.
+    for (const [id, s] of Object.entries(this.state.devices)) {
+      if ((this.kindOf(id) ?? (id.startsWith('mo') ? 'motion' : '')) !== 'motion' || Math.random() > 0.1) continue;
+      this.state.devices[id] = { ...s, lastMotion: Date.now(), lux: Math.round(8 + Math.random() * 40) };
       this.emit({ type: 'device', id, state: this.state.devices[id], source: 'device' });
       changed = true;
     }

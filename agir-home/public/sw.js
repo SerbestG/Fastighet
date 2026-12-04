@@ -1,8 +1,8 @@
 /* Agir Home – service worker.
    Sidan hämtas från nätet först (så att nya versioner syns direkt) och från cachen
    när telefonen saknar nät. Byggfilerna har unika namn och cachas för alltid. */
-const CACHE = 'agir-home-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
+const CACHE = 'agir-home-v3';
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -56,4 +56,26 @@ self.addEventListener('fetch', (e) => {
       return hit || net;
     }),
   );
+});
+
+// Tryck på en notis: öppna appen (eller visa den om den redan är öppen) på rätt sida.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) { if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } }
+      return self.clients.openWindow(url);
+    }),
+  );
+});
+
+// Push från Agir-molnet (läcka, larm, olåst dörr) – visas även när appen är stängd.
+self.addEventListener('push', (e) => {
+  let d = { title: 'Agir Home', body: '', url: '/', kind: 'agir' };
+  try { d = { ...d, ...e.data.json() }; } catch { if (e.data) d.body = e.data.text(); }
+  e.waitUntil(self.registration.showNotification(d.title, {
+    body: d.body, tag: 'agir-' + d.kind, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    data: { url: d.url }, requireInteraction: d.kind === 'lacka' || d.kind === 'larm',
+  }));
 });

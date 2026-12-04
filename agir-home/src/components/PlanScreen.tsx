@@ -1,54 +1,46 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { insightFor, summaryLine, type Context } from '../agir/insights';
-import { FLOORS, roomById, type FloorId } from '../home/model';
-import { dismiss, placement, setDevice, setView, useApp } from '../state/store';
+import { isLightLike, roomById, type Placement } from '../home/model';
+import { deviceStatus } from '../state/derived';
+import { placement, setDevice, snooze, useApp } from '../state/store';
 import { DeviceSheet } from './DeviceSheet';
 import { FloorPlan, roomStats, type Layer } from './FloorPlan';
 import { Icon } from './Icon';
-import { Link, Segment } from './ui';
+import { Switch } from './ui';
 
 interface Props {
   ctx: Context;
   layer: Layer;
   top: ReactNode;
-  /** Rad under våning/vy – scener, lager eller nyckeltal. */
+  /** Rad under rubriken – scener, larmläge eller nyckeltal. */
   chips?: ReactNode;
   defaultSel?: string | null;
-  nav?: boolean;
 }
 
-const NAV = [
-  { to: '/kontroller', label: 'Kontroller', dot: '#FFB35C' },
-  { to: '/klimat', label: 'Klimat', dot: '#FF9B57' },
-  { to: '/energi', label: 'Energi', dot: '#2CC56F' },
-  { to: '/sakerhet', label: 'Säkerhet', dot: '#E6CFA6' },
-];
-
-/** Skärmarna med 3D-huset: Hem, Kontroller, Ljus, Klimat, Energi, Säkerhet. */
-export function PlanScreen({ ctx, layer, top, chips, defaultSel = null, nav }: Props) {
+/** Skärmarna med huset: Hem, Klimat, Energi, Säkerhet. */
+export function PlanScreen({ ctx, layer, top, chips, defaultSel = null }: Props) {
   const s = useApp((x) => x);
   const [sel, setSel] = useState<string | null>(defaultSel);
-  const [rsel, setRsel] = useState<string | null>(null);
-  const [room, setRoom] = useState<string | null>(null);
+  const [room, setRoom] = useState<string | null>(() => (defaultSel ? placement(defaultSel)?.room ?? null : null));
 
-  // Byter man våning stängs kort som hör till den andra våningen.
+  // Byter man våning stängs det som hör till den andra våningen.
   useEffect(() => {
     const p = sel ? placement(sel) : null;
     if (p && p.floor !== s.view.floor) setSel(null);
-    if (rsel && roomById(rsel)?.floor !== s.view.floor) { setRsel(null); setRoom(null); }
+    if (room && roomById(room)?.floor !== s.view.floor) setRoom(null);
   }, [s.view.floor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Escape stänger det översta: enhet → rum → helvy.
+  // Escape stänger det översta: enhet → rum.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (sel) setSel(null); else if (room) setRoom(null); else if (rsel) setRsel(null);
+      if (sel) setSel(null); else if (room) setRoom(null);
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [sel, room, rsel]);
+  }, [sel, room]);
 
-  const close = () => { if (sel) setSel(null); else { setRsel(null); setRoom(null); } };
+  const close = () => { if (sel) setSel(null); else setRoom(null); };
 
   // Huset centreras i ytan ovanför kortet, hur högt kortet än är.
   const screenRef = useRef<HTMLDivElement>(null);
@@ -73,33 +65,29 @@ export function PlanScreen({ ctx, layer, top, chips, defaultSel = null, nav }: P
     <div className="skarm plan-skarm" ref={screenRef}>
       <div className="plan-topp">
         {top}
-        <div className="kontrollrad">
-          <Segment label="Våning" value={s.view.floor} onPick={(f: FloorId) => { setView({ floor: f }); setRoom(null); setRsel(null); }} options={FLOORS} />
-          <Segment label="Vy" value={s.view.mode} onPick={(m) => setView({ mode: m })} options={[{ id: '2d', label: '2D' }, { id: '3d', label: '3D' }]} />
-        </div>
         {chips}
       </div>
 
-      <FloorPlan layer={layer} sel={sel} onSel={setSel} rsel={rsel} onRsel={setRsel} room={room} onRoom={setRoom} />
+      <FloorPlan layer={layer} sel={sel} onSel={setSel} rsel={room} onRsel={setRoom} room={room} onRoom={setRoom} />
 
-      <Sheet keyId={sel ?? (rsel ? 'r' + rsel : 'agir')} onSwipeDown={sel || rsel ? close : undefined}>
+      <Sheet keyId={sel ?? (room ? 'r' + room : 'agir')} onSwipeDown={sel || room ? close : undefined}>
         {sel ? <DeviceSheet id={sel} onClose={() => setSel(null)} />
-          : rsel ? <RoomCard id={rsel} open={room === rsel} onOpen={() => setRoom(room ? null : rsel)} onClose={() => { setRsel(null); setRoom(null); }} />
-            : <AgirCard ctx={ctx} nav={nav} />}
+          : room ? <RoomPanel id={room} onPick={setSel} onClose={() => setRoom(null)} />
+            : <AgirCard ctx={ctx} />}
       </Sheet>
     </div>
   );
 }
 
 function Sheet({ children, keyId, onSwipeDown }: { children: ReactNode; keyId: string; onSwipeDown?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
   const start = useRef<{ y: number; id: number } | null>(null);
   const [dy, setDy] = useState(0);
   return (
-    <div ref={ref} className="ark" key={keyId} style={dy ? { transform: `translateY(${dy}px)`, transition: 'none' } : undefined}
+    <div className="ark" key={keyId} style={dy ? { transform: `translateY(${dy}px)`, transition: 'none' } : undefined}
       onPointerDown={(e) => {
         if (!onSwipeDown || (e.target as HTMLElement).closest('[role=slider],button,a')) return;
         start.current = { y: e.clientY, id: e.pointerId };
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* äldre webbläsare */ }
       }}
       onPointerMove={(e) => { const st = start.current; if (st && st.id === e.pointerId) setDy(Math.max(0, e.clientY - st.y)); }}
       onPointerUp={() => { if (start.current && dy > 70) onSwipeDown?.(); start.current = null; setDy(0); }}
@@ -110,58 +98,72 @@ function Sheet({ children, keyId, onSwipeDown }: { children: ReactNode; keyId: s
   );
 }
 
-const compact = () => window.innerHeight < 720;
-
-function AgirCard({ ctx, nav }: { ctx: Context; nav?: boolean }) {
+/** En rad från Agir: vad som är viktigast just nu, och en knapp om något bör göras. */
+function AgirCard({ ctx }: { ctx: Context }) {
   const s = useApp((x) => x);
   const ins = insightFor(s, ctx);
   return (
     <>
-      <span className="agir-kicker">Agir · {summaryLine(s, ctx)}</span>
+      <span className="agir-kicker"><Icon name="spark" size={12} stroke={2} />Agir · {summaryLine(s, ctx)}</span>
       <span className="agir-text" aria-live="polite">{ins.text}</span>
       {ins.action && (
         <div className="agir-handling">
           <button className="knapp-acc liten tryck" onClick={ins.action.run}>{ins.action.label}</button>
-          <button className="knapp-ghost liten tryck" onClick={() => dismiss(ins.id)}>Inte nu</button>
+          {!ins.urgent && <button className="knapp-ghost liten tryck" onClick={() => snooze(ins.id)}>Inte nu</button>}
         </div>
       )}
-      {nav && !(ins.action && compact()) ? (
-        <nav aria-label="Snabbval" className="snabbval">
-          {NAV.map((n) => (
-            <Link key={n.to} to={n.to} className="snabb tryck">
-              <span className="pill-dot" aria-hidden="true" style={{ background: n.dot, boxShadow: `0 0 8px ${n.dot}` }} />{n.label}
-            </Link>
-          ))}
-        </nav>
-      ) : !ins.action && <span className="agir-tips">Tryck på en symbol på ritningen för att styra den.</span>}
     </>
   );
 }
 
-function RoomCard({ id, open, onOpen, onClose }: { id: string; open: boolean; onOpen: () => void; onClose: () => void }) {
+/** Det som går att slå av och på med ett tryck. Resten öppnar sina inställningar. */
+const quick = (p: Placement) => isLightLike(p) || ['relay', 'plug', 'media', 'blind'].includes(p.kind);
+
+/** Rummet: alla enheter som stora brickor. Tryck = av/på, pilen = justera. */
+export function RoomPanel({ id, onPick, onClose }: { id: string; onPick: (id: string) => void; onClose: () => void }) {
   const s = useApp((x) => x);
   const R = roomById(id)!;
   const r = roomStats(s, id);
-  const on = r.lit > 0;
+  const anyOn = r.lamps.some((l) => s.devices[l.id]?.on);
+  const toggle = (p: Placement) => {
+    const d = s.devices[p.id];
+    if (!d) return;
+    if (p.kind === 'blind') setDevice(p.id, { on: true, value: d.value > 0 ? 0 : 100 });
+    else setDevice(p.id, { on: !d.on, ...(isLightLike(p) ? { value: d.value || 70 } : {}) });
+    navigator.vibrate?.(4);
+  };
   return (
     <>
       <div className="ark-huvud">
         <div className="ark-titlar">
-          <span className="ark-kicker acc">{[r.temp, R.area].filter(Boolean).join(' · ')}</span>
+          <span className="ark-kicker acc">{[r.temp, r.lamps.length ? `${r.lit} av ${r.lamps.length} lampor tända` : null].filter(Boolean).join(' · ') || R.area}</span>
           <span className="ark-namn">{R.name}</span>
         </div>
-        <button className="stang" onClick={onClose} aria-label="Stäng"><Icon name="close" size={16} stroke={1.5} /></button>
+        <div className="ark-hornet">
+          {r.lamps.length > 0 && (
+            <button className="timerchip tryck" onClick={() => r.lamps.forEach((l) => setDevice(l.id, { on: !anyOn, value: s.devices[l.id]?.value || 70 }))}>
+              <Icon name="power" size={14} stroke={2} />{anyOn ? 'Släck alla' : 'Tänd alla'}
+            </button>
+          )}
+          <button className="stang" onClick={onClose} aria-label="Stäng rummet"><Icon name="close" size={16} stroke={1.5} /></button>
+        </div>
       </div>
-      <span className="ark-text">
-        {open ? 'Tryck på en symbol i rummet för att styra den. Vrid rummet med fingret.'
-          : `${r.dv.length} enheter i rummet${r.lamps.length ? `, ${r.lit} av ${r.lamps.length} lampor tända` : ''}. Dubbeltryck på rummet för att öppna det direkt.`}
-      </span>
-      <div className="knapprad">
-        <button className="knapp-acc tryck" onClick={onOpen}>{open ? 'Hela huset' : 'Öppna rummet'}</button>
-        <button className="knapp-ghost tryck" disabled={!r.lamps.length}
-          onClick={() => r.lamps.forEach((l) => setDevice(l.id, { on: !on, value: s.devices[l.id]?.value || 70 }))}>
-          {r.lamps.length ? (on ? 'Släck rummet' : 'Tänd rummet') : 'Inga lampor'}
-        </button>
+      <div className="linjer i-ark">
+        {r.dv.map((p) => {
+          const d = s.devices[p.id];
+          const on = !!d && (p.kind === 'blind' ? d.value > 0 : d.on);
+          return (
+            <div key={p.id} className="linje">
+              <button className="linje-main" onClick={() => onPick(p.id)} aria-label={`${p.name}, ${deviceStatus(p, s)}. Justera`}>
+                <span className="linje-namn">{p.name}</span>
+                <span className="linje-status">{deviceStatus(p, s)}</span>
+              </button>
+              {quick(p)
+                ? <Switch on={on} label={`${p.name} ${on ? 'av' : 'på'}`} onToggle={() => toggle(p)} />
+                : <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
+            </div>
+          );
+        })}
       </div>
     </>
   );
