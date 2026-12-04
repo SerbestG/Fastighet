@@ -989,3 +989,5 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .kh-missad { color: var(--varn); }
 .kh-svar { color: var(--dim); }
 .ny-markering { color: var(--accent, #D4B483); font-weight: 600; }
+.narvaro-prick { width: 10px; height: 10px; border-radius: 50%; background: var(--linje, #3A3B3F); }
+.narvaro-prick.hemma { background: #2CC56F; box-shadow: 0 0 8px rgba(44, 197, 111, 0.6); }

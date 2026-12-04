@@ -11,6 +11,7 @@ import { HomeAssistantAdapter } from '../src/devices/homeAssistantAdapter';
 import type { AlarmMode, DeviceState, DeviceStates } from '../src/devices/types';
 import { isLightLike, PLACEMENTS, roomById, type Placement } from '../src/home/model';
 import { HOME_SCENES, LIGHT_SCENES, type Scene } from '../src/home/scenes';
+import { husLage, varningar, type HusLage, type Narvaro } from '../src/agir/smart';
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -39,7 +40,7 @@ const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.get
 
 /* ---------- hushållets inställningar från molnet ---------- */
 
-interface Automation { id: string; name: string; on: boolean; when?: string; dos?: string[] }
+interface Automation { id: string; name: string; on: boolean; when?: string; dos?: string[]; days?: number[] }
 interface Schedule { id: string; name: string; on: boolean; targets: string[]; value: number; start: string; stop?: string; days: number[]; fade?: number }
 interface Shared {
   alarm?: AlarmMode; automations?: Automation[]; schedules?: Schedule[]; customScenes?: Scene[]; extra?: Placement[];
@@ -50,10 +51,12 @@ interface Shared {
   local?: Record<string, Partial<DeviceState>>;
   buttons?: Record<string, { single: string; double: string; long: string }>;
   simulera?: boolean;
+  autoNarvaro?: boolean;
 }
 let shared: Shared = {};
 interface Kod { id: string; label: string; code: string; slot: number; valid_until: string | null; status: string }
 let koder: Kod[] = [];
+let narvaro: Narvaro[] = [];
 let householdName = '';
 
 async function cloud(method: 'GET' | 'POST', body?: unknown) {
@@ -62,9 +65,10 @@ async function cloud(method: 'GET' | 'POST', body?: unknown) {
   return r.json();
 }
 async function hamta() {
-  const j = await cloud('GET') as { name: string; data: Shared; codes?: Kod[] };
+  const j = await cloud('GET') as { name: string; data: Shared; codes?: Kod[]; presence?: Narvaro[] };
   shared = j.data ?? {};
   koder = j.codes ?? [];
+  narvaro = j.presence ?? [];
   householdName = j.name;
 }
 async function push(kind: string, title: string, body: string, url = '/') {
@@ -180,6 +184,9 @@ async function runAction(d: string) {
   if (d.startsWith('scene:')) { const sc = sceneById(d.slice(6)); if (sc) await applyScene(sc); return; }
   if (d.startsWith('plug-off:')) return set(d.slice(9), { on: false });
   switch (d) {
+    default:
+      if (d.startsWith('on:')) { const [, id, v] = d.split(':'); const p = P.find((x) => x.id === id); if (p) await set(id, { on: true, ...(v && isLightLike(p) ? { value: Number(v) } : {}) }); return; }
+      break;
     case 'hall': { const l = P.find((p) => p.room === 'entre' && isLightLike(p)); if (l) await set(l.id, { on: true, value: 60 }); return; }
     case 'ute': await Promise.all(P.filter((p) => p.room === 'altan' && (p.kind === 'relay' || isLightLike(p))).map((p) => set(p.id, { on: true }))); return;
     case 'varme': await Promise.all(P.filter((p) => p.kind === 'heat').map((p) => { const st = devices[p.id]; const c = shared.comfort ?? 21.5; return st && st.value < c ? set(p.id, { on: true, mode: 'comfort', value: c }) : null; })); return;
@@ -196,6 +203,7 @@ async function trigger(event: string) {
   for (const a of shared.automations ?? []) {
     const r = rule(a);
     if (!a.on || !r || r.when !== event) continue;
+    if (a.days && !a.days.includes(new Date().getDay())) continue;
     if (Date.now() - (lastRun.get(a.id) ?? 0) < 90000) continue;
     lastRun.set(a.id, Date.now());
     hand('agir', `Automation: ${a.name}`, 'Kördes av Agir Hub.');
@@ -317,6 +325,50 @@ async function simulering(now: Date) {
   if (tand) simLit.add(p.id); else simLit.delete(p.id);
 }
 
+/* ---------- hemma/borta och proaktiva varningar (samma regler som appen) ---------- */
+
+let husForra: HusLage | null = null;
+let ute: { t: number; at: number } | null = null;
+/** Utetemperaturen för hemmets ort (Open-Meteo), hämtas högst var 30:e minut. */
+async function utetemp() {
+  const p = shared.place ?? { lat: 59.33, lon: 18.07 };
+  if (ute && Date.now() - ute.at < 30 * 60000) return ute.t;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m`);
+    const j = await r.json() as { current?: { temperature_2m?: number } };
+    if (typeof j.current?.temperature_2m === 'number') ute = { t: j.current.temperature_2m, at: Date.now() };
+  } catch { /* behåll senaste */ }
+  return ute?.t ?? null;
+}
+async function narvaroOchVarningar() {
+  const lage = husLage(narvaro);
+  if (lage !== 'okant' && lage !== husForra) {
+    const forra = husForra;
+    husForra = lage;
+    if (forra !== null && forra !== 'okant' && shared.autoNarvaro !== false) {
+      if (lage === 'borta') {
+        const sc = sceneById('borta'); if (sc) await applyScene(sc);
+        await trigger('leave');
+        hand('agir', 'Alla har gått', 'Agir Hub släckte, låste och larmade.');
+        void push('agir', 'Alla har gått', 'Jag släckte, låste och larmade.', '/');
+      } else {
+        const vem = narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
+        const sc = sceneById('hemma'); if (sc) await applyScene(sc);
+        await trigger('home');
+        hand('agir', `${vem} kom hem`, 'Agir Hub avlarmade och tände.');
+        void push('agir', `Välkommen hem, ${vem}`, 'Larmet är av och ljuset tänt.', '/');
+      }
+    }
+  }
+  const P = placements().filter((p) => real(p.id));
+  for (const v of varningar({ placements: P, devices, ute: await utetemp(), hus: lage, nu: Date.now() })) {
+    if (Date.now() - (lastRun.get(`varning|${v.key}`) ?? 0) < 6 * 3600000) continue;
+    lastRun.set(`varning|${v.key}`, Date.now());
+    hand(v.kind === 'larm' || v.kind === 'las' ? 'sak' : 'agir', v.title, v.body);
+    void push(v.kind, v.title, v.body, v.url);
+  }
+}
+
 /* ---------- varje halvminut ---------- */
 
 // Golvvärme som hubben sänkt för dyr el sparas på disk, så att den återställs även efter en omstart.
@@ -361,6 +413,7 @@ async function varv() {
   for (const a of shared.automations ?? []) {
     const r = rule(a);
     if (!a.on || !r) continue;
+    if (a.days && !a.days.includes(now.getDay())) continue;
     if (r.when === `time:${t}` || (r.when === 'sun' && solTid(now, false) === t)) await trigger(r.when);
   }
   // Elpriset: smart laddning och Eko-värme.
@@ -391,6 +444,7 @@ async function varv() {
     }
   }
   await simulering(now);
+  await narvaroOchVarningar();
   await dorrkoder();
   // Söndag kl 18: veckan som gick, som notis till hushållet (molnet ser till att det bara blir en).
   if (now.getDay() === 0 && t === '18:00') void cloud('POST', { action: 'vecka' }).catch(() => {});

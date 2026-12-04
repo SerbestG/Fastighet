@@ -409,6 +409,60 @@ var LIGHT_SCENES = [
   }
 ];
 
+// src/agir/smart.ts
+function husLage(rader) {
+  if (!rader.length) return "okant";
+  return rader.some((r2) => r2.hemma) ? "hemma" : "borta";
+}
+var min = (ms) => Math.round(ms / 6e4);
+var rumNamn = (p2) => roomById(p2.room)?.def ?? "";
+function varningar({ placements: placements2, devices: devices2, ute: ute2, hus, nu }) {
+  const ut = [];
+  const sedan = (id) => nu - (devices2[id]?.changedAt ?? nu);
+  for (const p2 of placements2.filter((x) => x.kind === "window")) {
+    const d = devices2[p2.id];
+    if (d && !d.on && ute2 !== null && ute2 < 3 && sedan(p2.id) > 10 * 6e4) {
+      ut.push({
+        key: `fonster-${p2.id}`,
+        kind: "agir",
+        url: "/klimat",
+        title: `F\xF6nstret i ${rumNamn(p2)} st\xE5r \xF6ppet`,
+        body: `Det har st\xE5tt \xF6ppet i ${min(sedan(p2.id))} minuter och det \xE4r ${String(Math.round(ute2)).replace("-", "\u2212")}\xB0 ute.`
+      });
+    }
+  }
+  const las = placements2.find((x) => x.kind === "lock");
+  if (las && hus === "borta" && devices2[las.id] && !devices2[las.id].on && sedan(las.id) > 2 * 6e4) {
+    ut.push({ key: "olast-borta", kind: "las", url: "/sakerhet", title: "Ytterd\xF6rren \xE4r ol\xE5st och ingen \xE4r hemma", body: "Tryck f\xF6r att l\xE5sa den." });
+  }
+  const tanda = placements2.filter((x) => isLightLike(x) && devices2[x.id]?.on);
+  if (hus === "borta" && tanda.length && tanda.every((x) => sedan(x.id) > 10 * 6e4)) {
+    ut.push({ key: "ljus-borta", kind: "agir", url: "/ljus", title: `${tanda.length} ${tanda.length === 1 ? "lampa lyser" : "lampor lyser"} och ingen \xE4r hemma`, body: "Tryck f\xF6r att sl\xE4cka." });
+  }
+  for (const p2 of placements2.filter((x) => x.kind === "plug")) {
+    const d = devices2[p2.id];
+    if (d?.on && sedan(p2.id) > 3 * 36e5) {
+      ut.push({ key: `uttag-${p2.id}`, kind: "agir", url: "/kontroller", title: `${p2.name} har varit p\xE5 i ${Math.floor(sedan(p2.id) / 36e5)} timmar`, body: `${roomById(p2.room)?.name ?? ""} \xB7 tryck f\xF6r att st\xE4nga av.` });
+    }
+  }
+  for (const p2 of placements2.filter((x) => x.kind === "heat")) {
+    const d = devices2[p2.id];
+    if (typeof d?.reading !== "number") continue;
+    if (d.reading < 5) {
+      ut.push({ key: `frost-${p2.id}`, kind: "larm", url: "/klimat", title: `Frostrisk i ${rumNamn(p2)}`, body: `Det \xE4r ${String(d.reading).replace(".", ",")}\xB0 inne. Kontrollera v\xE4rmen och vattenledningarna.` });
+    } else if (d.on && d.mode !== "off" && d.reading < d.value - 3 && sedan(p2.id) > 2 * 36e5) {
+      ut.push({
+        key: `kallt-${p2.id}`,
+        kind: "agir",
+        url: "/klimat",
+        title: `${roomById(p2.room)?.name ?? "Rummet"} blir inte varmt`,
+        body: `${String(d.reading).replace(".", ",")}\xB0 trots ${String(d.value).replace(".", ",")}\xB0 inst\xE4llt i \xF6ver tv\xE5 timmar. Golvv\xE4rmen kan beh\xF6va ses \xF6ver.`
+      });
+    }
+  }
+  return ut;
+}
+
 // hub/main.ts
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 var OPT = existsSync("/data/options.json") ? JSON.parse(readFileSync("/data/options.json", "utf8")) : {};
@@ -436,6 +490,7 @@ function hand(cat, title, sub = "") {
 var hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 var shared = {};
 var koder = [];
+var narvaro = [];
 var householdName = "";
 async function cloud(method, body) {
   const r2 = await fetch(`${CLOUD}/agir-hub`, { method, headers: { "x-agir-hub": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : void 0 });
@@ -446,6 +501,7 @@ async function hamta() {
   const j = await cloud("GET");
   shared = j.data ?? {};
   koder = j.codes ?? [];
+  narvaro = j.presence ?? [];
   householdName = j.name;
 }
 async function push(kind, title, body, url = "/") {
@@ -573,6 +629,14 @@ async function runAction(d) {
   }
   if (d.startsWith("plug-off:")) return set(d.slice(9), { on: false });
   switch (d) {
+    default:
+      if (d.startsWith("on:")) {
+        const [, id, v] = d.split(":");
+        const p2 = P.find((x) => x.id === id);
+        if (p2) await set(id, { on: true, ...v && isLightLike(p2) ? { value: Number(v) } : {} });
+        return;
+      }
+      break;
     case "hall": {
       const l = P.find((p2) => p2.room === "entre" && isLightLike(p2));
       if (l) await set(l.id, { on: true, value: 60 });
@@ -619,6 +683,7 @@ async function trigger(event) {
   for (const a of shared.automations ?? []) {
     const r2 = rule(a);
     if (!a.on || !r2 || r2.when !== event) continue;
+    if (a.days && !a.days.includes((/* @__PURE__ */ new Date()).getDay())) continue;
     if (Date.now() - (lastRun.get(a.id) ?? 0) < 9e4) continue;
     lastRun.set(a.id, Date.now());
     hand("agir", `Automation: ${a.name}`, "K\xF6rdes av Agir Hub.");
@@ -746,6 +811,49 @@ async function simulering(now) {
   if (tand) simLit.add(p2.id);
   else simLit.delete(p2.id);
 }
+var husForra = null;
+var ute = null;
+async function utetemp() {
+  const p2 = shared.place ?? { lat: 59.33, lon: 18.07 };
+  if (ute && Date.now() - ute.at < 30 * 6e4) return ute.t;
+  try {
+    const r2 = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p2.lat}&longitude=${p2.lon}&current=temperature_2m`);
+    const j = await r2.json();
+    if (typeof j.current?.temperature_2m === "number") ute = { t: j.current.temperature_2m, at: Date.now() };
+  } catch {
+  }
+  return ute?.t ?? null;
+}
+async function narvaroOchVarningar() {
+  const lage = husLage(narvaro);
+  if (lage !== "okant" && lage !== husForra) {
+    const forra = husForra;
+    husForra = lage;
+    if (forra !== null && forra !== "okant" && shared.autoNarvaro !== false) {
+      if (lage === "borta") {
+        const sc = sceneById("borta");
+        if (sc) await applyScene(sc);
+        await trigger("leave");
+        hand("agir", "Alla har g\xE5tt", "Agir Hub sl\xE4ckte, l\xE5ste och larmade.");
+        void push("agir", "Alla har g\xE5tt", "Jag sl\xE4ckte, l\xE5ste och larmade.", "/");
+      } else {
+        const vem = narvaro.filter((r2) => r2.hemma).map((r2) => r2.namn).join(" och ") || "N\xE5gon";
+        const sc = sceneById("hemma");
+        if (sc) await applyScene(sc);
+        await trigger("home");
+        hand("agir", `${vem} kom hem`, "Agir Hub avlarmade och t\xE4nde.");
+        void push("agir", `V\xE4lkommen hem, ${vem}`, "Larmet \xE4r av och ljuset t\xE4nt.", "/");
+      }
+    }
+  }
+  const P = placements().filter((p2) => real(p2.id));
+  for (const v of varningar({ placements: P, devices, ute: await utetemp(), hus: lage, nu: Date.now() })) {
+    if (Date.now() - (lastRun.get(`varning|${v.key}`) ?? 0) < 6 * 36e5) continue;
+    lastRun.set(`varning|${v.key}`, Date.now());
+    hand(v.kind === "larm" || v.kind === "las" ? "sak" : "agir", v.title, v.body);
+    void push(v.kind, v.title, v.body, v.url);
+  }
+}
 var ECO_FIL = existsSync("/data") ? "/data/agir-eco.json" : "./agir-hub-eco.json";
 var eco = new Map((() => {
   try {
@@ -810,6 +918,7 @@ async function varv() {
   for (const a of shared.automations ?? []) {
     const r2 = rule(a);
     if (!a.on || !r2) continue;
+    if (a.days && !a.days.includes(now.getDay())) continue;
     if (r2.when === `time:${t}` || r2.when === "sun" && solTid(now, false) === t) await trigger(r2.when);
   }
   const hours = await dygnspris(now).catch(() => null);
@@ -853,6 +962,7 @@ async function varv() {
     }
   }
   await simulering(now);
+  await narvaroOchVarningar();
   await dorrkoder();
   if (now.getDay() === 0 && t === "18:00") void cloud("POST", { action: "vecka" }).catch(() => {
   });
@@ -878,13 +988,13 @@ async function dorrkoder() {
   if (!lock || !koder.length) return;
   const entity_id = MAP[lock.id];
   for (const k of koder) {
-    const ute = !!k.valid_until && Date.parse(k.valid_until) <= Date.now();
+    const ute2 = !!k.valid_until && Date.parse(k.valid_until) <= Date.now();
     try {
-      if (ute && k.status !== "borttagen") {
+      if (ute2 && k.status !== "borttagen") {
         if (k.status === "aktiv") await haTjanst("zwave_js", "clear_lock_usercode", { entity_id, code_slot: k.slot });
         await cloud("POST", { action: "code_status", id: k.id, status: "borttagen", info: "" });
         hand("sak", "D\xF6rrkod borttagen", `${k.label} \xB7 tiden har g\xE5tt ut.`);
-      } else if (!ute && k.status === "vantar") {
+      } else if (!ute2 && k.status === "vantar") {
         await haTjanst("zwave_js", "set_lock_usercode", { entity_id, code_slot: k.slot, usercode: k.code });
         await cloud("POST", { action: "code_status", id: k.id, status: "aktiv", info: "" });
         hand("sak", "D\xF6rrkod aktiv", `${k.label} kan l\xE5sa upp ytterd\xF6rren${k.valid_until ? ` till och med ${new Date(k.valid_until).toLocaleDateString("sv-SE", { day: "numeric", month: "short" })}` : ""}.`);

@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { go } from '../router';
-import { Chip, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
+import { AgirTip, Chip, Header, Link, Row, SectionLabel, Switch } from '../components/ui';
 import { Icon, type IconName } from '../components/Icon';
 import { toast } from '../components/toast';
 import { NewScenePill } from '../components/SceneSaver';
 import {
-  addAutomation, allPlacements, claimRunner, fullBehorighet, getState, hubLever, PHONE_ID, deleteScene, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation,
+  addAutomation, allPlacements, claimRunner, dismiss, fullBehorighet, getState, hubLever, PHONE_ID, deleteScene, runAutomation, setView, markEventDone, patchApp, resetDemo, setPlace, setRegion, exportHome, importHome, sunTime, notify, toggleAutomation,
   useApp, type EventCat, type PermKey,
 } from '../state/store';
 import { clock, fmtTemp } from '../state/derived';
 import { REGIONS, type Region } from '../live';
 import { TEMAN } from '../theme';
 import { setMember, skapaDorrkod, tabortDorrkod, useCloud } from '../cloud';
+import { delarPlats, sattHemHar, slaPaPlatsdelning } from '../cloud/narvaro';
 import { askNotify, notifyPermission } from '../notify';
 import { HOME, ROOMS } from '../home/model';
 import { loadHAConfig } from '../devices';
@@ -49,6 +50,19 @@ export function Automationer() {
         : s.runner === PHONE_ID ? 'Den här telefonen kör hushållets automationer och scheman medan Agir Home är öppen.'
           : <>Automationerna körs av {s.runnerName || 'en annan telefon'} medan appen är öppen där. <button className="textknapp" onClick={() => { claimRunner(); toast('Den här telefonen kör nu automationerna.'); }}>Kör här i stället</button></>
         : 'Automationerna körs i den här telefonen medan Agir Home är öppen. Med Agir Hub körs de dygnet runt.'}</p>
+
+      {s.vaneForslag.filter((f) => !s.dismissed.includes(f.key)).slice(0, 2).map((f) => (
+        <AgirTip key={f.key} label="Agir har sett en vana" text={f.text} yes="Gör det automatiskt" no="Inte nu"
+          onYes={() => {
+            if (!fullBehorighet()) { toast('Bara vuxna i hushållet kan skapa automationer.'); return; }
+            const p = allPlacements(s).find((x) => x.id === f.device_id);
+            const nar = f.dagar.length === 7 ? 'varje dag' : f.dagar.length === 5 ? 'vardagar' : 'helger';
+            addAutomation(`${p?.name ?? 'Enhet'} ${f.on ? 'tänds' : 'släcks'} ${f.tid}`, `${nar} · Agir såg vanan`, `time:${f.tid}`, [f.on ? `on:${f.device_id}` : `plug-off:${f.device_id}`], f.dagar);
+            dismiss(f.key);
+            toast('Klart. Agir sköter det från och med nu.');
+          }}
+          onNo={() => dismiss(f.key)} />
+      ))}
 
       <div className="kort ny-auto">
         <span className="ny-auto-titel">Ny automation</span>
@@ -104,6 +118,32 @@ const MALL: Record<string, Partial<Record<PermKey, boolean>>> = {
   agare: { ljus: true, varme: true, las: true, larm: true, kamera: true, ladd: true },
 };
 const FARG = ['#D6C7AC', '#A9C4B8', '#C9A9A6', '#A6B4C9', '#C9C2A6'];
+
+/** Vem är hemma, och hemma/borta automatiskt. Telefonen skickar bara "hemma" eller "borta", aldrig sin position. */
+function HemmaNu({ agare }: { agare: boolean }) {
+  const s = useApp((x) => x);
+  const [dela, setDela] = useState(delarPlats());
+  const [busy, setBusy] = useState(false);
+  const fel = (e: unknown) => toast(e instanceof Error ? e.message : 'Det gick inte.');
+  return (
+    <>
+      <SectionLabel>Hemma just nu</SectionLabel>
+      <div className="rader">
+        {s.narvaro.length ? s.narvaro.map((n) => (
+          <Row key={n.user_id} label={n.namn} sub={`${n.hemma ? 'Hemma' : 'Borta'} · ${clock(n.at)}`} right={<span className={'narvaro-prick' + (n.hemma ? ' hemma' : '')} aria-hidden="true" />} />
+        )) : <Row label="Ingen delar sin närvaro än" sub="Slå på nedan i varje telefon." />}
+        <Row label="Dela om jag är hemma" sub={s.hem ? 'Bara hemma eller borta skickas – aldrig var du är. Uppdateras när appen är öppen.' : 'Hemmets läge behöver sättas först.'}
+          right={<Switch on={dela} label="Dela om jag är hemma" onToggle={() => { if (!s.hem) { toast('Sätt hemmets läge först.'); return; } const n = !dela; setDela(n); void slaPaPlatsdelning(n).catch((e) => { setDela(!n); fel(e); }); }} />} />
+        <Row label="Hemma/borta automatiskt" sub={s.autoNarvaro ? 'När sista går: släck, lås och larma. När någon kommer hem: avlarma och tänd.' : 'Av'}
+          right={<Switch on={s.autoNarvaro} label="Hemma/borta automatiskt" locked={!fullBehorighet()} onToggle={() => patchApp({ autoNarvaro: !s.autoNarvaro })} />} />
+        {agare && (
+          <Row label="Hemmets läge" sub={s.hem ? 'Satt. Stå hemma och tryck för att flytta det hit.' : 'Stå hemma och tryck, så vet Agir var hemmet är.'}
+            right={<button className="chip tryck" disabled={busy} onClick={() => { setBusy(true); void sattHemHar().then(() => toast('Hemmets läge är sparat.'), fel).finally(() => setBusy(false)); }}>{busy ? 'Hämtar …' : s.hem ? 'Flytta hit' : 'Sätt här'}</button>} />
+        )}
+      </div>
+    </>
+  );
+}
 
 /** Koder till ytterdörren för en medlem. Ägaren skapar och tar bort, medlemmen ser sin egen. */
 function Dorrkoder({ userId, namn, giltigTill, agare }: { userId: string; namn: string; giltigTill: string | null; agare: boolean }) {
@@ -198,6 +238,7 @@ export function Hushallet() {
           </button>
         )}
       </div>
+      <HemmaNu agare={agare} />
       {sel && (
         <>
           <div className="vald">

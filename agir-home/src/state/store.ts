@@ -8,6 +8,7 @@ import { reloadTo } from '../router';
 import { fetchOutdoor, fetchPrices, geocode, type Place, type Region } from '../live';
 import { showNotify, type NotifyKey } from '../notify';
 import { cheapestWindow, priceHours } from './derived';
+import { husLage, varningar, type Handling, type Narvaro, type VaneForslag } from '../agir/smart';
 
 export type EventCat = 'sak' | 'klim' | 'energi' | 'agir';
 export interface HomeEvent {
@@ -25,7 +26,7 @@ export interface HomeEvent {
  * När: 'time:HH:MM' | 'sun' (solnedgång) | 'cheap' (billigaste elen) | 'home' (Hemma-scenen) | 'leave' (Borta) | 'door' (dörren låses upp) | 'leak'
  * Gör: 'hall' | 'varme' | 'pers' | 'musik' | 'las' | 'scene:<id>' | 'water-off' | 'wake' | 'plug-off:<id>'
  */
-export interface Automation { id: string; name: string; sub: string; on: boolean; when?: string; dos?: string[]; lastRun?: number }
+export interface Automation { id: string; name: string; sub: string; on: boolean; when?: string; dos?: string[]; lastRun?: number; /** Bara dessa veckodagar (0 = söndag). Saknas: alla dagar. */ days?: number[] }
 
 /** Schema: tänd valda lampor vid en tid eller vid solen, och släck igen. start/stop: 'time:HH:MM' | 'sunset' | 'sunrise' | '' (aldrig). */
 export interface Schedule { id: string; name: string; on: boolean; targets: string[]; value: number; start: string; stop: string; days: number[]; lastStart?: number; lastStop?: number;
@@ -85,6 +86,16 @@ export interface AppState {
   runnerRiktig: boolean;
   /** När telefonen som kör senast hördes av (ms). Har den tystnat tar en annan över. */
   runnerSeen: number;
+  /** Hemmets läge (för hemma/borta). Bara själva punkten – telefonerna skickar aldrig sin position, bara om de är hemma. */
+  hem: { lat: number; lon: number } | null;
+  /** Hemma/borta automatiskt: släck, lås och larma när sista går, välkomna när någon kommer hem. */
+  autoNarvaro: boolean;
+  /** Hushållets läge som Agir senast agerade på (så att det bara händer en gång). */
+  husLage: 'hemma' | 'borta' | 'okant' | null;
+  /** Vem som är hemma just nu (från molnet, sparas inte). */
+  narvaro: Narvaro[];
+  /** Vanor Agir sett, som förslag (räknas fram, sparas inte). */
+  vaneForslag: VaneForslag[];
   /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
   hubSeen: number;
   /** Kartan till Home Assistant (Agir-id → entitet), delad så att Agir Hub vet vilka enheter som är riktiga. */
@@ -137,6 +148,11 @@ const DEFAULT: AppState = {
   runner: null,
   runnerRiktig: false,
   runnerSeen: 0,
+  hem: null,
+  autoNarvaro: true,
+  husLage: null,
+  narvaro: [],
+  vaneForslag: [],
   hubSeen: 0,
   haMap: {},
   ecoSank: {},
@@ -147,7 +163,7 @@ const DEFAULT: AppState = {
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
 };
 
-const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'hubSeen', 'haMap', 'ecoSank'];
+const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'hubSeen', 'hem', 'autoNarvaro', 'husLage', 'haMap', 'ecoSank'];
 
 const PHOTO_KEY = 'agir.foto.v1';
 
@@ -344,6 +360,19 @@ export const placement = (id: string, s: AppState = state) => allPlacements(s).f
 
 /* ---------- åtgärder ---------- */
 
+/* ---------- vad som görs med enheterna (för vanor, sparas i telefonen) ---------- */
+
+const HISTORIK_KEY = 'agir.historik.v1';
+export function lokalHistorik(): Handling[] { try { return JSON.parse(localStorage.getItem(HISTORIK_KEY) ?? '[]'); } catch { return []; } }
+function sparaHandling(id: string, patch: Partial<DeviceState>) {
+  if (patch.on === undefined && patch.value === undefined) return;
+  try {
+    const h = lokalHistorik();
+    h.push({ device_id: id, on: patch.on ?? null, value: patch.value ?? null, at: Date.now() });
+    localStorage.setItem(HISTORIK_KEY, JSON.stringify(h.slice(-1500)));
+  } catch { /* fullt */ }
+}
+
 /* ---------- realtid: molnet kopplar in sig här ---------- */
 
 type Kalla = 'app' | 'enhet';
@@ -531,7 +560,7 @@ export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = fals
   // Släcks enheten tas timern bort; sätts en ny timer schemaläggs den.
   if (patch.on === false && state.devices[id]?.timerUntil) patch = { ...patch, timerUntil: undefined };
   const prev = state.devices[id];
-  if (!byAgir && !system) historikSink?.(id, patch);
+  if (!byAgir && !system) { historikSink?.(id, patch); sparaHandling(id, patch); }
   optimistic({ [id]: patch });
   const { timerUntil, ...toDevice } = patch;
   if (Object.keys(toDevice).length) send(id, toDevice, prev);
@@ -565,7 +594,7 @@ export function setMany(patches: Record<string, Partial<DeviceState>>) {
   optimistic(patches);
   const har = Object.fromEntries(Object.entries(patches).filter(([id, p]) => !kommandoSink?.(id, p)));
   if (Object.keys(har).length) adapter.setMany(har).catch(() => toast('Några enheter svarade inte. Försök igen om en stund.'));
-  if (!system) for (const [id, p] of Object.entries(patches)) historikSink?.(id, p);
+  if (!system) for (const [id, p] of Object.entries(patches)) { historikSink?.(id, p); sparaHandling(id, p); }
 }
 
 export function applyScene(sc: Scene, kind: 'home' | 'light' = 'home') {
@@ -640,8 +669,8 @@ export const patchApp = (p: Partial<AppState>) => set(p);
 export function toggleAutomation(id: string) {
   set((s) => ({ automations: s.automations.map((a) => (a.id === id ? { ...a, on: !a.on } : a)) }));
 }
-export function addAutomation(name: string, sub: string, when?: string, dos?: string[]) {
-  set((s) => ({ automations: [{ id: `a${Date.now().toString(36)}`, name, sub, on: true, when, dos }, ...s.automations] }));
+export function addAutomation(name: string, sub: string, when?: string, dos?: string[], days?: number[]) {
+  set((s) => ({ automations: [{ id: `a${Date.now().toString(36)}`, name, sub, on: true, when, dos, ...(days ? { days } : {}) }, ...s.automations] }));
 }
 
 /* ---------- automationerna körs på riktigt ---------- */
@@ -665,6 +694,10 @@ function runAction(d: string) {
   if (d.startsWith('scene:')) { const sc = sceneById(d.slice(6)); if (sc) applyScene(sc, LIGHT_SCENES.includes(sc) ? 'light' : 'home'); return; }
   if (d.startsWith('plug-off:')) { setDevice(d.slice(9), { on: false }); return; }
   switch (d) {
+    default:
+      // Tänd en viss enhet (från ett vaneförslag): "on:<id>", med ljusstyrka "on:<id>:<procent>".
+      if (d.startsWith('on:')) { const [, id, v] = d.split(':'); const p = P.find((x) => x.id === id); if (p) setDevice(id, { on: true, ...(v && isLightLike(p) ? { value: Number(v) } : {}) }); return; }
+      break;
     case 'hall': { const l = P.find((p) => p.room === 'entre' && isLightLike(p)); if (l) setDevice(l.id, { on: true, value: 60 }); return; }
     case 'ute': P.filter((p) => p.room === 'altan' && (p.kind === 'relay' || isLightLike(p))).forEach((p) => setDevice(p.id, { on: true })); return;
     // Höj till komforttemperaturen – inte +1° varje gång, så att det aldrig drar iväg.
@@ -696,6 +729,48 @@ export function trigger(event: string) {
   // Dörr och läcka märker hubben (eller telefonen som kör) själv – annars körs de en gång per telefon.
   if ((event === 'door' || event === 'leak') && !runsHere()) return;
   state.automations.filter((a) => a.on && rule(a)?.when === event).forEach((a) => runAutomation(a));
+}
+
+/* ---------- hemma/borta automatiskt ---------- */
+
+/** Molnet säger vem som är hemma. */
+export const setNarvaro = (n: Narvaro[]) => set({ narvaro: n });
+export const setVaneForslag = (v: VaneForslag[]) => set({ vaneForslag: v });
+function tickNarvaro() {
+  const lage = husLage(state.narvaro);
+  if (lage === 'okant' || lage === state.husLage) return;
+  const forra = state.husLage;
+  set({ husLage: lage });
+  // Första gången vi vet läget: agera inte, bara kom ihåg det.
+  if (forra === null || forra === 'okant' || !state.autoNarvaro) return;
+  if (lage === 'borta') {
+    const sc = sceneById('borta');
+    asSystem(() => { if (sc) applyScene(sc); trigger('leave'); });
+    logEvent('agir', 'Alla har gått', 'Agir släckte, låste och larmade.', true);
+    void notify('agir', 'Alla har gått', 'Jag släckte, låste och larmade. Tryck om något ska vara annorlunda.', '/', true);
+  } else {
+    const vem = state.narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
+    const sc = sceneById('hemma');
+    asSystem(() => { if (sc) applyScene(sc); trigger('home'); });
+    logEvent('agir', `${vem} kom hem`, 'Agir avlarmade och tände där ni brukar vara.', true);
+    void notify('agir', `Välkommen hem${vem !== 'Någon' ? `, ${vem}` : ''}`, 'Larmet är av och ljuset tänt.', '/', true);
+  }
+}
+
+/* ---------- proaktiva varningar ---------- */
+
+const varnadAt = new Map<string, number>();
+function tickVarningar() {
+  // Med riktiga enheter varnar bara de; i ett rent demohem visas varningarna bara i den här telefonen.
+  const riktiga = riktigtHem();
+  const P = allPlacements().filter((p) => !riktiga || !isDemoDevice(p.id));
+  const lista = varningar({ placements: P, devices: state.devices, ute: state.outdoor, hus: husLage(state.narvaro), nu: Date.now() });
+  for (const v of lista) {
+    if (Date.now() - (varnadAt.get(v.key) ?? 0) < 6 * 3600000) continue;
+    varnadAt.set(v.key, Date.now());
+    logEvent(v.kind === 'larm' || v.kind === 'las' ? 'sak' : 'agir', v.title, v.body, true);
+    void notify(v.kind, v.title, v.body, v.url, !riktiga);
+  }
 }
 
 /* ---------- Agirs förslag som notis: högst ett om dagen, kl 17–21 ---------- */
@@ -781,10 +856,13 @@ function tick() {
   tickSimulation(now);
   tickUnlocked();
   const cheap = tickEnergy(now);
+  tickNarvaro();
+  tickVarningar();
   tickForslag(now);
   for (const a of state.automations) {
     const r = rule(a);
     if (!r || !a.on || (a.lastRun && Date.now() - a.lastRun < 90000)) continue;
+    if (a.days && !a.days.includes(now.getDay())) continue;
     if (r.when === `time:${hm}` || (r.when === 'sun' && sun) || (r.when === 'cheap' && cheap)) runAutomation(a);
   }
 }
