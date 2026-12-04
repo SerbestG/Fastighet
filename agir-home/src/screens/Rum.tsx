@@ -4,7 +4,8 @@ import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom, TonKnapp } from '../components/Ljus';
 import { isLightLike, roomById, type Placement } from '../home/model';
-import { roomPhoto, ROOM_PHOTO, shrinkPhoto } from '../home/photos';
+import { ROOM_PHOTO, shrinkPhoto } from '../home/photos';
+import { LjusBild } from '../components/LjusBild';
 import { toast } from '../components/toast';
 import { back, query } from '../router';
 import { allPlacements, setDevice, setRoomPhoto, useApp, type AppState } from '../state/store';
@@ -24,7 +25,6 @@ export function Rum() {
   const dv = allPlacements(s).filter((p) => p.room === id).sort((a, b) => (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9));
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
-  const photo = roomPhoto(s.photos, id);
   const own = !!s.photos[id];
   const pick = async (f?: File) => {
     if (!f) return;
@@ -34,7 +34,9 @@ export function Rum() {
 
   return (
     <div className="skarm rum-skarm">
-      <header className="rum-hero" style={photo ? { backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0) 30%, rgba(10,10,10,0.15) 60%, var(--bg) 100%), url(${photo})` } : undefined}>
+      <header className="rum-hero">
+        <LjusBild s={s} room={id} />
+        <div className="rum-hero-tona" aria-hidden="true" />
         <button className="rum-tillbaka" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={22} stroke={1.8} /></button>
         <div className="rum-foto-knappar">
           {own && ROOM_PHOTO[id] && <button className="rum-fotoknapp" onClick={() => setRoomPhoto(id, null)}>Agirs bild</button>}

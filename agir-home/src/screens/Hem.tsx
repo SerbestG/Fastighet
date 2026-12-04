@@ -4,7 +4,8 @@ import { Icon } from '../components/Icon';
 import { Switch } from '../components/ui';
 import { Logo } from '../components/Logo';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom } from '../components/Ljus';
-import { roomPhoto } from '../home/photos';
+import { LjusBild, rumsLjus } from '../components/LjusBild';
+import { useCloud } from '../cloud';
 import { RoomModal } from '../components/RoomModal';
 import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { go, query } from '../router';
@@ -26,13 +27,17 @@ function RumsKort({ s, r }: { s: AppState; r: Room }) {
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
   const warn = dv.find((p) => { const d = s.devices[p.id]; return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert)); });
-  const sub = warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka!') : [lv.on ? `${lv.value} %` : 'Släckt', temp].filter(Boolean).join(' · ');
+  // Rörelse den senaste minuten: någon är i rummet just nu.
+  const rorelse = dv.some((p) => p.kind === 'motion' && Date.now() - (s.devices[p.id]?.lastMotion ?? 0) < 60000);
+  const sub = warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka!') : [lv.on ? `${lv.value} %` : 'Släckt', temp, rorelse ? 'rörelse nyss' : null].filter(Boolean).join(' · ');
+  const { puls } = rumsLjus(s, r.id);
   const dimmable = lamps.some(isLightLike);
   const tone = lamps.map((l) => s.devices[l.id]?.tone).find(Boolean);
   return (
-    <article className={'rumskort' + (lv.on ? ' is-on' : '')}>
-      <button className="rumskort-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}
-        style={roomPhoto(s.photos, r.id) ? { backgroundImage: `url(${roomPhoto(s.photos, r.id)})` } : undefined} />
+    <article className={'rumskort' + (lv.on ? ' is-on' : '') + (puls ? ' andrad' : '')}>
+      <button className="rumskort-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}, ${lv.on ? `tänt ${lv.value} procent` : 'släckt'}`}>
+        <LjusBild s={s} room={r.id} />
+      </button>
       <div className="rumskort-text">
         <button className="rumskort-huvud" onClick={() => go(`/rum?id=${r.id}`)}>
           <span className="rumskort-namn">{r.name}</span>
@@ -63,13 +68,18 @@ export function Hem() {
   const lock = P.find((p) => p.kind === 'lock');
   const charger = P.find((p) => p.kind === 'charger');
   const locked = lock ? !!s.devices[lock.id]?.on : true;
+  const cloud = useCloud();
+  const live = !!cloud.household && cloud.synced !== null;
   const [whole, dec] = fmtNum(Math.round(indoorTemp(s) * 10) / 10, 1).split(',');
 
   return (
     <div className="skarm lista-skarm hem4">
       <header className="hem4-topp">
         <Logo width={78} className="hem-logo" />
-        <span className={'hem4-rad' + (ins.urgent ? ' varn' : '')}>{HOME.name} · {ins.urgent ? 'Behöver åtgärdas' : 'Allt är lugnt'}</span>
+        <span className={'hem4-rad' + (ins.urgent ? ' varn' : '')}>
+          <span className={'live-prick' + (live && s.online ? '' : ' av')} aria-hidden="true" />
+          {HOME.name} · {ins.urgent ? 'Behöver åtgärdas' : 'Allt är lugnt'}{live ? ' · live' : ''}
+        </span>
         <h1>{greeting()}{s.ownerName ? `, ${s.ownerName}` : ''}</h1>
       </header>
 

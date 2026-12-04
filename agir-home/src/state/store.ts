@@ -96,6 +96,8 @@ export interface AppState {
   narvaro: Narvaro[];
   /** Vanor Agir sett, som förslag (räknas fram, sparas inte). */
   vaneForslag: VaneForslag[];
+  /** Enheter som nyss ändrades någon annanstans (annan telefon, strömbrytare, hubben): id → när. För en kort puls i appen. */
+  puls: Record<string, number>;
   /** När Agir Hub senast hördes av (ms). Hubben kör automationerna så länge den lever. */
   hubSeen: number;
   /** Kartan till Home Assistant (Agir-id → entitet), delad så att Agir Hub vet vilka enheter som är riktiga. */
@@ -153,6 +155,7 @@ const DEFAULT: AppState = {
   husLage: null,
   narvaro: [],
   vaneForslag: [],
+  puls: {},
   hubSeen: 0,
   haMap: {},
   ecoSank: {},
@@ -304,6 +307,8 @@ export async function boot() {
       const before = state.devices[e.id];
       // Timern finns bara i appen – behåll den när enheten skickar sitt nya läge.
       set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id], ...(s.timers[e.id] ? { timerUntil: s.timers[e.id] } : {}) } } }));
+      // Ändrad vid enheten (strömbrytare, Home Assistant): visa en kort puls.
+      if (e.source === 'device' && before && (before.on !== e.state.on || before.value !== e.state.value)) pulsa(e.id);
       // Riktiga enheter rapporterar alla telefoner som ser dem; låtsasenheternas egna händelser bara den som kör.
       if (!(adapter.isDemo?.(e.id) ?? true) || runsHere()) tillMolnet(e.id, 'enhet');
       // En riktig knapp trycktes: gör det som är kopplat till den (en gång, av den som kör hushållet).
@@ -390,10 +395,18 @@ let tarEmot = false;
 export function applyRemoteDevice(id: string, st: DeviceState) {
   tarEmot = true;
   try {
+    const fore = state.devices[id];
     set((s) => ({ devices: { ...s.devices, [id]: { ...s.devices[id], ...st, ...(s.timers[id] ? { timerUntil: s.timers[id] } : {}) } } }));
+    if (fore && (fore.on !== st.on || fore.value !== st.value)) pulsa(id);
     // Låtsasenheter i den här telefonen får samma läge, så att de inte glider isär.
     if (adapter.isDemo?.(id)) adapter.applyQuiet?.(id, state.devices[id]);
   } finally { tarEmot = false; }
+}
+/** Markerar att enheten ändrades någon annanstans; markeringen försvinner av sig själv efter några sekunder. */
+function pulsa(id: string) {
+  const nu = Date.now();
+  set((s) => ({ puls: { ...Object.fromEntries(Object.entries(s.puls).filter(([, t]) => nu - t < 4000)), [id]: nu } }));
+  window.setTimeout(() => set((s) => (s.puls[id] === nu ? { puls: Object.fromEntries(Object.entries(s.puls).filter(([k]) => k !== id)) } : {})), 2600);
 }
 const tillMolnet = (id: string, kalla: Kalla) => { if (!tarEmot && state.devices[id]) enhetSink?.(id, state.devices[id], kalla); };
 
@@ -1096,7 +1109,8 @@ export function deleteScene(id: string) {
 export async function refreshLive() {
   const today = new Date(), tomorrow = new Date(Date.now() + 86400000);
   try {
-    const [a, b] = await Promise.all([fetchPrices(state.region, today), fetchPrices(state.region, tomorrow).catch(() => null)]);
+    // Morgondagens priser publiceras runt 13 – fråga inte efter dem innan.
+    const [a, b] = await Promise.all([fetchPrices(state.region, today), today.getHours() >= 13 ? fetchPrices(state.region, tomorrow).catch(() => null) : Promise.resolve(null)]);
     set({ prices: { today: a?.hours ?? null, tomorrow: b?.hours ?? null, at: Date.now() } });
   } catch { /* offline eller spärrat – appen räknar med ett typiskt dygn */ }
   if (state.place) {

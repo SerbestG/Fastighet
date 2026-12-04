@@ -753,7 +753,7 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .tonknapp small { font-size: 10px; letter-spacing: 0.04em; }
 
 .rumskort-lista { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 8px; }
-.rumskort { display: flex; min-height: 118px; border-radius: 14px; overflow: hidden; background: var(--yta); border: 1px solid var(--linje); transition: border-color 200ms; }
+.rumskort { display: flex; padding: 0; gap: 0; min-height: 118px; border-radius: 14px; overflow: hidden; background: var(--yta); border: 1px solid var(--linje); transition: border-color 200ms; }
 .rumskort.is-on { border-color: color-mix(in srgb, var(--on) 30%, var(--linje)); }
 .rumskort-foto { flex: none; width: 34%; max-width: 150px; border: none; padding: 0; background: var(--yta2) center / cover no-repeat; filter: saturate(0.85) brightness(0.62); transition: filter 300ms; }
 .rumskort.is-on .rumskort-foto { filter: none; }
@@ -991,3 +991,45 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .ny-markering { color: var(--accent, #D4B483); font-weight: 600; }
 .narvaro-prick { width: 10px; height: 10px; border-radius: 50%; background: var(--linje, #3A3B3F); }
 .narvaro-prick.hemma { background: #2CC56F; box-shadow: 0 0 8px rgba(44, 197, 111, 0.6); }
+
+/* ---------- Levande rumsbilder: fotot följer ljuset i realtid (Agirs bild eller ert eget) ---------- */
+.ljusbild { position: relative; overflow: hidden; isolation: isolate; --ljus: 0; }
+.ljusbild-foto { position: absolute; inset: 0; background: var(--yta2) center / cover no-repeat;
+  filter: brightness(calc(0.3 + var(--ljus) * 0.75)) saturate(calc(0.5 + var(--ljus) * 0.55)) contrast(calc(1.08 - var(--ljus) * 0.08));
+  transition: filter 700ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ljusbild-foto.tom { background: linear-gradient(160deg, var(--yta2), var(--yta)); }
+/* Natt: kall skugga när det är släckt. */
+.ljusbild-natt { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(14, 22, 40, 0.5), rgba(8, 10, 18, 0.62));
+  opacity: calc(1 - var(--ljus) * 1.6); mix-blend-mode: multiply; transition: opacity 700ms ease; }
+/* Glöd i lampornas färgton, starkare ju högre ljusstyrka. */
+.ljusbild-glod { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(110% 85% at 50% 30%, color-mix(in srgb, var(--glod) 75%, transparent) 0%, transparent 72%);
+  opacity: calc(var(--ljus) * 0.55); mix-blend-mode: soft-light; transition: opacity 700ms ease, background 700ms ease; }
+/* Ändrat någon annanstans (annan telefon, strömbrytaren): en mjuk puls. */
+.ljusbild.puls::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--glod) 80%, white); animation: ljuspuls 1.4s ease-out 2; }
+@keyframes ljuspuls { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ljusbild-foto, .ljusbild-natt, .ljusbild-glod { transition: none; }
+  .ljusbild.puls::after { animation: none; opacity: 0.8; }
+}
+
+/* Rumskortet: fotot ligger i knappen och sköts av ljusbilden. */
+.rumskort-foto { position: relative; filter: none !important; background: none !important; overflow: hidden; }
+.rumskort-foto .ljusbild { position: absolute; inset: 0; }
+.rumskort.andrad { animation: kortpuls 1.4s ease-out 1; }
+@keyframes kortpuls { 0% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--on) 70%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* Rummets stora bild. */
+.rum-hero { background: none !important; overflow: hidden; }
+.rum-hero > .ljusbild { position: absolute; inset: 0; z-index: 0; }
+.rum-hero > .rum-hero-text { position: relative; z-index: 1; }
+.rum-hero-tona { position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 10, 10, 0.35) 0%, rgba(10, 10, 10, 0) 30%, rgba(10, 10, 10, 0.15) 60%, var(--bg) 100%); }
+.rum-tillbaka, .rum-foto-knappar { z-index: 2; }
+
+/* Levande-indikator överst på Hem. */
+.live-prick { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2CC56F; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(44, 197, 111, 0.6); animation: live 2.4s ease-out infinite; }
+.live-prick.av { background: var(--dim); animation: none; }
+@keyframes live { 0% { box-shadow: 0 0 0 0 rgba(44, 197, 111, 0.55); } 70% { box-shadow: 0 0 0 8px rgba(44, 197, 111, 0); } 100% { box-shadow: 0 0 0 0 rgba(44, 197, 111, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-prick { animation: none; } }
