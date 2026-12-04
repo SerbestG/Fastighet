@@ -3,11 +3,10 @@ import { Icon } from './Icon';
 
 const TABS = [
   { to: '/', label: 'Hem', icon: 'home' as const },
-  { to: '/agir', label: 'Agir', icon: 'spark' as const },
   { to: '/meny', label: 'Mer', icon: 'grid' as const },
 ];
 
-/** Tre flikar: Hem, Agir (champagne, i mitten) och Mer. */
+/** Två flikar: Hem och Mer. Agir nås med mikrofonknappen på Hem. */
 export function TabBar({ path }: { path: string }) {
   return (
     <nav className="flikar" aria-label="Huvudmeny">

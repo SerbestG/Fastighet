@@ -350,13 +350,11 @@ async function narvaroOchVarningar() {
         const sc = sceneById('borta'); if (sc) await applyScene(sc);
         await trigger('leave');
         hand('agir', 'Alla har gått', 'Agir Hub släckte, låste och larmade.');
-        void push('agir', 'Alla har gått', 'Jag släckte, låste och larmade.', '/');
       } else {
         const vem = narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
         const sc = sceneById('hemma'); if (sc) await applyScene(sc);
         await trigger('home');
         hand('agir', `${vem} kom hem`, 'Agir Hub avlarmade och tände.');
-        void push('agir', `Välkommen hem, ${vem}`, 'Larmet är av och ljuset tänt.', '/');
       }
     }
   }
@@ -365,7 +363,7 @@ async function narvaroOchVarningar() {
     if (Date.now() - (lastRun.get(`varning|${v.key}`) ?? 0) < 6 * 3600000) continue;
     lastRun.set(`varning|${v.key}`, Date.now());
     hand(v.kind === 'larm' || v.kind === 'las' ? 'sak' : 'agir', v.title, v.body);
-    void push(v.kind, v.title, v.body, v.url);
+    if (v.kind !== 'agir') void push(v.kind, v.title, v.body, v.url);
   }
 }
 
@@ -447,7 +445,8 @@ async function varv() {
   await narvaroOchVarningar();
   await dorrkoder();
   // Söndag kl 18: veckan som gick, som notis till hushållet (molnet ser till att det bara blir en).
-  if (now.getDay() === 0 && t === '18:00') void cloud('POST', { action: 'vecka' }).catch(() => {});
+  // Veckosammanfattningen hamnar i Händelser men blir ingen notis (bara viktigt skickas).
+  if (now.getDay() === 0 && t === '18:00') void cloud('POST', { action: 'vecka', tyst: true }).catch(() => {});
   // Dörren har stått olåst i tio minuter.
   const lock = placements().find((p) => p.kind === 'lock' && real(p.id));
   const open = !!lock && devices[lock.id] && !devices[lock.id].on;

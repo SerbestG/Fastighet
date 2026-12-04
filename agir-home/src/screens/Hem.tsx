@@ -83,7 +83,12 @@ export function Hem() {
   return (
     <div className="skarm lista-skarm hem5">
       <header className="hem5-topp">
-        <Logo width={64} className="hem-logo" />
+        <div className="hem5-rad">
+          <Logo width={64} className="hem-logo" />
+          <button className="hem5-mic tryck" aria-label="Fråga Agir" onClick={() => { try { sessionStorage.setItem('agir.lyssna', '1'); } catch { /* ok */ } go('/agir'); }}>
+            <Icon name="mic" size={20} stroke={1.8} />
+          </button>
+        </div>
         <h1>{greeting()}{s.ownerName ? `, ${s.ownerName}` : ''}</h1>
         <span className="hem5-lage">
           <span className={'live-prick' + (live && s.online ? '' : ' av')} aria-hidden="true" />{lageText}

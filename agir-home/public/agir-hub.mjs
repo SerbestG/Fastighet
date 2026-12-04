@@ -835,14 +835,12 @@ async function narvaroOchVarningar() {
         if (sc) await applyScene(sc);
         await trigger("leave");
         hand("agir", "Alla har g\xE5tt", "Agir Hub sl\xE4ckte, l\xE5ste och larmade.");
-        void push("agir", "Alla har g\xE5tt", "Jag sl\xE4ckte, l\xE5ste och larmade.", "/");
       } else {
         const vem = narvaro.filter((r2) => r2.hemma).map((r2) => r2.namn).join(" och ") || "N\xE5gon";
         const sc = sceneById("hemma");
         if (sc) await applyScene(sc);
         await trigger("home");
         hand("agir", `${vem} kom hem`, "Agir Hub avlarmade och t\xE4nde.");
-        void push("agir", `V\xE4lkommen hem, ${vem}`, "Larmet \xE4r av och ljuset t\xE4nt.", "/");
       }
     }
   }
@@ -851,7 +849,7 @@ async function narvaroOchVarningar() {
     if (Date.now() - (lastRun.get(`varning|${v.key}`) ?? 0) < 6 * 36e5) continue;
     lastRun.set(`varning|${v.key}`, Date.now());
     hand(v.kind === "larm" || v.kind === "las" ? "sak" : "agir", v.title, v.body);
-    void push(v.kind, v.title, v.body, v.url);
+    if (v.kind !== "agir") void push(v.kind, v.title, v.body, v.url);
   }
 }
 var ECO_FIL = existsSync("/data") ? "/data/agir-eco.json" : "./agir-hub-eco.json";
@@ -964,7 +962,7 @@ async function varv() {
   await simulering(now);
   await narvaroOchVarningar();
   await dorrkoder();
-  if (now.getDay() === 0 && t === "18:00") void cloud("POST", { action: "vecka" }).catch(() => {
+  if (now.getDay() === 0 && t === "18:00") void cloud("POST", { action: "vecka", tyst: true }).catch(() => {
   });
   const lock = placements().find((p2) => p2.kind === "lock" && real(p2.id));
   const open = !!lock && devices[lock.id] && !devices[lock.id].on;

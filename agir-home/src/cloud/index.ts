@@ -182,7 +182,7 @@ setInterval(() => {
   if (s.runner === 'hub' && Date.now() - s.hubSeen < 15 * 60000) return;
   const vecka = `agir.vecka.${d.toDateString()}`;
   try { if (localStorage.getItem(vecka)) return; localStorage.setItem(vecka, '1'); } catch { return; }
-  void fetch(`${URL_}/functions/v1/agir-hub`, { method: 'POST', headers: { 'x-agir-hub': cs.hubToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'vecka' }) }).catch(() => {});
+  void fetch(`${URL_}/functions/v1/agir-hub`, { method: 'POST', headers: { 'x-agir-hub': cs.hubToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'vecka', tyst: true }) }).catch(() => {});
 }, 60000);
 
 /** Ägaren ändrar en medlems roll och behörigheter (kontrolleras i databasen). */

@@ -33,10 +33,19 @@ export function Agir() {
   const voice = useRef(false);
 
   useEffect(() => () => rec.current?.stop(), []);
+  // Från mikrofonknappen på Hem: börja lyssna direkt.
+  useEffect(() => {
+    let lyssna = false;
+    try { lyssna = sessionStorage.getItem('agir.lyssna') === '1'; sessionStorage.removeItem('agir.lyssna'); } catch { /* ok */ }
+    if (lyssna) mic();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ask = (q: string) => {
     const t = q.trim();
     if (!t) return;
+    // Skriver man medan Agir lyssnar ska svaret synas, inte "Jag lyssnar …".
+    if (!voice.current && rec.current && listening) { rec.current.onresult = () => {}; rec.current.stop(); setListening(false); setInterim(''); }
     const r: Reply = handle(t);
     setMsgs((m) => [...m, { who: 'du', text: t }, { who: 'agir', text: r.title, detail: r.detail }]);
     setText('');
@@ -71,7 +80,7 @@ export function Agir() {
 
   return (
     <div className="skarm lista-skarm agir-skarm">
-      <Header title="Agir" noBack status="Skriv eller säg vad du vill · allt stannar i EU" />
+      <Header title="Agir" backTo="/" backLabel="Hem" status="Skriv eller säg vad du vill · allt stannar i EU" />
 
       <div className="agir-hero">
         <div className={'orb' + (listening ? ' lyssnar' : '')} aria-hidden="true" />

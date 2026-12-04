@@ -23,10 +23,7 @@ export function Meny() {
 
   const tiles: Tile[] = [
     { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
-    { to: '/scener', label: 'Scener', big: `${homeScenes(s).length} st`, sub: 'ställ in och spara', rgb: '232,70,47', icon: 'spark' },
-    { to: '/schema', label: 'Schema', big: `${s.schedules.filter((x) => x.on).length} aktiva`, sub: 'efter tid eller sol', rgb: '255,180,92', icon: 'sun' },
-    { to: '/knappar', label: 'Knappar', big: `${P.filter((p) => p.kind === 'button').length} st`, sub: 'tryck, dubbel, långt', rgb: '190,215,255', icon: 'button' },
-    { to: '/automationer', label: 'Automationer', big: `${active} aktiva`, sub: 'när något händer', rgb: '212,180,131', icon: 'clock' },
+    { to: '/automation', label: 'Automation', big: `${active + s.schedules.filter((x) => x.on).length} aktiva`, sub: 'scener, schema och knappar', rgb: '232,70,47', icon: 'spark' },
     { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
@@ -65,6 +62,33 @@ export function Meny() {
       </Link>
       <div className="meny-fot"><Logo width={120} /><span>Agir Home för {HOME.name}</span></div>
 
+    </div>
+  );
+}
+
+/** Allt som får huset att sköta sig självt, samlat på ett ställe. */
+export function Automation() {
+  const s = useApp((x) => x);
+  const P = allPlacements(s);
+  const rader: { to: string; label: string; sub: string; icon: IconName }[] = [
+    { to: '/scener', label: 'Scener', sub: `${homeScenes(s).length} st · ett tryck, flera lampor`, icon: 'spark' },
+    { to: '/schema', label: 'Schema', sub: `${s.schedules.filter((x) => x.on).length} aktiva · efter klockan eller solen`, icon: 'sun' },
+    { to: '/automationer', label: 'När något händer', sub: `${s.automations.filter((a) => a.on).length} aktiva · rörelse, dörr, el`, icon: 'clock' },
+    { to: '/knappar', label: 'Knappar', sub: `${P.filter((p) => p.kind === 'button').length} st · knapparna på väggen`, icon: 'button' },
+  ];
+  return (
+    <div className="skarm lista-skarm">
+      <Header title="Automation" status="Det huset gör av sig självt" />
+      <div className="mellan" />
+      <nav className="meny-lista">
+        {rader.map((r) => (
+          <Link key={r.to} to={r.to} className="meny-rad tryck">
+            <Icon name={r.icon} size={24} stroke={1.7} color="#C9CACD" />
+            <span className="meny-rad-text"><span className="meny-rad-titel">{r.label}</span><span className="rad-sub">{r.sub}</span></span>
+            <Icon name="chevron" size={16} stroke={2} color="#8A8B8F" />
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

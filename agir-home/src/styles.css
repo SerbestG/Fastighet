@@ -1084,3 +1084,8 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
   background: rgba(0, 0, 0, 0.32); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; }
 @media (max-width: 340px) { .snabbrutor { gap: 8px; } .snabbruta { padding: 12px; min-height: 96px; } }
 @media (prefers-reduced-motion: reduce) { .snabbruta, .rumsruta-knapp { transition: none; } .snabbruta:active, .rumsruta-knapp:active { transform: none; } }
+
+/* Hem: mikrofon till Agir */
+.hem5-rad { display: flex; align-items: center; justify-content: space-between; }
+.hem5-rad .hem-logo { margin-bottom: 10px; }
+.hem5-mic { width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,0.08); color: var(--text, #fff); margin-bottom: 10px; }

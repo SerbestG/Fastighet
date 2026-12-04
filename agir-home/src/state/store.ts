@@ -160,7 +160,7 @@ const DEFAULT: AppState = {
   haMap: {},
   ecoSank: {},
   runnerName: '',
-  notify: { lacka: true, las: true, larm: true, agir: true, pris: false },
+  notify: { lacka: true, las: true, larm: true, agir: false, pris: false },
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
@@ -760,13 +760,11 @@ function tickNarvaro() {
     const sc = sceneById('borta');
     asSystem(() => { if (sc) applyScene(sc); trigger('leave'); });
     logEvent('agir', 'Alla har gått', 'Agir släckte, låste och larmade.', true);
-    void notify('agir', 'Alla har gått', 'Jag släckte, låste och larmade. Tryck om något ska vara annorlunda.', '/', true);
   } else {
     const vem = state.narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
     const sc = sceneById('hemma');
     asSystem(() => { if (sc) applyScene(sc); trigger('home'); });
     logEvent('agir', `${vem} kom hem`, 'Agir avlarmade och tände där ni brukar vara.', true);
-    void notify('agir', `Välkommen hem${vem !== 'Någon' ? `, ${vem}` : ''}`, 'Larmet är av och ljuset tänt.', '/', true);
   }
 }
 
@@ -782,7 +780,8 @@ function tickVarningar() {
     if (Date.now() - (varnadAt.get(v.key) ?? 0) < 6 * 3600000) continue;
     varnadAt.set(v.key, Date.now());
     logEvent(v.kind === 'larm' || v.kind === 'las' ? 'sak' : 'agir', v.title, v.body, true);
-    void notify(v.kind, v.title, v.body, v.url, !riktiga);
+    // Bara det viktiga blir en notis (larm, olåst, frost); tips som öppet fönster syns i appen.
+    if (v.kind !== 'agir') void notify(v.kind, v.title, v.body, v.url, !riktiga);
   }
 }
 

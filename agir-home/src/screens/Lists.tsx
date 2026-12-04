@@ -43,7 +43,7 @@ export function Automationer() {
   const kan = dos.length > 0;
   return (
     <div className="skarm lista-skarm">
-      <Header title="Automationer" status={`${aktiva} aktiva${nasta(s) ? ` · nästa: ${nasta(s)}` : ''}`} />
+      <Header title="Automationer" backTo="/automation" backLabel="Automation" status={`${aktiva} aktiva${nasta(s) ? ` · nästa: ${nasta(s)}` : ''}`} />
       <div className="mellan" />
       <p className="fotnot">{cloud.household
         ? hubLever(s) ? `Agir Hub kör hushållets automationer och scheman dygnet runt, även när appen är stängd.`

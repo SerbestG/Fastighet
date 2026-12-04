@@ -8,7 +8,7 @@ import { Ringklocka } from './components/Ringklocka';
 import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
 import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
-import { Meny } from './screens/Meny';
+import { Automation, Meny } from './screens/Meny';
 import { Agir } from './screens/Agir';
 import { Automationer, Handelser, Hushallet, Installningar } from './screens/Lists';
 import { LaggTill, Valkommen } from './screens/Flows';
@@ -24,7 +24,7 @@ import { Knappar, ScenEditor, Scener, SchemaEditor, Scheman } from './screens/St
 
 const ROUTES: Record<string, () => JSX.Element> = {
   '/': Hem, '/kontroller': Hem, '/ljus': Hem, '/huset': Huset, '/klimat': Klimat, '/energi': Energi, '/sakerhet': Sakerhet,
-  '/meny': Meny, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
+  '/meny': Meny, '/automation': Automation, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
   '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar, '/konto': Konto, '/kamera': Kamera, '/kamerahandelser': Kamerahandelser, '/integritet': Integritet,
@@ -32,7 +32,7 @@ const ROUTES: Record<string, () => JSX.Element> = {
 
 const TITLES: Record<string, string> = {
   '/': 'Hem', '/kontroller': 'Kontroller', '/ljus': 'Ljus', '/klimat': 'Klimat', '/energi': 'Energi', '/sakerhet': 'Säkerhet',
-  '/meny': 'Meny', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
+  '/meny': 'Meny', '/automation': 'Automation', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
   '/handelser': 'Händelser', '/lagg-till': 'Lägg till enhet', '/valkommen': 'Välkommen', '/enheter': 'Enheter och rum',
   '/anslut': 'Home Assistant', '/sortiment': 'Sortiment', '/huset': 'Huset',
   '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar', '/konto': 'Konto', '/kamera': 'Kamera', '/kamerahandelser': 'Kamerahändelser', '/integritet': 'Integritet',
@@ -57,7 +57,7 @@ export function App() {
 
   const Screen = ROUTES[path] ?? Hem;
   if (!ready) return <div className="laddar" aria-label="Laddar"><Logo width={160} className="laddar-logo" /></div>;
-  const tabs = path === '/' || path === '/agir' || path === '/meny';
+  const tabs = path === '/' || path === '/meny';
   return (
     <>
       <main className={'app' + (tabs ? ' med-flikar' : '')} key={path}><Screen /></main>
