@@ -15,7 +15,7 @@ export function Huset() {
   const s = useApp((x) => x);
   return (
     <PlanScreen ctx="hem" layer="hem"
-      top={<Header title="Huset" backTo="/" backLabel="Hem" status={`${fmtTemp(indoorTemp(s))} inne · tryck på ett rum`} />}
+      top={<Header title="Huset" backTo="/meny" backLabel="Mer" status={`${fmtTemp(indoorTemp(s))} inne · tryck på ett rum`} />}
       chips={<Pills label="Scener" options={homeScenes(s)} value={s.scene} onPick={(id) => applyScene(sceneById(id)!)} />}
     />
   );

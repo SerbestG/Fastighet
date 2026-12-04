@@ -1033,3 +1033,54 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .live-prick.av { background: var(--dim); animation: none; }
 @keyframes live { 0% { box-shadow: 0 0 0 0 rgba(44, 197, 111, 0.55); } 70% { box-shadow: 0 0 0 8px rgba(44, 197, 111, 0); } 100% { box-shadow: 0 0 0 0 rgba(44, 197, 111, 0); } }
 @media (prefers-reduced-motion: reduce) { .live-prick { animation: none; } }
+
+/* ---------- Hem: enkelt och luftigt, som Apples Hem ---------- */
+.hem5 { padding-bottom: 24px; }
+.hem5-topp { display: flex; flex-direction: column; gap: 6px; padding: calc(18px + var(--top)) 20px 6px; }
+.hem5-topp .hem-logo { margin-bottom: 10px; opacity: 0.9; }
+.hem5-topp h1 { font-size: 30px; line-height: 1.1; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+.hem5-lage { font-size: 15px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+.hem5-agir { margin: 12px 16px 0; padding: 14px 16px; border-radius: 18px; background: var(--yta); border: 1px solid var(--linje); }
+.hem5-agir p { margin: 0; font-size: 15px; line-height: 1.45; }
+.hem5-agir.varn { border-color: color-mix(in srgb, var(--varn) 55%, var(--linje)); background: color-mix(in srgb, var(--varn) 10%, var(--yta)); }
+
+/* Tre stora rutor: dörr, larm, ljus. */
+.snabbrutor { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 18px 16px 4px; }
+.snabbruta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 104px; padding: 14px; border-radius: 20px; border: none;
+  background: color-mix(in srgb, var(--txt) 7%, transparent); color: var(--txt); font: inherit; text-align: left; cursor: pointer; transition: background 250ms, color 250ms, box-shadow 250ms, transform 120ms; }
+.snabbruta:active { transform: scale(0.97); }
+.snabbruta-ikon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--txt) 9%, transparent); color: var(--dim); margin-bottom: auto; transition: background 250ms, color 250ms; }
+.snabbruta-namn { font-size: 14px; font-weight: 600; margin-top: 10px; }
+.snabbruta-status { font-size: 13px; color: var(--dim); }
+.snabbruta.is-on { background: #FFFFFF; color: #1C1D1F; box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.45); }
+.snabbruta.is-on .snabbruta-ikon { background: #F2B45E; color: #1C1D1F; }
+.snabbruta.is-on .snabbruta-status { color: #5E5A52; }
+.snabbruta.varn .snabbruta-ikon { background: color-mix(in srgb, var(--varn) 22%, transparent); color: var(--varn); }
+.snabbruta.varn .snabbruta-status { color: var(--varn); }
+
+/* Scener: en lugn rad. */
+.hem5-scener { display: flex; gap: 8px; overflow-x: auto; padding: 14px 16px 4px; scrollbar-width: none; }
+.hem5-scener::-webkit-scrollbar { display: none; }
+.scenchip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--linje);
+  background: transparent; color: var(--txt); font: inherit; font-size: 15px; cursor: pointer; transition: background 200ms, color 200ms; }
+.scenchip-prick { width: 8px; height: 8px; border-radius: 50%; }
+.scenchip.is-on { background: var(--txt); color: var(--bg); border-color: var(--txt); }
+
+/* Rummen som fotorutor. */
+.rumsrutor { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 16px 16px 0; }
+.rumsruta { position: relative; aspect-ratio: 1 / 1.05; border-radius: 20px; overflow: hidden; background: var(--yta); transition: box-shadow 300ms; }
+.rumsruta-knapp { position: absolute; inset: 0; border: none; padding: 0; background: none; cursor: pointer; color: #fff; text-align: left; -webkit-touch-callout: none; user-select: none; }
+.rumsruta-knapp:active { transform: scale(0.985); }
+.rumsruta .ljusbild { position: absolute; inset: 0; }
+.rumsruta-text { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 1px; padding: 30px 14px 12px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.55) 100%); }
+.rumsruta-namn { font-size: 16px; font-weight: 600; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+.rumsruta-status { font-size: 13px; opacity: 0.88; font-variant-numeric: tabular-nums; }
+.rumsruta.varn .rumsruta-status { color: #FFB4B4; opacity: 1; }
+.rumsruta.is-on { box-shadow: 0 0 0 2px rgba(242, 180, 94, 0.75); }
+.rumsruta.andrad { animation: kortpuls 1.4s ease-out 1; }
+.rumsruta-oppna { position: absolute; top: 8px; right: 8px; z-index: 3; width: 34px; height: 34px; border-radius: 50%; border: none; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.32); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; }
+@media (max-width: 340px) { .snabbrutor { gap: 8px; } .snabbruta { padding: 12px; min-height: 96px; } }
+@media (prefers-reduced-motion: reduce) { .snabbruta, .rumsruta-knapp { transition: none; } .snabbruta:active, .rumsruta-knapp:active { transform: none; } }

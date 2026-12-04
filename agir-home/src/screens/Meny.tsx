@@ -30,6 +30,7 @@ export function Meny() {
     { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
+    { to: '/huset', label: 'Huset', big: '3D', sub: 'planlösningen med alla enheter', rgb: '120,170,220', icon: 'home' },
     { to: '/installningar', label: 'Inställningar', big: `${P.length} enheter`, sub: s.online ? 'allt online' : 'offline', rgb: '164,166,170', icon: 'gear' },
   ];
 
