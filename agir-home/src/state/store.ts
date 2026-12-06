@@ -280,7 +280,21 @@ let system = 0;
 export function asSystem<T>(f: () => T): T { system++; try { return f(); } finally { system--; } }
 export const PERM_LABEL: Record<PermKey, string> = { ljus: 'styra ljuset', varme: 'ändra värmen', las: 'låsa upp dörren', larm: 'ändra larmet', kamera: 'se kamerorna', ladd: 'styra laddboxen' };
 /** Får den inloggade göra det här? Utan hushåll och för ägaren: ja. */
+/** Kamerabevakningen (live-bild, larmcentral, väktare) är ett abonnemang. Avslutat: kamerorna stängs av för alla i hushållet. */
+let kameraAv = (() => { try { return localStorage.getItem('agir.kameraav') === '1'; } catch { return false; } })();
+export const kameraAktiv = () => !kameraAv;
+export const setKameraAktiv = (aktiv: boolean) => {
+  if (kameraAv === !aktiv) return;
+  kameraAv = !aktiv;
+  try { localStorage.setItem('agir.kameraav', kameraAv ? '1' : '0'); } catch { /* ingen lagring */ }
+  subs.forEach((f) => f());
+};
+/** Varför kamerorna inte går att se, i klartext. */
+export const kameraNejText = () => (kameraAv
+  ? 'Kamerabevakningen är avslutad. Kontakta Agir för att starta den igen.'
+  : 'Du har inte behörighet att se kamerorna. Ägaren kan ändra det under Behörigheter.');
 export function can(key: PermKey) {
+  if (key === 'kamera' && kameraAv && !system) return false;
   if (system || !me || me.role === 'agare') return true;
   return me.perms[key] !== false;
 }

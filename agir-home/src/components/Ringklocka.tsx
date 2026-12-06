@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useCloud } from '../cloud';
 import { lyssnaPaRing, plingPlong, type Ringning } from '../cloud/dorr';
 import { go, query } from '../router';
-import { can, getState } from '../state/store';
+import { can, getState, kameraNejText } from '../state/store';
 import { CameraLive } from './DeviceSheet';
 
 /** Lyssnar efter ringklockan i hela appen. Visar vem som ringer och låter en svara med bild och ljud. */
@@ -49,7 +49,7 @@ export function Ringklocka() {
             <h2 id="ring-titel">Det ringer på · {ring.name}</h2>
             <div className="ring-knappar">
               <button className="knapp-linje" onClick={() => setRing(null)}>Inte nu</button>
-              {can('kamera') ? <button className="knapp-fylld" onClick={svara} autoFocus>Svara</button> : <span className="fotnot inline">Du har inte behörighet att se kamerorna.</span>}
+              {can('kamera') ? <button className="knapp-fylld" onClick={svara} autoFocus>Svara</button> : <span className="fotnot inline">{kameraNejText()}</span>}
             </div>
           </div>
         </div>

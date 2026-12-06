@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Header, Link, Switch } from '../components/ui';
 import { useCloud } from '../cloud';
-import { can, useApp } from '../state/store';
+import { can, kameraNejText, useApp } from '../state/store';
 import { MASK_H, MASK_W, startSandare, type Mask, type Sandare } from '../cloud/kamera';
 import { dorrklocka } from '../cloud/dorr';
 
@@ -69,7 +69,7 @@ export function Kamera() {
     <div className="skarm lista-skarm hem4">
       <Header title="Telefonen som kamera" status={s ? `Sänder · ${tittar} ${tittar === 1 ? 'tittar' : 'tittar'} just nu` : 'Livebild till alla i hushållet'} />
       {c.household && !can('kamera') ? (
-        <div className="konto-block"><p className="konto-text">Du har inte behörighet att använda kamerorna. Ägaren kan ändra det under Behörigheter.</p></div>
+        <div className="konto-block"><p className="konto-text">{kameraNejText()}</p></div>
       ) : !c.household ? (
         <div className="konto-block">
           <p className="konto-text">Logga in och gå med i hushållet först. Bilden går bara till de som är med i samma hem.</p>

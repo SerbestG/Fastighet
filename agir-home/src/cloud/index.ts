@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { startEnheter, stopEnheter } from './enheter';
 import { raknaLokalaVanor, startNarvaro, stopNarvaro } from './narvaro';
 import { loadHAConfig } from '../devices';
-import { valjKorare, setMe, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
+import { valjKorare, setMe, setKameraAktiv, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
@@ -227,6 +227,9 @@ async function loadHousehold(seed = false) {
     return;
   }
   setC({ household: { ...h.households, role: h.role }, error: null });
+  // Kamerabevakningen är ett abonnemang; molnet spärrar klippen när det är avslutat, appen stänger av kamerorna.
+  const { data: kam } = await sb.rpc('kamera_aktiv', { hh: h.households.id });
+  if (typeof kam === 'boolean') setKameraAktiv(kam);
   await loadMembers();
   if (h.role === 'agare') {
     const { data: t } = await sb.from('household_hub_tokens').select('token').eq('household_id', h.households.id).maybeSingle();
