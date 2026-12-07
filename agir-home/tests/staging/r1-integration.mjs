@@ -278,7 +278,9 @@ if (HUB) {
   const l1 = await devState(O, H1, "l1");
   check("H14 hub-reported state is confirmed and clears the matching request", l1?.confirmed === true && l1.source === "hub" && l1.requested === null, l1);
   const k1b = await devState(O, H1, "k1");
-  check("H15 an unmatched request (unlock never happened) stays pending", k1b?.confirmed === true && JSON.stringify(k1b.requested) === '{"on":false}', k1b);
+  // The other k1 command was acknowledged as done but the lock never reported it: that request stays pending
+  // (a FAILED request is cleared – see H12 and the release-gate tests in security.sql 12.6 and r1-lock-ui LK17).
+  check("H15 an unmatched request (unlock never happened) stays pending", k1b?.confirmed === true && JSON.stringify(k1b.requested) === '{"on":false}', { requested: k1b?.requested, state: k1b?.state, last_command_id: k1b?.last_command_id, last_error: k1b?.last_error });
   let r = await rpc(A, "report_device_state", { p_household: H1, p_rows: [{ device_id: "l1", state: { on: false } }], p_client: "phone" });
   check("H16 phones cannot overwrite real-device state while a hub is active", r?.ok && r.accepted === 0 && r.rejected?.[0]?.reason === "not_trusted", r);
   // Permission revoked between authorization and pickup.

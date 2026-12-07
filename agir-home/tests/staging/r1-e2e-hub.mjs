@@ -71,7 +71,8 @@ r = await cmd(A, "k1", { on: true });
 done = await until(async () => { const x = await cmdRow(O, r.command_id); return x?.status === "failed" ? x : null; });
 check("3.1 a Home Assistant failure is acknowledged as failed", done?.status === "failed" && done.error_code === "unavailable", done);
 st = await stateRow(O, "k1");
-check("3.2 the state is NOT shown as locked; the request stays pending with the error", st?.state?.on === false && JSON.stringify(st.requested) === '{"on":true}' && st.last_error === "unavailable", st);
+// Release gate: a failed command is no longer pending (so no phone keeps showing "låses"); the error is recorded.
+check("3.2 the state is NOT shown as locked; the failed request is cleared and the error recorded", st?.state?.on === false && st.requested === null && st.last_error === "unavailable", st);
 await haFail(null);
 r = await cmd(A, "k1", { on: true });
 done = await until(async () => { const x = await cmdRow(O, r.command_id); return x?.status === "succeeded" ? x : null; });

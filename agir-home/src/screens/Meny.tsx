@@ -3,7 +3,7 @@ import { Header, Link } from '../components/ui';
 import { HOME } from '../home/model';
 import { Logo } from '../components/Logo';
 import { Icon, type IconName } from '../components/Icon';
-import { allPlacements, homeScenes, useApp } from '../state/store';
+import { allPlacements, homeScenes, lasVisning, useApp } from '../state/store';
 import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
 
 interface Tile { to: string; label: string; big: string; sub: string; rgb: string; icon: IconName }
@@ -13,7 +13,8 @@ export function Meny() {
   const cloud = useCloud();
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
-  const locked = lock ? s.devices[lock.id]?.on : true;
+  const dorr = lock ? lasVisning(lock.id, s) : null;
+  const locked = !dorr || dorr.last;
   const win = openWindows(s).length;
   const heating = P.filter((p) => p.kind === 'heat' && s.devices[p.id]?.on && s.devices[p.id].mode !== 'off' && (s.devices[p.id].reading ?? 0) < s.devices[p.id].value).length;
   const active = s.automations.filter((a) => a.on).length;
@@ -24,7 +25,7 @@ export function Meny() {
   const tiles: Tile[] = [
     { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
     { to: '/automation', label: 'Automation', big: `${active + s.schedules.filter((x) => x.on).length} aktiva`, sub: 'scener, schema och knappar', rgb: '232,70,47', icon: 'spark' },
-    { to: '/sakerhet', label: 'Säkerhet', big: locked ? 'Låst' : 'Olåst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
+    { to: '/sakerhet', label: 'Säkerhet', big: dorr ? dorr.status : 'Låst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
     { to: '/huset', label: 'Huset', big: '3D', sub: 'planlösningen med alla enheter', rgb: '120,170,220', icon: 'home' },

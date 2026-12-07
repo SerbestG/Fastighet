@@ -8,7 +8,7 @@ import { useCloud } from '../cloud';
 import { RoomModal } from '../components/RoomModal';
 import { isLightLike, ROOMS, type Room } from '../home/model';
 import { go, query } from '../router';
-import { allPlacements, applyScene, homeScenes, placement, sceneById, setAlarm, setDevice, setMany, snooze, useApp, type AppState } from '../state/store';
+import { allPlacements, applyScene, homeScenes, lasVisning, placement, sceneById, setAlarm, setMany, snooze, tryckLas, useApp, type AppState } from '../state/store';
 import { fmtTemp, indoorTemp } from '../state/derived';
 
 const greeting = () => {
@@ -73,7 +73,8 @@ export function Hem() {
   });
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
-  const locked = lock ? !!s.devices[lock.id]?.on : true;
+  // Dörrens läge kommer från låset självt (aldrig gissat); ett tryck låser upp bara när den bevisligen är låst.
+  const dorr = lock ? lasVisning(lock.id, s) : null;
   const tanda = P.filter((p) => isLightLike(p) && s.devices[p.id]?.on);
   const cloud = useCloud();
   const live = !!cloud.household && cloud.synced !== null;
@@ -109,8 +110,8 @@ export function Hem() {
       )}
 
       <div className="snabbrutor">
-        {lock && <SnabbRuta ikon={locked ? "lock" : "unlock"} namn="Ytterdörr" status={locked ? 'Låst' : 'Olåst'} pa={locked} varn={!locked}
-          label={locked ? 'Ytterdörren är låst. Tryck för att låsa upp' : 'Ytterdörren är olåst. Tryck för att låsa'} onClick={() => setDevice(lock.id, { on: !locked })} />}
+        {lock && dorr && <SnabbRuta ikon={dorr.last ? 'lock' : 'unlock'} namn="Ytterdörr" status={dorr.status} pa={dorr.last} varn={dorr.varn}
+          label={dorr.etikett} onClick={() => tryckLas(lock.id)} />}
         <SnabbRuta ikon="shield" namn="Larm" status={s.alarm === 'off' ? 'Av' : s.alarm === 'perimeter' ? 'Skalskydd' : 'På'} pa={larmat}
           label={larmat ? 'Larmet är på. Tryck för att stänga av' : 'Larmet är av. Tryck för att larma'} onClick={() => setAlarm(larmat ? 'off' : 'full')} />
         <SnabbRuta ikon="light" namn="Ljus" status={tanda.length ? `${tanda.length} tända` : 'Allt släckt'} pa={tanda.length > 0}

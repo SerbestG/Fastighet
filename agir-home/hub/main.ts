@@ -90,9 +90,15 @@ const larmLage = (): AlarmMode => ('alarm' in MAP ? alarm : (shared.alarm ?? 'of
 /** Hubben kör hushållet – annars har en telefon tagit över och då gör hubben ingenting (inga dubbla notiser). */
 const jagKor = () => !shared.runner || shared.runner === 'hub';
 
+/** Ett lås: dess läge rapporteras bara när Home Assistant säger att låset faktiskt ändrats – aldrig för att det beordrats. */
+const arLas = (id: string) => placement(id)?.kind === 'lock' || (MAP[id] ?? '').startsWith('lock.');
 async function set(id: string, patch: Partial<DeviceState>): Promise<boolean> {
   if (!real(id)) return false;
-  try { await ha.setDevice(id, patch); devices[id] = { ...devices[id], ...patch }; rapportera(id); return true; } catch (e) { log('Kunde inte styra', id, String(e)); return false; }
+  try {
+    await ha.setDevice(id, patch);
+    if (!arLas(id)) { devices[id] = { ...devices[id], ...patch }; rapportera(id); }
+    return true;
+  } catch (e) { log('Kunde inte styra', id, String(e)); return false; }
 }
 
 /* ---------- realtid: lägen till telefonerna och kommandon från dem ---------- */

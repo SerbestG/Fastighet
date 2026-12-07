@@ -7,7 +7,7 @@ import { ALARM_MODES } from '../home/scenes';
 import { ROOMS, type Placement } from '../home/model';
 import { REGIONS } from '../live';
 import { go } from '../router';
-import { allPlacements, applyScene, homeScenes, setSimulera, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
+import { allPlacements, applyScene, homeScenes, lasVisning, setSimulera, sceneById, setAlarm, setDevice, tryckLas, useApp, type AppState } from '../state/store';
 import { arUppmatt, cheapestWindow, devicePower, deviceStatus, effektDelad, fmtKw, fmtNum, fmtTemp, indoorTemp, priceHours, totalPower } from '../state/derived';
 import { insikter, PERIOD_NAMN, sammanfatta, useEnergiLogg, type Period } from '../energy';
 
@@ -219,8 +219,8 @@ export function Sakerhet() {
   const order = { leak: 0, window: 1, camera: 2, motion: 3 } as Record<string, number>;
   rest.sort((a, b) => order[a.kind] - order[b.kind]);
   const warn = (p: Placement) => { const d = s.devices[p.id]; return !!d && ((p.kind === 'leak' && !!d.alert) || (p.kind === 'window' && !d.on)); };
-  const locked = lock ? !!s.devices[lock.id]?.on : true;
-  const issues = rest.filter(warn).length + (locked ? 0 : 1);
+  const dorr = lock ? lasVisning(lock.id, s) : null;
+  const issues = rest.filter(warn).length + (dorr && dorr.lage !== 'last' ? 1 : 0);
   return (
     <div className="skarm lista-skarm hem4">
       <Header title="Säkerhet" status={issues ? `${issues} sak${issues > 1 ? 'er' : ''} att se över` : 'Allt är stängt och låst'} statusColor={issues ? 'var(--on)' : undefined} />
@@ -231,8 +231,8 @@ export function Sakerhet() {
       </div>
       {s.simulera && <p className="fotnot">När ni är borta tänds och släcks lampor i köket, sovrummet och entrén från solnedgången till 23:30, som om någon vore hemma.</p>}
       <div className="linjer topp-luft">
-        {lock && <Rad namn={lock.name} status={deviceStatus(lock, s)} varn={!locked} onOpen={() => show(lock)}
-          right={<Switch on={locked} label={locked ? 'Lås upp ytterdörren' : 'Lås ytterdörren'} onToggle={() => setDevice(lock.id, { on: !locked })} />} />}
+        {lock && dorr && <Rad namn={lock.name} status={dorr.lage === 'last' || dorr.lage === 'olast' ? deviceStatus(lock, s) : dorr.status} varn={dorr.varn} onOpen={() => show(lock)}
+          right={<Switch on={dorr.last} label={dorr.etikett} onToggle={() => tryckLas(lock.id)} />} />}
         <Rad namn="Närvarosimulering" status={s.simulera ? (s.alarm === 'full' ? 'Aktiv i kväll' : 'Startar när ni larmar') : 'Av'} onOpen={() => setSimulera(!s.simulera)}
           right={<Switch on={s.simulera} label="Närvarosimulering" onToggle={() => setSimulera(!s.simulera)} />} />
         <Rad namn="Telefonen som kamera" status="Livebild till hushållet" onOpen={() => go('/kamera')} />

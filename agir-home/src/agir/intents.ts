@@ -2,7 +2,7 @@ import type { DeviceState } from '../devices/types';
 import { dela } from './dela';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, taNekad, applyScene, getState, logEvent, medKanal, sceneById, serverStyr, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
+import { allPlacements, taNekad, applyScene, getState, lasLage, logEvent, medKanal, riktigtLas, sceneById, serverStyr, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 /** confirm: åtgärden är inte gjord än – den görs först när användaren bekräftar (lås upp, larma av). */
@@ -171,14 +171,22 @@ function tolka(input: string): Reply {
     const lock = P.find((p) => p.kind === 'lock');
     if (!lock) return { title: 'Det finns inget smart lås.', detail: 'Lägg till ett lås under Lägg till enhet.' };
     if (/är|låst\b.*\?|allt låst/.test(t) && !/lås (upp|dörren)/.test(t)) {
-      const ok = s.devices[lock.id]?.on; const win = openWindows(s);
-      return { title: ok ? 'Ja, dörren är låst.' : 'Nej, dörren är olåst.', detail: win.length ? `Men fönstret i ${roomName(win[0].room)} står öppet.` : 'Alla fönster är stängda.' };
+      // Svara bara med det låset självt har bekräftat.
+      const { lage, senast } = lasLage(lock.id, s); const win = openWindows(s);
+      const fonster = win.length ? `Fönstret i ${roomName(win[0].room)} står öppet.` : 'Alla fönster är stängda.';
+      if (lage === 'last' || lage === 'olast') return { title: lage === 'last' ? 'Ja, dörren är låst.' : 'Nej, dörren är olåst.', detail: win.length ? `Men f${fonster.slice(1)}` : fonster };
+      const senastTxt = senast === null ? '' : ` Senast kända läge: ${senast ? 'låst' : 'olåst'}.`;
+      return { title: lage === 'laser' ? 'Dörren håller på att låsas.' : lage === 'laserUpp' ? 'Dörren håller på att låsas upp.' : lage === 'offline' ? 'Jag har ingen kontakt med låset just nu.' : 'Jag vet inte säkert – låset har inte bekräftat sitt läge.', detail: `${senastTxt.trim()} ${fonster}`.trim() };
     }
     if (/upp/.test(t)) {
-      if (!s.devices[lock.id]?.on) return { title: 'Dörren är redan olåst.', detail: '' };
+      const { lage } = lasLage(lock.id, s);
+      if (lage === 'olast') return { title: 'Dörren är redan olåst.', detail: '' };
+      if (lage !== 'last') return { title: 'Jag kan inte låsa upp just nu.', detail: lage === 'offline' ? 'Jag har ingen kontakt med låset.' : 'Låset har inte bekräftat att det är låst. Försök igen om en stund.' };
       return { title: 'Ska jag låsa upp ytterdörren?', detail: 'Bekräfta så låser jag upp.', confirm: bekrafta('Lås upp', () => { setDevice(lock.id, { on: false }); return serverStyr() ? { title: 'Låser upp ytterdörren.', detail: 'Den låses automatiskt igen om två minuter. Jag säger till om det inte går.' } : { title: 'Dörren är upplåst.', detail: 'Den låses automatiskt igen om två minuter.' }; }) };
     }
-    setDevice(lock.id, { on: true }); return { title: 'Dörren är låst.', detail: 'Ytterdörren låstes nu.' };
+    setDevice(lock.id, { on: true });
+    // Ett riktigt lås är låst först när låset självt säger det.
+    return riktigtLas(lock.id) ? { title: 'Låser ytterdörren.', detail: 'Jag säger till om låset inte svarar.' } : { title: 'Dörren är låst.', detail: 'Ytterdörren låstes nu.' };
   }
 
   if (/ladd|bilen/.test(t)) {

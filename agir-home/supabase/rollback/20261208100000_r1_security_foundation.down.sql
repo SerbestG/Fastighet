@@ -6,6 +6,8 @@
 
 drop trigger if exists agir_after_household_state on public.household_state;
 drop trigger if exists agir_audit_members on public.household_members;
+drop trigger if exists agir_device_state_order on public.device_state;
+drop trigger if exists agir_command_finished on public.device_commands;
 
 drop function if exists public.authorize_device_command(uuid, text, jsonb, text);
 drop function if exists public.request_confirmation(uuid, text, jsonb, text);
@@ -21,6 +23,8 @@ drop function if exists public.hub_presence(uuid);
 drop function if exists public.hub_set_runner(uuid, text, text);
 drop function if exists public.agir_after_household_state();
 drop function if exists public.agir_audit_members();
+drop function if exists public.agir_device_state_order();
+drop function if exists public.agir_command_finished();
 drop function if exists public.agir_hub_active(uuid);
 drop function if exists public.agir_error(text, text, jsonb);
 drop function if exists public.agir_consume_confirmation(uuid, uuid, uuid, text, text, text, text);

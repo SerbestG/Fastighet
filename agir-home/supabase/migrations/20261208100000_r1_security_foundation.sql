@@ -735,6 +735,52 @@ drop trigger if exists agir_audit_members on public.household_members;
 create trigger agir_audit_members after insert or update or delete on public.household_members
   for each row execute function public.agir_audit_members();
 
+-- Device state only moves forward. A report of a real device that was observed earlier than the state already stored
+-- (state.changedAt = Home Assistant's last_changed) is stale – delayed, duplicated or out of order – and never
+-- overwrites the newer state. It applies to every writer (hub_report_states, report_device_state, the legacy hub path).
+-- The requested state is cleared only when the device itself (hub or the runner phone) reports it.
+create or replace function public.agir_device_state_order() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare nt numeric; ot numeric;
+begin
+  if new.state is distinct from old.state and new.source in ('hub', 'client') and old.source in ('hub', 'client')
+     and jsonb_typeof(new.state->'changedAt') = 'number' and jsonb_typeof(old.state->'changedAt') = 'number' then
+    nt := (new.state->>'changedAt')::numeric;
+    ot := (old.state->>'changedAt')::numeric;
+    -- A stored time more than five minutes in the future is not trusted as an ordering bound.
+    if nt < ot and ot <= extract(epoch from now()) * 1000 + 300000 then
+      new.state := old.state; new.updated_at := old.updated_at; new.confirmed := old.confirmed; new.source := old.source;
+      new.client := old.client; new.online := old.online; new.requested := old.requested; new.last_error := old.last_error;
+      return new;
+    end if;
+  end if;
+  if new.requested is not null and new.state is distinct from old.state and new.source in ('hub', 'client') and new.state @> new.requested then
+    new.requested := null;
+    new.last_error := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists agir_device_state_order on public.device_state;
+create trigger agir_device_state_order before update on public.device_state
+  for each row execute function public.agir_device_state_order();
+
+-- A command that failed, expired or was rejected will never happen: clear the requested state it set, so that no phone
+-- keeps showing "locking…" for it, and record why.
+create or replace function public.agir_command_finished() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status in ('failed', 'expired', 'rejected') and old.status is distinct from new.status then
+    update public.device_state set requested = null, last_error = left(coalesce(new.error_code, new.status), 80), updated_at = now()
+      where household_id = new.household_id and device_id = new.device_id and last_command_id = new.id and requested is not null;
+  end if;
+  return null;
+end $$;
+drop trigger if exists agir_command_finished on public.device_commands;
+create trigger agir_command_finished after update of status on public.device_commands
+  for each row execute function public.agir_command_finished();
+revoke all on function public.agir_device_state_order() from public, anon, authenticated;
+revoke all on function public.agir_command_finished() from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------------------------------
 -- 7. Grants. Supabase grants EXECUTE on new functions to anon/authenticated by default: revoke first.
 -- ---------------------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ChargeMode, HeatMode } from '../devices/types';
 import { isDimmable, roomById } from '../home/model';
 import { circadian, TONE_OPTIONS, TONES, toneOf } from '../home/tones';
-import { actionLabel, allPlacements, can, kameraNejText, isDemoDevice, paminnFonster, buttonBinding, placement, setDevice, useApp } from '../state/store';
+import { actionLabel, allPlacements, can, kameraNejText, isDemoDevice, lasVisning, paminnFonster, buttonBinding, placement, setDevice, tryckLas, useApp } from '../state/store';
 import { go } from '../router';
 import { clock, devicePower, fmtKw, fmtNum, fmtTemp, cheapestWindow } from '../state/derived';
 import { GlowSlider } from './GlowSlider';
@@ -208,9 +208,16 @@ export function DeviceSheet({ id, onClose }: { id: string; onClose: () => void }
   let action = '';
   let run = () => {};
   if (p.kind === 'lock') {
-    status = d.on ? `Låst${since ? ` sedan ${since}` : ''}. Agir låser igen två minuter efter att den låsts upp.` : s.autoLockAt ? `Olåst. Låses automatiskt ${clock(s.autoLockAt)}.` : 'Olåst.';
-    action = d.on ? 'Lås upp' : 'Lås';
-    run = () => set({ on: !d.on });
+    // Bara låset självt säger om dörren är låst: begärt, bekräftat och senast kända läge hålls isär.
+    const v = lasVisning(id, s);
+    status = v.lage === 'last' ? `Låst${since ? ` sedan ${since}` : ''}. Agir låser igen två minuter efter att den låsts upp.`
+      : v.lage === 'olast' ? (s.autoLockAt ? `Olåst. Låses automatiskt ${clock(s.autoLockAt)}.` : 'Olåst.')
+      : v.lage === 'laser' ? 'Låser… Väntar på att låset bekräftar.'
+      : v.lage === 'laserUpp' ? 'Låser upp… Väntar på att låset bekräftar.'
+      : v.lage === 'offline' ? `Ingen kontakt med låset just nu.${v.senast === null ? '' : ` Senast ${v.senast ? 'låst' : 'olåst'}.`}`
+      : `Läget är inte bekräftat av låset.${v.senast === null ? '' : ` Senast kända: ${v.senast ? 'låst' : 'olåst'}.`}`;
+    action = v.atgard;
+    run = () => tryckLas(id);
   } else if (p.kind === 'camera') {
     status = d.stream ? 'Ansluten via Home Assistant.' : d.on ? 'Livebilden visar kameran, eller en telefon i hushållet som används som kamera.' : 'Kameran är inte ansluten.';
     action = 'Öppna livebild';

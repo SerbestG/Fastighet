@@ -537,12 +537,15 @@ var alarm = "off";
 var real = (id) => id in MAP;
 var larmLage = () => "alarm" in MAP ? alarm : shared.alarm ?? "off";
 var jagKor = () => !shared.runner || shared.runner === "hub";
+var arLas = (id) => placement(id)?.kind === "lock" || (MAP[id] ?? "").startsWith("lock.");
 async function set(id, patch) {
   if (!real(id)) return false;
   try {
     await ha.setDevice(id, patch);
-    devices[id] = { ...devices[id], ...patch };
-    rapportera(id);
+    if (!arLas(id)) {
+      devices[id] = { ...devices[id], ...patch };
+      rapportera(id);
+    }
     return true;
   } catch (e) {
     log("Kunde inte styra", id, String(e));

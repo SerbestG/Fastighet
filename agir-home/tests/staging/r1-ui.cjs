@@ -50,7 +50,8 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
   let n0 = (await haCalls()).length;
   await door(o.p).click();
   const dlg = o.p.locator('[role=dialog]');
-  check('U2 tapping the door asks for confirmation before unlocking', await dlg.isVisible() && /Lås upp/.test(await dlg.innerText()), await dlg.count());
+  // The app first fetches the lock's latest confirmed state, then asks.
+  check('U2 tapping the door asks for confirmation before unlocking', await until(() => dlg.isVisible(), 5000) && /Lås upp/.test(await dlg.innerText()), await dlg.count());
   await o.p.screenshot({ path: `${SHOTS}/ui-unlock-confirm.png` });
   await dlg.locator('text=Avbryt').click();
   await sleep(5000);
@@ -61,10 +62,11 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
   check('U4 confirming unlocks the real door through server → hub → Home Assistant', !!unlocked, await haCalls());
   const st = await until(async () => { const { data } = await c.from('device_state').select('state,confirmed').eq('household_id', H1).eq('device_id', 'k1').maybeSingle(); return data?.confirmed && data.state?.on === false ? data : null; });
   check('U5 the door is confirmed unlocked in the cloud', !!st, st);
-  const lbl = await until(async () => { const l = await door(o.p).getAttribute('aria-label'); return /olåst|upplåst|Tryck för att låsa\b/.test(l) ? l : null; }, 10000);
+  // Exact match: the pending label "Ytterdörren låses upp. … Tryck för att låsa" must not pass as unlocked.
+  const lbl = await until(async () => { const l = await door(o.p).getAttribute('aria-label'); return /^Ytterdörren är olåst\./.test(l) ? l : null; }, 10000);
   check('U6 the app shows the door unlocked', !!lbl, await door(o.p).getAttribute('aria-label'));
   await door(o.p).click();
-  await sleep(500);
+  await sleep(1500);
   check('U7 locking needs no confirmation dialog', !(await dlg.isVisible()));
   const locked = await until(async () => (await haCalls()).slice(n0).find((x) => x.service === 'lock'));
   check('U8 locking reaches Home Assistant', !!locked);
@@ -86,7 +88,7 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
   n0 = (await haCalls()).length;
   const { count: c0 } = await c.from('device_commands').select('id', { count: 'exact', head: true }).eq('household_id', H1).eq('device_id', 'k1');
   if (await door(g.p).count()) {
-    await door(g.p).click(); await sleep(300);
+    await door(g.p).click(); await sleep(1500);
     if (await g.p.locator('[role=dialog]').isVisible()) await g.p.locator('[role=dialog] button.knapp-fylld').click();
   }
   await sleep(6000);

@@ -12,8 +12,8 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { AlarmMode, DeviceState } from '../devices/types';
 import {
-  aktuellKanal, applyRemoteDevice, getMe, getState, hubLever, isDemoDevice, runsHere, serverNej, setEnhetSink, setGrind,
-  setHistorikSink, setKommandoSink, utforGodkant, type Grind, type GrindSvar, type Kanal,
+  aktuellKanal, applyRemoteDevice, begaranKommando, getMe, getState, hubLever, isDemoDevice, runsHere, serverNej, setEnhetSink, setGrind,
+  setHistorikSink, setKommandoSink, slappBegaran, utforGodkant, type Grind, type GrindSvar, type Kanal, type MolnLage,
 } from '../state/store';
 import { CLIENT, sb } from './index';
 
@@ -24,6 +24,26 @@ const vantar = new Map<string, { st: DeviceState; t: number }>();
 let flushTimer: number | undefined;
 let historik: { device_id: string; on_: boolean | null; value: number | null }[] = [];
 let historikTimer: number | undefined;
+
+/** Raden i device_state med det som säger hur säkert läget är. */
+const KOLUMNER = 'device_id, state, client, confirmed, source, online, requested, requested_at, updated_at, last_command_id, last_error';
+type Rad = {
+  device_id: string; state: DeviceState; client?: string | null; confirmed?: boolean | null; source?: string | null; online?: boolean | null;
+  requested?: Partial<DeviceState> | null; requested_at?: string | null; updated_at?: string | null; last_command_id?: number | null; last_error?: string | null;
+};
+const ms = (t?: string | null) => (t ? Date.parse(t) || 0 : 0);
+/** Radens ålder: senaste av när läget skrevs och när något begärdes. En äldre rad får aldrig skriva över en nyare. */
+const meta = (r: Rad): MolnLage => ({
+  confirmed: !!r.confirmed, source: r.source ?? 'legacy', online: r.online ?? null, requested: r.requested ?? null,
+  requestedAt: ms(r.requested_at), version: Math.max(ms(r.updated_at), ms(r.requested_at)), lastError: r.last_error ?? null, lastCommandId: r.last_command_id ?? null,
+});
+const utanTid = (st: DeviceState) => JSON.stringify(st, (k, v) => (k === 'changedAt' ? undefined : v));
+/** Visa en rad från molnet. Riktiga enheter som telefonen ser själv har redan det färskaste läget – för dem bara metadata. */
+function visa(r: Rad, egen = false) {
+  const harLage = !!r.state && Object.keys(r.state).length > 0;
+  const nytt = harLage && !egen && isDemoDevice(r.device_id) ? r.state : null;
+  if (applyRemoteDevice(r.device_id, nytt, meta(r)) && harLage) skickat.set(r.device_id, utanTid(r.state));
+}
 
 /** Bara det som beskriver enheten – inte telefonens egna tidtagningar. */
 function rent(st: DeviceState) {
@@ -47,20 +67,19 @@ async function flush() {
 /** Hämtar hushållets läge för några enheter och visar det (för låtsasenheter och sådana telefonen inte når). */
 async function hamta(ids: string[]) {
   if (!hh) return;
-  const { data } = await sb.from('device_state').select('device_id, state').eq('household_id', hh).in('device_id', ids);
-  for (const r of (data ?? []) as { device_id: string; state: DeviceState }[]) {
-    skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
-    if (isDemoDevice(r.device_id) && Object.keys(r.state).length) applyRemoteDevice(r.device_id, r.state);
-  }
+  const { data } = await sb.from('device_state').select(KOLUMNER).eq('household_id', hh).in('device_id', ids);
+  // Svaret kan komma efter en nyare realtidsändring: visa() hoppar då över den äldre raden.
+  for (const r of (data ?? []) as Rad[]) visa(r);
 }
 
 /** En enhet ändrades i den här telefonen: skicka till hushållet (samlat, högst var 250:e ms per enhet). */
 function sink(id: string, st: DeviceState) {
   if (!hh) return;
-  // Riktiga enheter rapporteras bara av en vuxen eller ägaren, och inte alls när hubben kör (den är källan då).
-  if (id in getState().haMap && !isDemoDevice(id)) {
+  // Riktiga enheter rapporteras bara av telefonen som kör hushållet och själv ser enheten i Home Assistant (en vuxen
+  // eller ägaren), och inte alls när hubben kör – den är källan då. En telefon som inte når enheten rapporterar aldrig.
+  if (id in getState().haMap) {
     const roll = getMe()?.role;
-    if (hubLever() || (roll && roll !== 'agare' && roll !== 'vuxen')) return;
+    if (isDemoDevice(id) || !runsHere() || hubLever() || (roll && roll !== 'agare' && roll !== 'vuxen')) return;
   }
   const j = JSON.stringify(rent(st), (k, v) => (k === 'changedAt' ? undefined : v));
   if (skickat.get(id) === j) return;
@@ -87,7 +106,8 @@ function kommando(id: string, patch: Partial<DeviceState>) {
   void sb.rpc('command_device', { p_household: hh, p_device: id, p_patch: p, p_idempotency_key: nyckel(), p_channel: kanal, p_client: CLIENT })
     .then(({ data, error }) => {
       const s = svar(data as RpcSvar, error);
-      if (!s.ok) { serverNej(s); void hamta([id]); }
+      if (!s.ok) { slappBegaran(id); serverNej(s); void hamta([id]); return; }
+      begaranKommando(id, s.kommandoId);
     });
   return true;
 }
@@ -127,6 +147,7 @@ const grind: Grind = {
     });
     return svar(r.data as RpcSvar, r.error);
   },
+  uppdatera: hamta,
   klar(kommandoId, ok, fel) {
     if (!hh) return;
     void sb.rpc('complete_device_command', { p_household: hh, p_command_id: kommandoId, p_ok: ok, p_error: fel ?? null });
@@ -158,14 +179,12 @@ export async function startEnheter(household: string) {
   // Vänta tills telefonens egna enheter har startat, annars skriver de över det som kom från molnet.
   for (let i = 0; i < 100 && !getState().ready; i++) await new Promise((r) => setTimeout(r, 100));
   hh = household;
-  const { data } = await sb.from('device_state').select('device_id, state').eq('household_id', household);
+  const { data } = await sb.from('device_state').select(KOLUMNER).eq('household_id', household);
   const finns = new Set<string>();
-  for (const r of (data ?? []) as { device_id: string; state: DeviceState }[]) {
-    if (!Object.keys(r.state).length) continue; // bara begärt, inget läge från enheten än
-    finns.add(r.device_id);
-    skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
+  for (const r of (data ?? []) as Rad[]) {
+    if (r.state && Object.keys(r.state).length) finns.add(r.device_id); // annars bara begärt, inget läge från enheten än
     // Riktiga enheter som den här telefonen ser själv har det färskaste läget – resten tas från molnet.
-    if (isDemoDevice(r.device_id)) applyRemoteDevice(r.device_id, r.state);
+    visa(r);
   }
   const s = getState();
   for (const [id, st] of Object.entries(s.devices)) if (!finns.has(id) || !isDemoDevice(id)) sink(id, st);
@@ -175,11 +194,10 @@ export async function startEnheter(household: string) {
   setGrind(grind);
   kanal = sb.channel(`enheter-${household}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'device_state', filter: `household_id=eq.${household}` }, (p) => {
-      const r = p.new as { device_id?: string; state?: DeviceState; client?: string };
-      if (!r?.device_id || !r.state || !Object.keys(r.state).length || r.client === CLIENT) return;
-      skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
-      // En riktig enhet som telefonen själv ser uppdateras redan från Home Assistant.
-      if (isDemoDevice(r.device_id)) applyRemoteDevice(r.device_id, r.state);
+      const r = p.new as Rad;
+      if (!r?.device_id) return;
+      // Vår egen ändring som kommer tillbaka: bara metadata. En riktig enhet som telefonen själv ser uppdateras redan från Home Assistant.
+      visa(r, r.client === CLIENT);
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'device_commands', filter: `household_id=eq.${household}` }, (p) => void utfor(p.new as never))
     .subscribe();

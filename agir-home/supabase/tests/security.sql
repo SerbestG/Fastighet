@@ -481,6 +481,87 @@ begin
   perform t.ok('11.25 command flooding is rate limited', r->>'error' = 'RATE_LIMITED', r);
 end $$;
 
+-- =====================================================================================================
+-- 12. Lock state: ordering, duplicates, pending requests (release gate)
+--     A lock's confirmed state comes only from the device (hub). Delayed, duplicated or out-of-order reports never
+--     overwrite a newer state, and a request never looks like a state.
+-- =====================================================================================================
+do $$
+declare H uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; A uuid := '22222222-2222-2222-2222-222222222222';
+  N uuid := '77777777-7777-7777-7777-777777777777';
+  r jsonb; st record; t0 bigint := (extract(epoch from now()) * 1000)::bigint; c1 bigint; c2 bigint;
+begin
+  update public.household_state set data = data || jsonb_build_object('runner', 'hub', 'hubSeen', t0) where household_id = H;
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', true, 'value', 0, 'changedAt', t0 - 1000)))));
+  -- A delayed report from before (unlocked at t0 - 5000) arrives after the newer "locked" report.
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', false, 'value', 0, 'changedAt', t0 - 5000)))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.1 a delayed (older) hub report cannot overwrite a newer confirmed lock state', st.state->>'on' = 'true' and st.confirmed and st.source = 'hub', to_jsonb(st.state));
+  -- The same report twice (duplicate delivery) changes nothing.
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', true, 'value', 0, 'changedAt', t0 - 1000)))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.2 a duplicated hub report is harmless (same confirmed state)', st.state->>'on' = 'true' and (st.state->>'changedAt')::bigint = t0 - 1000, to_jsonb(st.state));
+  -- A command only sets the requested state; the confirmed state is untouched until the device reports.
+  r := t.cmd(A, H, 'k1', '{"on":false}', 'gate-unlock-1', 'app', (t.conf(A, H, 'k1', '{"on":false}')->>'confirmation_id')::uuid);
+  c1 := (r->>'command_id')::bigint;
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.3 an unlock request is recorded as requested, never as the lock state', r->>'status' = 'queued' and st.requested = '{"on":false}'::jsonb and st.state->>'on' = 'true' and st.confirmed, r);
+  -- An out-of-order report that happens to match the request must not clear it or change the state.
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', false, 'value', 0, 'changedAt', t0 - 9000)))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.4 a stale report matching the request neither unlocks the shown state nor clears the request', st.state->>'on' = 'true' and st.requested = '{"on":false}'::jsonb, to_jsonb(st));
+  -- The real (newer) device report confirms it and clears the request.
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', false, 'value', 0, 'changedAt', t0)))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.5 the newer device report confirms the unlock and clears the request', st.state->>'on' = 'false' and st.requested is null and st.confirmed, to_jsonb(st));
+  -- A lock command that the hub fails to execute: the request is cleared and the error recorded; state unchanged.
+  r := t.cmd(A, H, 'k1', '{"on":true}', 'gate-lock-fail', 'app');
+  c2 := (r->>'command_id')::bigint;
+  perform t.hub(format($q$select coalesce(jsonb_agg(id), '[]') from public.hub_claim_commands(%L, 'hub-1', 50)$q$, H));
+  perform t.hub(format($q$select to_jsonb(public.hub_ack_commands(%L, %L::jsonb))$q$, H, jsonb_build_array(jsonb_build_object('id', c2, 'ok', false, 'error', 'unavailable'))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.6 a failed lock command clears the request and keeps the last confirmed state (unlocked)', st.requested is null and st.last_error = 'unavailable' and st.state->>'on' = 'false' and st.last_command_id = c2, to_jsonb(st));
+  -- A command that expires before anyone executes it (hub offline): the request is cleared.
+  r := t.cmd(A, H, 'k1', '{"on":true}', 'gate-lock-expire', 'app');
+  update public.device_commands set expires_at = now() - interval '1 second' where id = (r->>'command_id')::bigint;
+  perform t.hub(format($q$select coalesce(jsonb_agg(id), '[]') from public.hub_claim_commands(%L, 'hub-1', 50)$q$, H));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.7 an expired command clears the request and records why', st.requested is null and st.last_error = 'expired'
+    and (select status from public.device_commands where id = (r->>'command_id')::bigint) = 'expired', to_jsonb(st));
+  -- Concurrent lock and unlock from two phones: both are queued in order; the state follows only device reports.
+  r := t.cmd(N, H, 'k1', '{"on":true}', 'gate-conc-lock', 'app');
+  perform t.ok('12.8 concurrent: lock from one phone is queued', r->>'status' = 'queued', r);
+  r := t.cmd(A, H, 'k1', '{"on":false}', 'gate-conc-unlock', 'app', (t.conf(A, H, 'k1', '{"on":false}')->>'confirmation_id')::uuid);
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.9 concurrent: the later unlock request (with confirmation) becomes the requested state, the lock state is untouched',
+    r->>'status' = 'queued' and st.requested = '{"on":false}'::jsonb and st.state->>'on' = 'false' and st.last_command_id = (r->>'command_id')::bigint, to_jsonb(st));
+  r := t.cmd(A, H, 'k1', '{"on":false}', 'gate-conc-unlock-noconf', 'app');
+  perform t.ok('12.10 concurrent: an unlock without confirmation is still refused', r->>'error' = 'CONFIRMATION_REQUIRED', r);
+  -- A non-runner phone cannot report the lock while the hub is active, whatever it claims.
+  r := t.u(A, format($q$select public.report_device_state(%L, '[{"device_id":"k1","state":{"on":true,"changedAt":%s}}]'::jsonb, 'phone')$q$, H, t0 + 60000));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.11 a phone cannot report the lock state while the hub runs (not_trusted)', r->'rejected'->0->>'reason' = 'not_trusted' and st.state->>'on' = 'false', r);
+  -- Without a hub the runner phone reports (unconfirmed); an older phone report cannot overwrite a newer hub state.
+  update public.household_state set data = data - 'runner' - 'hubSeen' where household_id = H;
+  r := t.u(A, format($q$select public.report_device_state(%L, '[{"device_id":"k1","state":{"on":true,"changedAt":%s}}]'::jsonb, 'phone')$q$, H, t0 - 20000));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.12 an older phone report cannot overwrite a newer confirmed hub state', (r->>'accepted')::int = 1 and st.state->>'on' = 'false' and st.confirmed and st.source = 'hub', to_jsonb(st));
+  r := t.u(A, format($q$select public.report_device_state(%L, '[{"device_id":"k1","state":{"on":true,"changedAt":%s}}]'::jsonb, 'phone')$q$, H, t0 + 1000));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.13 a newer runner-phone report is shown as last known, never as confirmed', st.state->>'on' = 'true' and not st.confirmed and st.source = 'client', to_jsonb(st));
+  -- A stored time far in the future (clock error) cannot block real reports forever.
+  update public.device_state set state = jsonb_build_object('on', false, 'changedAt', t0 + 86400000), source = 'hub' where household_id = H and device_id = 'k1';
+  perform t.hub(format($q$select to_jsonb(public.hub_report_states(%L, %L::jsonb))$q$, H,
+    jsonb_build_array(jsonb_build_object('device_id', 'k1', 'state', jsonb_build_object('on', true, 'value', 0, 'changedAt', t0 + 2000)))));
+  select * into st from public.device_state where household_id = H and device_id = 'k1';
+  perform t.ok('12.14 a future-dated stored state does not block a real hub report', st.state->>'on' = 'true' and st.confirmed, to_jsonb(st));
+end $$;
+
 -- ---------------------------------------------------------------------------------------------------
 -- Report
 -- ---------------------------------------------------------------------------------------------------

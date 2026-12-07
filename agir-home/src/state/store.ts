@@ -110,7 +110,20 @@ export interface AppState {
   customScenes: Scene[];
   /** Visningsläge för 3D-huset – delas av alla skärmar. */
   view: { floor: FloorId; mode: '2d' | '3d'; rz: number; rx: number; zoom: number };
+  /** Molnets bild av riktiga enheter (bekräftat läge, begärt läge, varifrån). Sparas inte. */
+  moln: Record<string, MolnLage>;
+  /** Lås som den här telefonen bett om att låsa/låsa upp och väntar svar från låset på. Sparas inte. */
+  begart: Record<string, { on: boolean; at: number; kommandoId?: number }>;
 }
+
+/**
+ * Hushållets bild av en riktig enhet (device_state i molnet).
+ *   confirmed  läget kommer från Agir Hub, som ser enheten i Home Assistant
+ *   source     'hub' | 'client' (telefonen som kör hushållet) | 'simulated' | 'legacy'
+ *   requested  det senast godkända kommandot, tills enheten bekräftat det
+ *   version    radens ålder (ms): en äldre rad som kommer fram sent får aldrig skriva över en nyare
+ */
+export interface MolnLage { confirmed: boolean; source: string; online: boolean | null; requested: Partial<DeviceState> | null; requestedAt: number; version: number; lastError: string | null; lastCommandId: number | null }
 
 const APP_KEY = 'agir.app.v2';
 
@@ -165,6 +178,8 @@ const DEFAULT: AppState = {
   update: 'ny',
   customScenes: [],
   view: { floor: 'e', mode: '3d', rz: -38, rx: 56, zoom: 0.8 },
+  moln: {},
+  begart: {},
 };
 
 const PERSISTED: (keyof AppState)[] = ['scene', 'lightScene', 'extra', 'events', 'automations', 'members', 'perms', 'onboarded', 'ownerName', 'wake', 'comfort', 'dismissed', 'notify', 'update', 'view', 'customScenes', 'snooze', 'timers', 'autoLockAt', 'local', 'place', 'region', 'schedules', 'buttons', 'tema', 'simulera', 'runner', 'runnerName', 'runnerRiktig', 'runnerSeen', 'hubSeen', 'hem', 'autoNarvaro', 'husLage', 'haMap', 'ecoSank'];
@@ -264,6 +279,104 @@ export function valjKorare() {
 }
 /** Låtsasenhet (demo) – visas så i appen och styr inget riktigt. */
 export const isDemoDevice = (id: string) => adapter.isDemo?.(id) ?? false;
+
+/* ---------- låset: bara låset självt (via Agir Hub eller Home Assistant) avgör om dörren är låst ----------
+ * Ett riktigt lås visas aldrig som låst eller olåst för att någon bett om det. Begärt läge, bekräftat läge och
+ * senast kända läge hålls isär, och när läget är osäkert säger appen det (låser…, okänt, ingen kontakt).
+ * Ett tryck på dörren låser upp bara när låset bevisligen är låst – i alla andra lägen låser det. */
+
+/** Ett lås (eller en enhet kopplad till ett lås i Home Assistant). */
+const arLas = (id: string, s: AppState = state) => placement(id, s)?.kind === 'lock' || (s.haMap[id] ?? '').startsWith('lock.');
+/** Ett riktigt lås (kopplat till Home Assistant). */
+export const riktigtLas = (id: string, s: AppState = state) => id in s.haMap && arLas(id, s);
+/** Riktig enhet i hushållet som den här telefonen inte når själv: läget kommer bara från molnet (hubben eller telefonen som kör). */
+export const fjarrEnhet = (id: string, s: AppState = state) => !!grind && id in s.haMap && (adapter.isDemo?.(id) ?? true);
+/** Så länge väntar appen på att låset bekräftar innan den visar det senast bekräftade läget igen. */
+const VANTA_MS = 90000;
+export type LasLage = 'last' | 'olast' | 'laser' | 'laserUpp' | 'okant' | 'offline';
+/** Når någon låset just nu? Annars är läget som visas bara det senast kända. */
+function utomRackhall(id: string, s: AppState) {
+  if (!fjarrEnhet(id, s)) return !s.online;
+  if (s.moln[id]?.online === false) return true;
+  const r = s.runner;
+  if (!r || r === PHONE_ID) return true; // ingen som når låset kör hushållet
+  if (r === 'hub') return !hubLever(s);
+  return Date.now() - s.runnerSeen > 10 * 60000;
+}
+/** Låsets läge som det ska visas: aldrig gissat. senast = senast kända läge (true = låst), null om inget är känt. */
+export function lasLage(id: string, s: AppState = state): { lage: LasLage; senast: boolean | null } {
+  const d = s.devices[id];
+  const senast = typeof d?.on === 'boolean' ? d.on : null;
+  if (senast === null) return { lage: 'okant', senast };
+  if (!riktigtLas(id, s)) return { lage: senast ? 'last' : 'olast', senast };
+  const fjarr = fjarrEnhet(id, s);
+  const m = fjarr ? s.moln[id] : undefined;
+  if (fjarr && !m) return { lage: 'okant', senast };
+  if (utomRackhall(id, s)) return { lage: 'offline', senast };
+  const nu = Date.now(), b = s.begart[id];
+  const vill = b && nu - b.at < VANTA_MS ? b.on
+    : typeof m?.requested?.on === 'boolean' && nu - m.requestedAt < VANTA_MS ? m.requested.on : undefined;
+  if (vill !== undefined && vill !== senast) return { lage: vill ? 'laser' : 'laserUpp', senast };
+  // Inte från låset (hubben) och inte från telefonen som kör hushållet: bara senast kända, inte bekräftat.
+  if (m && !m.confirmed && m.source !== 'client') return { lage: 'okant', senast };
+  return { lage: senast ? 'last' : 'olast', senast };
+}
+const LAS_STATUS: Record<LasLage, string> = { last: 'Låst', olast: 'Olåst', laser: 'Låser…', laserUpp: 'Låser upp…', okant: 'Okänt läge', offline: 'Ingen kontakt' };
+/** Text och knappläge för dörren, från det auktoritativa läget. */
+export function lasVisning(id: string, s: AppState = state) {
+  const { lage, senast } = lasLage(id, s);
+  const tidigare = senast === null ? '' : ` (senast ${senast ? 'låst' : 'olåst'})`;
+  const etikett = lage === 'last' ? 'Ytterdörren är låst. Tryck för att låsa upp'
+    : lage === 'olast' ? 'Ytterdörren är olåst. Tryck för att låsa'
+    : lage === 'laser' ? 'Ytterdörren låses. Väntar på att låset bekräftar'
+    : lage === 'laserUpp' ? 'Ytterdörren låses upp. Väntar på att låset bekräftar. Tryck för att låsa'
+    : lage === 'offline' ? `Ingen kontakt med ytterdörren${tidigare}. Tryck för att låsa`
+    : 'Ytterdörrens läge är inte bekräftat. Tryck för att låsa';
+  const atgard = lage === 'last' ? 'Lås upp' : lage === 'laser' ? 'Låser…' : 'Lås';
+  return { lage, senast, status: LAS_STATUS[lage], etikett, atgard, last: lage === 'last', varn: lage !== 'last' && lage !== 'laser' };
+}
+/** Ett tryck på dörren: lås upp bara om låset bevisligen är låst – annars lås (det är alltid säkert). */
+export function tryckLas(id: string) {
+  const { lage } = lasLage(id);
+  if (lage === 'last') { setDevice(id, { on: false }); return; }
+  if (lage === 'laser') { toast('Dörren håller på att låsas.'); return; }
+  setDevice(id, { on: true });
+}
+const LAS_NEJ: Partial<Record<LasLage, string>> = {
+  olast: 'Ytterdörren är redan olåst.',
+  laserUpp: 'Ytterdörren håller redan på att låsas upp.',
+  laser: 'Ytterdörren håller på att låsas. Vänta tills låset har svarat.',
+  okant: 'Låsets läge är inte bekräftat just nu. Försök igen om en stund.',
+  offline: 'Ingen kontakt med låset just nu. Försök igen när Agir Hub är igång.',
+};
+const begarTimers = new Map<string, number>();
+/** Ett lås har ombetts att låsa (on) eller låsa upp: visa att appen väntar, tills låset självt rapporterat. */
+function begar(id: string, on: boolean) {
+  if (state.devices[id]?.on === on) { slappBegaran(id); return; }
+  const at = Date.now();
+  set((s) => ({ begart: { ...s.begart, [id]: { on, at } } }));
+  window.clearTimeout(begarTimers.get(id));
+  begarTimers.set(id, window.setTimeout(() => {
+    if (state.begart[id]?.at !== at) return;
+    slappBegaran(id);
+    if (state.devices[id]?.on !== on) toast(`${placement(id)?.name ?? 'Låset'} har inte bekräftat. Det som visas är det senast bekräftade läget.`);
+  }, VANTA_MS));
+}
+/** Servern tog emot kommandot: kom ihåg vilket, så att ett misslyckande kan visas direkt. */
+export function begaranKommando(id: string, kommandoId?: number) {
+  if (kommandoId && state.begart[id]) set((s) => ({ begart: { ...s.begart, [id]: { ...s.begart[id], kommandoId } } }));
+}
+/** Väntar inte längre (låset svarade, kommandot nekades eller misslyckades). */
+export function slappBegaran(id: string) {
+  window.clearTimeout(begarTimers.get(id));
+  begarTimers.delete(id);
+  if (id in state.begart) set((s) => { const b = { ...s.begart }; delete b[id]; return { begart: b }; });
+}
+/** Har låset nu rapporterat det som begärdes? */
+function stamBegaran(id: string) {
+  const b = state.begart[id];
+  if (b && state.devices[id]?.on === b.on) slappBegaran(id);
+}
 /* ---------- behörigheter (från household_members.perms i molnet) ---------- */
 
 type Perms = Partial<Record<PermKey, boolean>>;
@@ -295,6 +408,8 @@ export interface Grind {
   kritiskt(id: string, patch: Partial<DeviceState>, kanal: Kanal, lokalt: boolean): Promise<GrindSvar>;
   larm(mode: AlarmMode, kanal: Kanal, bekrafta: boolean): Promise<GrindSvar>;
   klar(kommandoId: number, ok: boolean, fel?: string): void;
+  /** Hämtar hushållets senaste läge för några enheter (det auktoritativa, före en bekräftelse). */
+  uppdatera(ids: string[]): Promise<void>;
 }
 let grind: Grind | null = null;
 /** Molnet kopplar in servern när telefonen är med i ett hushåll. */
@@ -342,15 +457,28 @@ export function utforGodkant(id: string, patch: Partial<DeviceState>, kommandoId
 }
 async function kritiskEnhet(id: string, patch: Partial<DeviceState>, k: Kanal, bekraftad: boolean) {
   const namn = placement(id)?.name ?? 'dörren';
+  // Ett riktigt lås låses bara upp om det bevisligen är låst nu – det senaste läget hämtas före och efter frågan,
+  // så att ett gammalt eller gissat läge aldrig leder till en upplåsning man inte menade.
+  const lastNu = async () => {
+    if (!riktigtLas(id)) return true;
+    if (fjarrEnhet(id)) await grind?.uppdatera([id]);
+    const { lage } = lasLage(id);
+    if (lage === 'last') return true;
+    toast(LAS_NEJ[lage] ?? 'Det gick inte. Försök igen.');
+    return false;
+  };
+  if (!(await lastNu())) return;
   // Väggen, röst och automationer får aldrig – servern säger nej och vi säger varför, utan att fråga först.
   const fragas = !bekraftad && (k === 'app' || k === 'ai');
   if (fragas && !(await fraga(`Lås upp ${namn.toLowerCase()}?`, 'Dörren låses automatiskt igen om två minuter.', 'Lås upp'))) return;
+  if (fragas && !(await lastNu())) return;
   // Når den här telefonen låset själv (Home Assistant) utför den det; annars gör hubben eller telefonen som kör det.
   const lokalt = !(adapter.isDemo?.(id) ?? true) || !(id in state.haMap);
   const r = await grind!.kritiskt(id, patch, k, lokalt);
   if (!r.ok) { serverNej(r); return; }
   godkant = { lokal: lokalt && r.utforHar !== false, kommandoId: r.utforHar ? r.kommandoId : undefined };
   try { setDevice(id, patch, k !== 'app'); } finally { godkant = null; }
+  begaranKommando(id, r.kommandoId);
 }
 async function larmViaServer(mode: AlarmMode, log: boolean, k: Kanal, bekraftad: boolean) {
   const avlarma = mode === 'off' && state.alarm !== 'off';
@@ -403,6 +531,7 @@ export async function boot() {
       const before = state.devices[e.id];
       // Timern finns bara i appen – behåll den när enheten skickar sitt nya läge.
       set((s) => ({ devices: { ...s.devices, [e.id]: { ...e.state, ...s.local[e.id], ...(s.timers[e.id] ? { timerUntil: s.timers[e.id] } : {}) } } }));
+      stamBegaran(e.id);
       // Ändrad vid enheten (strömbrytare, Home Assistant): visa en kort puls.
       if (e.source === 'device' && before && (before.on !== e.state.on || before.value !== e.state.value)) pulsa(e.id);
       // Riktiga enheter rapporterar alla telefoner som ser dem; låtsasenheternas egna händelser bara den som kör.
@@ -487,8 +616,27 @@ export const setKommandoSink = (f: typeof kommandoSink) => { kommandoSink = f; }
 /** Det medlemmen själv gör med enheterna – underlag för att Agir ska lära sig vanor. */
 export const setHistorikSink = (f: typeof historikSink) => { historikSink = f; };
 let tarEmot = false;
-/** En annan telefon (eller hubben) ändrade en enhet: visa det här, utan att skicka tillbaka det. */
-export function applyRemoteDevice(id: string, st: DeviceState) {
+/**
+ * En annan telefon (eller hubben) ändrade en enhet: visa det här, utan att skicka tillbaka det.
+ * meta: molnets rad. En rad som är äldre än den appen redan visar (försenad, dubblerad eller i fel ordning) ignoreras.
+ * st = null: bara metadata (t.ex. ett nytt begärt läge), inget nytt läge från enheten. Returnerar false om raden var för gammal.
+ */
+export function applyRemoteDevice(id: string, st: DeviceState | null, meta?: MolnLage) {
+  if (meta) {
+    const cur = state.moln[id];
+    if (cur && meta.version < cur.version) return false;
+    set((s) => ({ moln: { ...s.moln, [id]: meta } }));
+    // Kommandot vi väntar på misslyckades, nekades eller hann gå ut: sluta vänta och säg det.
+    const b = state.begart[id];
+    if (b?.kommandoId && meta.lastCommandId === b.kommandoId && !meta.requested && meta.lastError) {
+      slappBegaran(id);
+      toast(`${placement(id)?.name ?? 'Enheten'} gjorde inte det du bad om. Försök igen.`);
+    } else if (b?.kommandoId && meta.lastCommandId && meta.lastCommandId > b.kommandoId) {
+      // Någon (en annan telefon, Agir) har bett om något nyare: det är det som gäller nu, inte vår äldre begäran.
+      slappBegaran(id);
+    }
+  }
+  if (!st || !Object.keys(st).length) return true;
   tarEmot = true;
   try {
     const fore = state.devices[id];
@@ -497,6 +645,8 @@ export function applyRemoteDevice(id: string, st: DeviceState) {
     // Låtsasenheter i den här telefonen får samma läge, så att de inte glider isär.
     if (adapter.isDemo?.(id)) adapter.applyQuiet?.(id, state.devices[id]);
   } finally { tarEmot = false; }
+  stamBegaran(id);
+  return true;
 }
 /** Markerar att enheten ändrades någon annanstans; markeringen försvinner av sig själv efter några sekunder. */
 function pulsa(id: string) {
@@ -507,12 +657,24 @@ function pulsa(id: string) {
 const tillMolnet = (id: string, kalla: Kalla) => { if (!tarEmot && state.devices[id]) enhetSink?.(id, state.devices[id], kalla); };
 
 function optimistic(patches: Record<string, Partial<DeviceState>>) {
+  const vanta: [string, boolean][] = [];
   set((s) => {
     const devices = { ...s.devices };
-    for (const [id, p] of Object.entries(patches)) if (devices[id]) devices[id] = { ...devices[id], ...p, changedAt: Date.now() };
+    for (const [id, p0] of Object.entries(patches)) {
+      let p = p0;
+      // Ett riktigt lås visas aldrig som låst eller olåst förrän låset självt har sagt det: appen visar att den väntar.
+      if (riktigtLas(id, s) && typeof p.on === 'boolean') {
+        vanta.push([id, p.on]);
+        const { on: _o, ...rest } = p;
+        void _o;
+        p = rest;
+      }
+      if (devices[id] && Object.keys(p).length) devices[id] = { ...devices[id], ...p, changedAt: Date.now() };
+    }
     return { devices };
   });
-  for (const id of Object.keys(patches)) tillMolnet(id, 'app');
+  for (const id of Object.keys(patches)) if (!vanta.some(([v]) => v === id)) tillMolnet(id, 'app');
+  for (const [id, on] of vanta) begar(id, on);
 }
 
 let autoLock: number | undefined;
@@ -548,6 +710,8 @@ function scheduleAutoLock(id: string, at: number) {
   if (state.autoLockAt !== at) set({ autoLockAt: at });
   autoLock = window.setTimeout(() => {
     set({ autoLockAt: null });
+    // Ett lås som den här telefonen inte når låses igen av hubben eller telefonen som kör – inte härifrån.
+    if (fjarrEnhet(id)) return;
     if (state.devices[id] && !state.devices[id].on) {
       optimistic({ [id]: { on: true } });
       send(id, { on: true });
@@ -571,6 +735,7 @@ function send(id: string, patch: Partial<DeviceState>, prev?: DeviceState) {
     if (!g.lokal) return;
     adapter.setDevice(id, patch).then(() => { if (g.kommandoId) grind?.klar(g.kommandoId, true); }).catch(() => {
       if (g.kommandoId) grind?.klar(g.kommandoId, false, 'unavailable');
+      slappBegaran(id);
       if (prev) set((s) => ({ devices: { ...s.devices, [id]: prev } }));
       toast(`${placement(id)?.name ?? 'Enheten'} svarar inte. Försök igen om en stund.`);
     });
@@ -579,6 +744,7 @@ function send(id: string, patch: Partial<DeviceState>, prev?: DeviceState) {
   // Riktig enhet i hushållet som den här telefonen inte når: Agir Hub eller telefonen med Home Assistant utför det.
   if (kommandoSink?.(id, patch)) return;
   adapter.setDevice(id, patch).catch(() => {
+    slappBegaran(id);
     if (prev) set((s) => ({ devices: { ...s.devices, [id]: prev } }));
     toast(`${placement(id)?.name ?? 'Enheten'} svarar inte. Försök igen om en stund.`);
   });
@@ -697,7 +863,10 @@ export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = fals
     if (patch.mode !== undefined) keep.mode = patch.mode;
     set((s) => ({ local: { ...s.local, [id]: { ...s.local[id], ...keep } } }));
   }
-  if (p?.kind === 'lock' && patch.on !== undefined) {
+  if (p?.kind === 'lock' && patch.on !== undefined && fjarrEnhet(id)) {
+    // Hubben (eller telefonen som kör) loggar när låset faktiskt ändrats och låser igen efter två minuter.
+    if (!patch.on) trigger('door');
+  } else if (p?.kind === 'lock' && patch.on !== undefined) {
     logEvent('sak', patch.on ? 'Ytterdörren låstes' : 'Ytterdörren låstes upp', 'Från appen.');
     if (!patch.on) trigger('door');
     // Agir låser igen efter två minuter, som appen lovar – även om appen startas om.

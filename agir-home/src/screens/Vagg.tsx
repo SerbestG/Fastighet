@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo';
 import { Icon } from '../components/Icon';
 import { ROOMS, isLightLike } from '../home/model';
 import { go } from '../router';
-import { allPlacements, applyScene, homeScenes, sceneById, setAlarm, setDevice, setMany, setVaggLage, useApp } from '../state/store';
+import { allPlacements, applyScene, homeScenes, lasVisning, sceneById, setAlarm, setMany, setVaggLage, tryckLas, useApp } from '../state/store';
 import { effektDelad, fmtKw, fmtNum, fmtTemp, indoorTemp, priceNow } from '../state/derived';
 import { RumsRuta, SnabbRuta } from './Hem';
 
@@ -39,7 +39,7 @@ export function Vagg() {
 
   const P = allPlacements(s);
   const lock = P.find((p) => p.kind === 'lock');
-  const locked = lock ? !!s.devices[lock.id]?.on : true;
+  const dorr = lock ? lasVisning(lock.id, s) : null;
   const tanda = P.filter((p) => isLightLike(p) && s.devices[p.id]?.on);
   const larmat = s.alarm !== 'off';
   const kw = effektDelad(s);
@@ -63,8 +63,8 @@ export function Vagg() {
           <div><dt>Elpris</dt><dd>{fmtNum(priceNow(), 2)} kr</dd></div>
         </dl>
         <div className="snabbrutor vagg-snabb">
-          {lock && <SnabbRuta ikon={locked ? 'lock' : 'unlock'} namn="Ytterdörr" status={locked ? 'Låst' : 'Olåst'} pa={locked} varn={!locked}
-            label={locked ? 'Ytterdörren är låst. Tryck för att låsa upp' : 'Ytterdörren är olåst. Tryck för att låsa'} onClick={() => setDevice(lock.id, { on: !locked })} />}
+          {lock && dorr && <SnabbRuta ikon={dorr.last ? 'lock' : 'unlock'} namn="Ytterdörr" status={dorr.status} pa={dorr.last} varn={dorr.varn}
+            label={dorr.etikett} onClick={() => tryckLas(lock.id)} />}
           <SnabbRuta ikon="shield" namn="Larm" status={s.alarm === 'off' ? 'Av' : s.alarm === 'perimeter' ? 'Skalskydd' : 'På'} pa={larmat}
             label={larmat ? 'Larmet är på. Tryck för att stänga av' : 'Larmet är av. Tryck för att larma'} onClick={() => setAlarm(larmat ? 'off' : 'full')} />
           <SnabbRuta ikon="light" namn="Ljus" status={tanda.length ? `${tanda.length} tända` : 'Allt släckt'} pa={tanda.length > 0}
