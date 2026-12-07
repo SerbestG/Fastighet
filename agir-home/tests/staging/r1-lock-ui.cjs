@@ -62,7 +62,15 @@ async function setDoor(locked, phones) {
   for (const o of phones) await until(async () => (locked ? LOCKED : UNLOCKED).test(await label(o)), 15000);
 }
 
-function stopHub() { const pid = Number(fs.readFileSync(process.env.HUB_PIDFILE, 'utf8')); try { process.kill(pid, 'SIGTERM'); } catch { /* already stopped */ } }
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** Stop the hub and make sure it is really gone (a wrong pid would leave it running and make LK22–LK24 meaningless). */
+async function stopHub() {
+  const pid = Number(fs.readFileSync(process.env.HUB_PIDFILE, 'utf8'));
+  if (!alive(pid)) throw new Error(`stopHub: no hub process with pid ${pid}`);
+  process.kill(pid, 'SIGTERM');
+  for (let i = 0; i < 20 && alive(pid); i++) await sleep(250);
+  if (alive(pid)) throw new Error(`stopHub: hub ${pid} did not stop`);
+}
 function startHub() {
   const out = fs.openSync(`${process.env.HUB_DIR}/hub-lockui.log`, 'a');
   const h = spawn('node', ['agir-hub.mjs'], { cwd: process.env.HUB_DIR, env: process.env, detached: true, stdio: ['ignore', out, out] });
@@ -171,7 +179,7 @@ function startHub() {
     check('LK21 neither phone ever shows the stale "locked" state; a duplicate report changes nothing', !seenStale.some((l) => LOCKED.test(l)) && seenStale.every((l) => UNLOCKED.test(l)), [...new Set(seenStale)]);
 
     // ---- Hub offline ------------------------------------------------------------------------------------------
-    stopHub();
+    await stopHub();
     const off = await until(async () => OFFLINE.test(await label(O)) && OFFLINE.test(await label(A)), 20000);
     check('LK22 with the hub offline both phones say "Ingen kontakt" instead of a state', off, { O: await label(O), A: await label(A) });
     n0 = (await haCalls()).length;
