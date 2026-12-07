@@ -21,6 +21,8 @@ async function db() {
 }
 async function openApp(browser, email) {
   const ctx = await browser.newContext({ viewport: { width: 420, height: 900 } });
+  // Every toast the app shows is recorded, so a missing dialog can be explained.
+  await ctx.addInitScript(() => { window.__toasts = []; new MutationObserver(() => { for (const t of document.querySelectorAll('.toast')) { const x = t.textContent; if (window.__toasts[window.__toasts.length - 1] !== x) window.__toasts.push(x); } }).observe(document, { subtree: true, childList: true, characterData: true }); });
   const p = await ctx.newPage();
   const hosts = new Set(); p.on('request', (r) => { try { hosts.add(new URL(r.url()).host); } catch { /* */ } });
   await p.goto(`${APP}/`);
@@ -38,7 +40,12 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
 (async () => {
   const c = await db();
   const browser = await chromium.launch();
-  // Start state: door locked, alarm fully armed.
+  // Start state: door locked (confirmed by the lock through the hub), alarm fully armed.
+  const k1Last = async () => { const { data } = await c.from('device_state').select('state,confirmed,requested').eq('household_id', H1).eq('device_id', 'k1').maybeSingle(); return data?.confirmed && data.state?.on === true && !data.requested; };
+  if (!(await k1Last())) {
+    await c.rpc('command_device', { p_household: H1, p_device: 'k1', p_patch: { on: true }, p_idempotency_key: null, p_channel: 'app', p_confirmation: null, p_client: 'ui-test' });
+    if (!(await until(k1Last, 30000))) throw new Error('setup: the door could not be locked through the hub (is the staging hub running?)');
+  }
   await c.rpc('set_alarm_mode', { p_household: H1, p_mode: 'full', p_idempotency_key: null, p_channel: 'app', p_confirmation: null, p_client: 'ui-test' });
 
   // ---- Owner --------------------------------------------------------------------------------------------
@@ -51,9 +58,12 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
   await door(o.p).click();
   const dlg = o.p.locator('[role=dialog]');
   // The app first fetches the lock's latest confirmed state, then asks.
-  check('U2 tapping the door asks for confirmation before unlocking', await until(() => dlg.isVisible(), 5000) && /Lås upp/.test(await dlg.innerText()), await dlg.count());
+  const u2 = await until(() => dlg.isVisible(), 5000);
+  check('U2 tapping the door asks for confirmation before unlocking', u2 && /Lås upp/.test(await dlg.innerText()),
+    { toasts: await o.p.evaluate(() => window.__toasts), label: await door(o.p).getAttribute('aria-label') });
+  if (!u2) await o.p.screenshot({ path: `${SHOTS}/ui-u2-fail-${Date.now()}.png` });
   await o.p.screenshot({ path: `${SHOTS}/ui-unlock-confirm.png` });
-  await dlg.locator('text=Avbryt').click();
+  if (u2) await dlg.locator('text=Avbryt').click();
   await sleep(5000);
   check('U3 cancelling sends nothing to the house', (await haCalls()).length === n0);
   await door(o.p).click();

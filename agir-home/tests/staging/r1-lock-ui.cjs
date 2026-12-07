@@ -161,8 +161,10 @@ function startHub() {
     await until(async () => UNLOCKED.test(await label(O)) && UNLOCKED.test(await label(A)), 15000);
     const now = await k1();
     const hubPost = (rows) => fetch(`${process.env.AGIR_CLOUD}/agir-hub`, { method: 'POST', headers: { 'x-agir-hub': HUB_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'states', rows }) }).then((r) => r.json());
-    await hubPost([{ device_id: 'k1', state: { on: true, value: 0, changedAt: now.state.changedAt - 60000 } }]); // delayed, older
-    await hubPost([{ device_id: 'k1', state: now.state }]); // duplicate of the current one
+    // Both reports must really reach the server (as the hub), otherwise LK20/LK21 would pass without testing anything.
+    const stale = await hubPost([{ device_id: 'k1', state: { on: true, value: 0, changedAt: now.state.changedAt - 60000 } }]); // delayed, older
+    const dup = await hubPost([{ device_id: 'k1', state: now.state }]); // duplicate of the current one
+    if (!stale?.ok || !dup?.ok) throw new Error(`stale/duplicate hub reports were not accepted by the server: ${JSON.stringify({ stale, dup })}`);
     const seenStale = [...await watch(() => label(O), 3000), ...await watch(() => label(A), 1000)];
     const ks = await k1();
     check('LK20 a delayed (older) "locked" report does not change the cloud state', ks.state?.on === false && ks.state.changedAt === now.state.changedAt, ks);
