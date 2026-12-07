@@ -247,6 +247,15 @@ let channel: RealtimeChannel | null = null;
 let dirty = false;
 /** När den osynkade ändringen gjordes (ms). Används för att avgöra vem som vinner mot molnet. */
 let dirtyAt = 0;
+/** Hushållet som telefonens senaste synk gällde. Bara ändringar gjorda efter en synk med SAMMA hushåll får vinna mot molnet. */
+const SYNK_HH = 'agir.synk.hh';
+function harSynkatMed(hh: string) {
+  try {
+    const v = localStorage.getItem(SYNK_HH);
+    // Äldre installationer (före R1) har synkat men saknar nyckeln: de räknas som samma hushåll en gång.
+    return v ? v === hh : !!localStorage.getItem('agir.synk.v1');
+  } catch { return false; }
+}
 let live = false;
 let lastShared = '';
 let lastPhotos: Record<string, string> = {};
@@ -267,7 +276,7 @@ function applyRemote(data: Record<string, unknown>) {
   if (patch.alarm && patch.alarm !== prevAlarm) syncAlarmToDevices(patch.alarm);
   lastShared = sharedJson(getState());
   lastOwn = ownJson(getState());
-  try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ }
+  try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); if (cs.household) localStorage.setItem(SYNK_HH, cs.household.id); } catch { /* fullt */ }
 }
 
 function applyPhotos(rows: { room: string; data: string }[], replace: boolean) {
@@ -285,7 +294,7 @@ async function pushShared() {
   const s = getState();
   const data = Object.fromEntries(SHARED.map((k) => [k, s[k]]));
   const { error } = await sb.from('household_state').upsert({ household_id: cs.household.id, data, updated_at: new Date().toISOString(), updated_by: cs.user?.id, client_id: CLIENT });
-  if (!error) { lastShared = sharedJson(s); lastOwn = ownJson(s); try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); } catch { /* fullt */ } setC({ synced: Date.now() }); }
+  if (!error) { lastShared = sharedJson(s); lastOwn = ownJson(s); try { localStorage.setItem('agir.synk.v1', lastShared); localStorage.setItem('agir.synk.egen', lastOwn); localStorage.setItem('agir.synk.at', String(Date.now())); localStorage.setItem(SYNK_HH, cs.household.id); } catch { /* fullt */ } setC({ synced: Date.now() }); }
 }
 
 /** Skickar upp väntande ändringar direkt (t.ex. innan appen startas om). */
@@ -320,11 +329,15 @@ async function startSync(seed: boolean) {
   const remote = (st?.data ?? {}) as Record<string, unknown>;
   const remoteAt = st?.updated_at ? Date.parse(st.updated_at) : 0;
   // Den senaste ändringen vinner: telefonens (gjord medan appen startade eller offline) eller hushållets i molnet.
-  if (seed || !Object.keys(remote).length || (dirty && dirtyAt > remoteAt)) {
-    // Telefonens egna ändringar vinner, men larmläget och vem som kör automationerna tas alltid från hushållet.
+  // En telefon som aldrig synkat med det här hushållet (ny installation, välkomstguiden gjord före inloggningen, ett annat
+  // hushåll) tar ALLTID hushållets inställningar – annars skulle dess standardvärden skriva över hushållets enhetskarta,
+  // automationer och plats.
+  if (seed || !Object.keys(remote).length || (dirty && dirtyAt > remoteAt && harSynkatMed(hh))) {
+    // Telefonens egna ändringar vinner, men larmläget, vem som kör automationerna och kopplingen till Home Assistant tas
+    // alltid från hushållet (telefonens egna HA-kopplingar läggs till nedan).
     if (!seed && Object.keys(remote).length) {
       const keep: Partial<AppState> = {};
-      for (const k of ['alarm', 'runner', 'runnerName', 'hubSeen'] as const) if (remote[k] !== undefined) (keep as Record<string, unknown>)[k] = remote[k];
+      for (const k of ['alarm', 'runner', 'runnerName', 'hubSeen', 'haMap'] as const) if (remote[k] !== undefined) (keep as Record<string, unknown>)[k] = remote[k];
       const prevAlarm = getState().alarm;
       applying = true; patchApp(keep); applying = false;
       if (keep.alarm && keep.alarm !== prevAlarm) syncAlarmToDevices(keep.alarm);

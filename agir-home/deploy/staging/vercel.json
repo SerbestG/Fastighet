@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "cd ../.. && npx tsc --noEmit && npx vite build --mode staging --outDir deploy/staging/dist --emptyOutDir && ! grep -rq owbfmtzlcbezfhpheyje deploy/staging/dist/assets",
+  "outputDirectory": "dist",
+  "rewrites": [{ "source": "/((?!assets/|icons/|sw.js|manifest.webmanifest).*)", "destination": "/index.html" }],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] },
+    { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+  ]
+}
