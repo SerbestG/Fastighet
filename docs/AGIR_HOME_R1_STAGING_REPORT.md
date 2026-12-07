@@ -4,6 +4,8 @@ Date: 2026-12-07 · Branch: `claude/exciting-hamilton-onhtmp` · R1 code commit:
 
 **Status: release gate staging validation COMPLETE. All suites pass on staging, the UI suites in 5 consecutive valid runs. Production has not been touched. Waiting for explicit approval before any production step.**
 
+Production preflight (Vercel isolation, hub rollout, checksums): `AGIR_HOME_R1_PRODUCTION_PREFLIGHT.md`.
+
 ## 1. Staging environment
 
 | | |
