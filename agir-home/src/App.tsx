@@ -3,6 +3,7 @@ import { go, query, usePath } from './router';
 import { applyScene, sceneById, useApp } from './state/store';
 import { Toaster } from './components/toast';
 import { Bekrafta } from './components/Bekrafta';
+import { AtmosfarLager } from './components/atmos/Atmosfar';
 import { applyTema } from './theme';
 import { Logo } from './components/Logo';
 import { Ringklocka } from './components/Ringklocka';
@@ -62,6 +63,7 @@ export function App() {
   const tabs = TAB_PATHS.includes(path);
   return (
     <>
+      <AtmosfarLager />
       <main className={'app' + (tabs ? ' med-flikar' : '') + (path === '/vagg' ? ' app-vagg' : '')} key={path}><Screen /></main>
       {tabs && <TabBar path={path} />}
       <Toaster />

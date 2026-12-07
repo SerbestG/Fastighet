@@ -1,0 +1,122 @@
+/* =====================================================================
+   Atmosfär – Agir Homes designsystem
+   Tokens först, sedan grundkomponenter (prefix at-). Gäller Gryning och
+   Skymning; de äldre temana påverkas inte.
+   ===================================================================== */
+
+:root {
+  /* Typ – Inter Tight */
+  --at-font: 'Inter Tight', system-ui, -apple-system, sans-serif;
+  --at-t-xs: 11px; --at-t-s: 13px; --at-t-m: 15px; --at-t-l: 17px; --at-t-xl: 22px; --at-t-xxl: 34px; --at-t-hero: 56px;
+  /* Radie och luft */
+  --at-r-s: 12px; --at-r-m: 18px; --at-r-l: 24px; --at-r-xl: 32px; --at-r-rund: 999px;
+  --at-luft-1: 4px; --at-luft-2: 8px; --at-luft-3: 12px; --at-luft-4: 16px; --at-luft-5: 24px; --at-luft-6: 32px;
+  --at-mal: 44px; /* minsta träffyta */
+  /* Rörelse */
+  --at-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --at-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --at-fjader: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --at-snabb: 160ms; --at-medel: 280ms; --at-lang: 520ms; --at-andas: 5.5s;
+  /* Glasnivåer (standard: Gryning) */
+  --at-glas-1: rgba(255, 255, 255, 0.42); --at-glas-2: rgba(255, 255, 255, 0.6); --at-glas-3: rgba(252, 250, 255, 0.86);
+  --at-glas-kant: rgba(255, 255, 255, 0.72); --at-blur-1: 14px; --at-blur-2: 24px; --at-blur-3: 32px;
+  --at-tat: #FBF9FE;
+  /* Status */
+  --at-ok: #3E9C74; --at-vantar: #C98A2B; --at-varn: #D2463C;
+  /* Agir */
+  --at-orb-a: #8B6CF6; --at-orb-b: #F2A7C3; --at-orb-c: #FFE3B3;
+  /* Atmosfär */
+  --at-himmel-dag: #E9E1FB; --at-himmel-natt: #CFC6E6; --at-sol-farg: #FFD9B8; --at-varme-farg: #FFC98A; --at-larm-farg: #9DB7F5;
+}
+:root[data-tema="skymning"] {
+  --at-glas-1: rgba(255, 255, 255, 0.05); --at-glas-2: rgba(255, 255, 255, 0.08); --at-glas-3: rgba(34, 30, 47, 0.9);
+  --at-glas-kant: rgba(255, 255, 255, 0.11); --at-tat: #221E2F;
+  --at-ok: #6FD3A6; --at-vantar: #F0B860; --at-varn: #FF8A7A;
+  --at-orb-a: #A98BFF; --at-orb-b: #FF9CC6; --at-orb-c: #FFD8A0;
+  --at-himmel-dag: #2C2550; --at-himmel-natt: #15121E; --at-sol-farg: #6B3F6E; --at-varme-farg: #C9783A; --at-larm-farg: #3C5BA8;
+}
+
+/* ---------- Atmosfärslagret ---------- */
+.at-atmos { display: none; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-atmos {
+  display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background: var(--bg);
+}
+.at-atmos > span { position: absolute; border-radius: 50%; will-change: opacity, transform; transition: opacity 2.4s var(--at-ease), transform 2.4s var(--at-ease); }
+.at-himmel { inset: -20% !important; border-radius: 0 !important;
+  background: radial-gradient(120% 80% at 10% 0%, var(--at-himmel-dag), transparent 62%),
+              radial-gradient(100% 70% at 100% 100%, var(--at-sol-farg), transparent 66%);
+  opacity: calc(0.55 + var(--at-dag, 0.5) * 0.45); }
+.at-sol { width: 90vmax; height: 90vmax; left: -30vmax; top: -45vmax;
+  background: radial-gradient(closest-side, var(--at-sol-farg), transparent);
+  opacity: calc(0.25 + var(--at-dag, 0.5) * 0.5); transform: translateY(calc((1 - var(--at-dag, 0.5)) * 18vmax)); }
+:root[data-fas="skymning"] .at-sol, :root[data-fas="gryning"] .at-sol { opacity: 0.9; }
+.at-varme { width: 80vmax; height: 80vmax; right: -30vmax; bottom: -40vmax;
+  background: radial-gradient(closest-side, var(--at-varme-farg), transparent);
+  opacity: calc(var(--at-ljus, 0) * 0.55); transform: scale(calc(0.8 + var(--at-ljus, 0) * 0.3)); }
+.at-larm { inset: 0 !important; border-radius: 0 !important; opacity: 0;
+  background: linear-gradient(180deg, transparent 55%, var(--at-larm-farg)); }
+:root[data-larmat="1"] .at-larm { opacity: 0.18; }
+:is([data-tema="gryning"], [data-tema="skymning"]) body { background: var(--bg); }
+
+/* ---------- Ytor ---------- */
+.at-yta { border-radius: var(--at-r-l); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga); color: var(--txt); }
+.at-yta-1 { background: var(--at-glas-1); backdrop-filter: blur(var(--at-blur-1)) saturate(1.4); -webkit-backdrop-filter: blur(var(--at-blur-1)) saturate(1.4); box-shadow: none; }
+.at-yta-2 { background: var(--at-glas-2); backdrop-filter: blur(var(--at-blur-2)) saturate(1.5); -webkit-backdrop-filter: blur(var(--at-blur-2)) saturate(1.5); }
+.at-yta-3 { background: var(--at-glas-3); backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); border-radius: var(--at-r-xl); }
+
+/* ---------- Rullande tal ---------- */
+.at-tal { display: inline-flex; font-variant-numeric: tabular-nums; overflow: hidden; line-height: 1.05; }
+.at-tal-siffra, .at-tal-tecken { display: inline-block; animation: at-tal-in var(--at-lang) var(--at-ease) both; }
+@keyframes at-tal-in { from { transform: translateY(55%); opacity: 0; filter: blur(2px); } to { transform: none; opacity: 1; filter: none; } }
+
+/* ---------- Status ---------- */
+.at-status { display: inline-flex; align-items: center; gap: 7px; font-size: var(--at-t-s); color: var(--dim); }
+.at-status-prick { width: 7px; height: 7px; border-radius: 50%; background: var(--dim3); flex: none; }
+.at-status-bekraftad .at-status-prick { background: var(--at-ok); }
+.at-status-vantar .at-status-prick { background: var(--at-vantar); animation: at-puls 1.4s ease-in-out infinite; }
+.at-status-varn .at-status-prick { background: var(--at-varn); }
+.at-status-varn { color: var(--at-varn); }
+@keyframes at-puls { 50% { opacity: 0.3; transform: scale(0.8); } }
+
+/* ---------- Agir-orben ---------- */
+.at-orb { position: relative; display: inline-block; border-radius: 50%; flex: none; }
+.at-orb > span { position: absolute; inset: 0; border-radius: 50%; }
+.at-orb-glod { inset: -35% !important; background: radial-gradient(closest-side, color-mix(in srgb, var(--at-orb-a) 55%, transparent), transparent); opacity: 0.55; animation: at-andas var(--at-andas) ease-in-out infinite; }
+.at-orb-karna { background: conic-gradient(from 210deg, var(--at-orb-a), var(--at-orb-b), var(--at-orb-c), var(--at-orb-a)); animation: at-snurr 14s linear infinite; filter: saturate(1.1); }
+.at-orb-glans { background: radial-gradient(60% 55% at 35% 30%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 70%); mix-blend-mode: soft-light; }
+.at-orb-uppmarksam .at-orb-glod { opacity: 0.95; animation-duration: 2.2s; }
+.at-orb-lyssnar .at-orb-karna { animation-duration: 3s; }
+.at-orb-lyssnar .at-orb-glod { opacity: 1; animation: at-lyssna 0.9s ease-in-out infinite; }
+.at-orb-tanker .at-orb-karna { animation-duration: 2s; }
+@keyframes at-andas { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.06); } }
+@keyframes at-lyssna { 0%, 100% { transform: scale(0.95); } 50% { transform: scale(1.18); } }
+@keyframes at-snurr { to { transform: rotate(360deg); } }
+
+/* ---------- Halvark ---------- */
+.at-ark-yta { position: fixed; inset: 0; z-index: 60; background: rgba(20, 14, 34, 0.28); display: flex; align-items: flex-end; justify-content: center;
+  animation: at-tona-in var(--at-medel) var(--at-ease) both; }
+.at-ark { width: 100%; max-width: 560px; max-height: min(88dvh, 820px); overflow: auto; overscroll-behavior: contain;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); border-bottom: none; border-radius: var(--at-r-xl) var(--at-r-xl) 0 0;
+  backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6);
+  box-shadow: 0 -20px 60px -30px rgba(40, 20, 80, 0.5); padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+  animation: at-ark-in var(--at-lang) var(--at-ease) both; transition: transform var(--at-snabb) var(--at-ease); color: var(--txt); font-family: var(--at-font); }
+.at-ark-handtag { display: flex; justify-content: center; padding: 10px 0 14px; cursor: grab; touch-action: none; position: sticky; top: 0; }
+.at-ark-handtag span { width: 40px; height: 5px; border-radius: 3px; background: var(--kant2); }
+@keyframes at-ark-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes at-tona-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Ingen glaseffekt: tät yta (äldre webbläsare, "minska genomskinlighet") ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .at-yta-1, .at-yta-2, .at-yta-3, .at-ark { background: var(--at-tat); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .at-yta-1, .at-yta-2, .at-yta-3, .at-ark { background: var(--at-tat); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* ---------- Reducerad rörelse: allt står still, inget försvinner ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .at-atmos > span { transition: none; }
+  .at-tal-siffra, .at-tal-tecken, .at-ark, .at-ark-yta { animation: none; }
+  .at-orb > span, .at-status-vantar .at-status-prick { animation: none !important; }
+}

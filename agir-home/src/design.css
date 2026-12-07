@@ -38,7 +38,7 @@
 }
 
 /* Bakgrunden: gradienten ligger still när man skrollar. */
-:is([data-tema="gryning"], [data-tema="skymning"]) body { background: var(--bg) var(--grad); background-attachment: fixed; }
+/* Bakgrunden ritas av Atmosfär-lagret (atmos.css). */
 :is([data-tema="gryning"], [data-tema="skymning"]) .app { background: transparent; box-shadow: none; }
 @media (min-width: 600px) { :is([data-tema="gryning"], [data-tema="skymning"]) body { background: var(--bg-ute) var(--grad); background-attachment: fixed; } }
 :is([data-tema="gryning"], [data-tema="skymning"]) h1 { font-weight: 600; letter-spacing: -0.025em; }
