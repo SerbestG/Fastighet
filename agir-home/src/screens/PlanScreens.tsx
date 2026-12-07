@@ -10,6 +10,27 @@ import { go } from '../router';
 import { allPlacements, applyScene, homeScenes, lasVisning, setSimulera, sceneById, setAlarm, setDevice, tryckLas, useApp, type AppState } from '../state/store';
 import { arUppmatt, cheapestWindow, devicePower, deviceStatus, effektDelad, fmtKw, fmtNum, fmtTemp, indoorTemp, priceHours, totalPower } from '../state/derived';
 import { insikter, PERIOD_NAMN, sammanfatta, useEnergiLogg, type Period } from '../energy';
+import { Tal } from '../components/atmos/Tal';
+import { Status } from '../components/atmos/Status';
+import { Yta } from '../components/atmos/Yta';
+
+/** Effekten just nu, delad i det enheterna själva mäter och det Agir uppskattar. Aldrig hopblandat. */
+function EffektDelning({ s }: { s: AppState }) {
+  const d = effektDelad(s);
+  const tot = d.uppmatt + d.uppskattat || 1;
+  return (
+    <div className="at-effekt" role="img" aria-label={`${fmtKw(d.uppmatt)} uppmätt och ${fmtKw(d.uppskattat)} uppskattat just nu`}>
+      <div className="at-effekt-band" aria-hidden="true">
+        {d.uppmatt > 0 && <span className="uppmatt" style={{ width: `${(d.uppmatt / tot) * 100}%` }} />}
+        <span className="uppskattat" style={{ width: `${(d.uppskattat / tot) * 100}%` }} />
+      </div>
+      <div className="at-effekt-text" aria-hidden="true">
+        <Status lage="bekraftad">Uppmätt {fmtKw(d.uppmatt)}</Status>
+        <Status lage="av">Uppskattat {fmtKw(d.uppskattat)}</Status>
+      </div>
+    </div>
+  );
+}
 
 /** Huset i 3D – nås från Hem. */
 export function Huset() {
@@ -27,7 +48,7 @@ function Siffra({ v, unit, sub, label }: { v: number; unit: string; sub: React.R
   const [whole, dec] = fmtNum(Math.round(v * 10) / 10, 1).split(',');
   return (
     <div className="hem4-siffra" aria-label={label}>
-      <span>{whole}<small>,{dec ?? '0'}</small></span><sup>{unit}</sup>
+      <span><Tal text={whole} /><small>,{dec ?? '0'}</small></span><sup>{unit}</sup>
       <span className="hem4-ute">{sub}</span>
     </div>
   );
@@ -183,6 +204,7 @@ export function Energi() {
       <Header title="Energi" noBack status={helaMatt ? 'Uppmätt effekt just nu' : delad.uppmatt > 0 ? `${fmtKw(delad.uppmatt)} uppmätt · resten uppskattat` : 'Uppskattad effekt just nu'} />
       <Siffra v={totalPower(s)} unit="kW" label={`${helaMatt ? 'Uppmätt' : 'Uppskattat'} ${fmtKw(totalPower(s))} just nu`}
         sub={<>just nu<br /><span className={dyr ? 'varn-text' : ''}>{fmtNum(now, 2)} kr/kWh</span></>} />
+      <EffektDelning s={s} />
       <PrisDiagram s={s} />
       <Forbrukning />
       <div className="sektion-rubrik">Agirs plan</div>
@@ -222,8 +244,16 @@ export function Sakerhet() {
   const dorr = lock ? lasVisning(lock.id, s) : null;
   const issues = rest.filter(warn).length + (dorr && dorr.lage !== 'last' ? 1 : 0);
   return (
-    <div className="skarm lista-skarm hem4">
-      <Header title="Säkerhet" status={issues ? `${issues} sak${issues > 1 ? 'er' : ''} att se över` : 'Allt är stängt och låst'} statusColor={issues ? 'var(--on)' : undefined} />
+    <div className="skarm lista-skarm hem4 at-sak">
+      <Header title="Säkerhet" backTo="/" backLabel="Hem" status={issues ? `${issues} sak${issues > 1 ? 'er' : ''} att se över` : 'Allt är stängt och låst'} statusColor={issues ? 'var(--on)' : undefined} />
+      <Yta className={'at-sak-hero' + (issues ? ' varn' : '') + (s.alarm !== 'off' ? ' larmat' : '')}>
+        <span className="at-sak-skold" aria-hidden="true"><Icon name="shield" size={30} stroke={1.6} /></span>
+        <span className="at-sak-text">
+          <b>{s.alarm === 'full' ? 'Huset är larmat' : s.alarm === 'perimeter' ? 'Skalskyddet är på' : 'Larmet är av'}</b>
+          {dorr && <Status lage={dorr.varn ? 'varn' : dorr.lage === 'last' ? 'bekraftad' : dorr.lage === 'laser' || dorr.lage === 'laserUpp' ? 'vantar' : 'av'}>{lock?.name}: {dorr.status}</Status>}
+          <Status lage={issues ? 'varn' : 'bekraftad'}>{issues ? `${issues} sak${issues > 1 ? 'er' : ''} att se över` : 'Fönster stängda, inga läckor'}</Status>
+        </span>
+      </Yta>
       <div className="hem4-scener" role="group" aria-label="Larm">
         {ALARM_MODES.map((m) => (
           <button key={m.id} className={'scenknapp' + (s.alarm === m.id ? ' is-on' : '')} aria-pressed={s.alarm === m.id} onClick={() => setAlarm(m.id)}>{m.label}</button>

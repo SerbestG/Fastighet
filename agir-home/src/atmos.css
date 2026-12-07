@@ -189,3 +189,36 @@
 ::view-transition-group(*) { animation-duration: var(--at-lang); animation-timing-function: var(--at-ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--at-medel); }
 .hero-foto, .rumskort6-foto, .rum-hero { contain: paint; }
+
+/* ---------- Energi: uppmätt och uppskattat var för sig ---------- */
+.at-effekt { margin: 4px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
+.at-effekt-band { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 3px; }
+.at-effekt-band span { border-radius: 5px; transition: width var(--at-lang) var(--at-ease); }
+.at-effekt-band .uppmatt { background: var(--at-ok); }
+.at-effekt-band .uppskattat { flex: 1; background: repeating-linear-gradient(135deg, var(--dim3) 0 4px, transparent 4px 8px); opacity: 0.7; }
+.at-effekt-text { display: flex; gap: 18px; flex-wrap: wrap; }
+
+/* ---------- Säkerhet ---------- */
+.at-sak-hero { margin: 6px 20px 16px; padding: 18px; display: flex; gap: 16px; align-items: center; }
+.at-sak-skold { width: 64px; height: 64px; flex: none; border-radius: 22px; display: grid; place-items: center; color: var(--at-ok);
+  background: color-mix(in srgb, var(--at-ok) 14%, transparent); }
+.at-sak-hero.larmat .at-sak-skold { color: var(--at-orb-a); background: color-mix(in srgb, var(--at-orb-a) 16%, transparent); }
+.at-sak-hero.varn .at-sak-skold { color: var(--at-varn); background: color-mix(in srgb, var(--at-varn) 14%, transparent); }
+.at-sak-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.at-sak-text b { font-size: var(--at-t-xl); font-weight: 600; letter-spacing: -0.02em; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .hem4-scener { margin: 0 20px; padding: 5px; border-radius: var(--at-r-rund); background: var(--at-glas-1); border: 1px solid var(--at-glas-kant); display: flex; gap: 4px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .scenknapp { flex: 1; min-height: var(--at-mal); border-radius: var(--at-r-rund); border: none; background: transparent; color: var(--dim2); font-weight: 600; transition: background var(--at-medel) var(--at-ease), color var(--at-medel); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .scenknapp.is-on { background: var(--acc); color: var(--acc-txt); }
+
+/* ---------- Bekräfta: samma dialog, som ark nedifrån ---------- */
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-yta { z-index: 70; padding: 0; animation: at-tona-in var(--at-medel) var(--at-ease) both; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta { max-width: 560px; gap: 10px; padding: 26px 22px calc(26px + var(--bot)); border-radius: var(--at-r-xl) var(--at-r-xl) 0 0;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); border-bottom: none; font-family: var(--at-font);
+  backdrop-filter: blur(var(--at-blur-3)); -webkit-backdrop-filter: blur(var(--at-blur-3)); animation: at-ark-in var(--at-lang) var(--at-ease) both; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta b { font-size: var(--at-t-xl); font-weight: 600; letter-spacing: -0.02em; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta span { font-size: var(--at-t-m); color: var(--dim); opacity: 1; line-height: 1.45; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar { flex-direction: column-reverse; gap: 8px; margin-top: 16px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar button { min-height: 54px; border-radius: var(--at-r-rund); font-weight: 600; font-size: var(--at-t-m); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .knapp-fylld { background: var(--acc); color: var(--acc-txt); border: none; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .textknapp { background: transparent; border: 1px solid var(--kant); color: var(--txt); }
+@media (prefers-reduced-motion: reduce) { .bekrafta, .bekrafta-yta { animation: none !important; } }
