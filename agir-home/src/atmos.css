@@ -1,0 +1,353 @@
+/* =====================================================================
+   Atmosfär – Agir Homes designsystem
+   Tokens först, sedan grundkomponenter (prefix at-). Gäller Gryning och
+   Skymning; de äldre temana påverkas inte.
+   ===================================================================== */
+
+:root {
+  /* Typ – Inter Tight */
+  --at-font: 'Inter Tight', system-ui, -apple-system, sans-serif;
+  --at-t-xs: 11px; --at-t-s: 13px; --at-t-m: 15px; --at-t-l: 17px; --at-t-xl: 22px; --at-t-xxl: 34px; --at-t-hero: 56px;
+  /* Radie och luft */
+  --at-r-s: 12px; --at-r-m: 18px; --at-r-l: 24px; --at-r-xl: 32px; --at-r-rund: 999px;
+  --at-luft-1: 4px; --at-luft-2: 8px; --at-luft-3: 12px; --at-luft-4: 16px; --at-luft-5: 24px; --at-luft-6: 32px;
+  --at-mal: 44px; /* minsta träffyta */
+  /* Rörelse */
+  --at-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --at-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --at-fjader: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --at-snabb: 160ms; --at-medel: 280ms; --at-lang: 520ms; --at-andas: 5.5s;
+  /* Glasnivåer (standard: Gryning) */
+  --at-glas-1: rgba(255, 255, 255, 0.42); --at-glas-2: rgba(255, 255, 255, 0.6); --at-glas-3: rgba(250, 247, 255, 0.985);
+  --at-glas-kant: rgba(255, 255, 255, 0.72); --at-blur-1: 14px; --at-blur-2: 24px; --at-blur-3: 32px;
+  --at-tat: #FBF9FE;
+  /* Status */
+  --at-ok: #3E9C74; --at-vantar: #C98A2B; --at-varn: #D2463C;
+  /* Agir */
+  --at-orb-a: #8B6CF6; --at-orb-b: #F2A7C3; --at-orb-c: #FFE3B3;
+  /* Atmosfär */
+  --at-himmel-dag: #E9E1FB; --at-himmel-natt: #CFC6E6; --at-sol-farg: #FFD9B8; --at-varme-farg: #FFC98A; --at-larm-farg: #9DB7F5;
+}
+:root[data-tema="skymning"] {
+  --at-glas-1: rgba(255, 255, 255, 0.05); --at-glas-2: rgba(255, 255, 255, 0.08); --at-glas-3: rgba(30, 26, 42, 0.985);
+  --at-glas-kant: rgba(255, 255, 255, 0.11); --at-tat: #221E2F;
+  --at-ok: #6FD3A6; --at-vantar: #F0B860; --at-varn: #FF8A7A;
+  --at-orb-a: #A98BFF; --at-orb-b: #FF9CC6; --at-orb-c: #FFD8A0;
+  --at-himmel-dag: #2C2550; --at-himmel-natt: #15121E; --at-sol-farg: #6B3F6E; --at-varme-farg: #C9783A; --at-larm-farg: #3C5BA8;
+}
+
+/* ---------- Atmosfärslagret ---------- */
+.at-atmos { display: none; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-atmos {
+  display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background: var(--bg);
+}
+.at-atmos > span { position: absolute; border-radius: 50%; will-change: opacity, transform; transition: opacity 2.4s var(--at-ease), transform 2.4s var(--at-ease); }
+.at-himmel { inset: -20% !important; border-radius: 0 !important;
+  background: radial-gradient(120% 80% at 10% 0%, var(--at-himmel-dag), transparent 62%),
+              radial-gradient(100% 70% at 100% 100%, var(--at-sol-farg), transparent 66%);
+  opacity: calc(0.55 + var(--at-dag, 0.5) * 0.45); }
+.at-sol { width: 90vmax; height: 90vmax; left: -30vmax; top: -45vmax;
+  background: radial-gradient(closest-side, var(--at-sol-farg), transparent);
+  opacity: calc(0.25 + var(--at-dag, 0.5) * 0.5); transform: translateY(calc((1 - var(--at-dag, 0.5)) * 18vmax)); }
+:root[data-fas="skymning"] .at-sol, :root[data-fas="gryning"] .at-sol { opacity: 0.9; }
+.at-varme { width: 80vmax; height: 80vmax; right: -30vmax; bottom: -40vmax;
+  background: radial-gradient(closest-side, var(--at-varme-farg), transparent);
+  opacity: calc(var(--at-ljus, 0) * 0.55); transform: scale(calc(0.8 + var(--at-ljus, 0) * 0.3)); }
+.at-larm { inset: 0 !important; border-radius: 0 !important; opacity: 0;
+  background: linear-gradient(180deg, transparent 55%, var(--at-larm-farg)); }
+:root[data-larmat="1"] .at-larm { opacity: 0.18; }
+:is([data-tema="gryning"], [data-tema="skymning"]) body { background: var(--bg); }
+
+/* ---------- Ytor ---------- */
+.at-yta { border-radius: var(--at-r-l); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga); color: var(--txt); }
+.at-yta-1 { background: var(--at-glas-1); backdrop-filter: blur(var(--at-blur-1)) saturate(1.4); -webkit-backdrop-filter: blur(var(--at-blur-1)) saturate(1.4); box-shadow: none; }
+.at-yta-2 { background: var(--at-glas-2); backdrop-filter: blur(var(--at-blur-2)) saturate(1.5); -webkit-backdrop-filter: blur(var(--at-blur-2)) saturate(1.5); }
+.at-yta-3 { background: var(--at-glas-3); backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); border-radius: var(--at-r-xl); }
+
+/* ---------- Rullande tal ---------- */
+.at-tal { display: inline-flex; font-variant-numeric: tabular-nums; overflow: hidden; line-height: 1.05; }
+.at-tal-siffra, .at-tal-tecken { display: inline-block; animation: at-tal-in var(--at-lang) var(--at-ease) both; }
+@keyframes at-tal-in { from { transform: translateY(55%); opacity: 0; filter: blur(2px); } to { transform: none; opacity: 1; filter: none; } }
+
+/* ---------- Status ---------- */
+.at-status { display: inline-flex; align-items: center; gap: 7px; font-size: var(--at-t-s); color: var(--dim); }
+.at-status-prick { width: 7px; height: 7px; border-radius: 50%; background: var(--dim3); flex: none; }
+.at-status-bekraftad .at-status-prick { background: var(--at-ok); }
+.at-status-vantar .at-status-prick { background: var(--at-vantar); animation: at-puls 1.4s ease-in-out infinite; }
+.at-status-varn .at-status-prick { background: var(--at-varn); }
+.at-status-varn { color: var(--at-varn); }
+@keyframes at-puls { 50% { opacity: 0.3; transform: scale(0.8); } }
+
+/* ---------- Agir-orben ---------- */
+.at-orb { position: relative; display: inline-block; border-radius: 50%; flex: none; }
+.at-orb > span { position: absolute; inset: 0; border-radius: 50%; }
+.at-orb-glod { inset: -35% !important; background: radial-gradient(closest-side, color-mix(in srgb, var(--at-orb-a) 55%, transparent), transparent); opacity: 0.55; animation: at-andas var(--at-andas) ease-in-out infinite; }
+.at-orb-karna { background: conic-gradient(from 210deg, var(--at-orb-a), var(--at-orb-b), var(--at-orb-c), var(--at-orb-a)); animation: at-snurr 14s linear infinite; filter: saturate(1.1); }
+.at-orb-glans { background: radial-gradient(60% 55% at 35% 30%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 70%); mix-blend-mode: soft-light; }
+.at-orb-uppmarksam .at-orb-glod { opacity: 0.95; animation-duration: 2.2s; }
+.at-orb-lyssnar .at-orb-karna { animation-duration: 3s; }
+.at-orb-lyssnar .at-orb-glod { opacity: 1; animation: at-lyssna 0.9s ease-in-out infinite; }
+.at-orb-tanker .at-orb-karna { animation-duration: 2s; }
+@keyframes at-andas { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.06); } }
+@keyframes at-lyssna { 0%, 100% { transform: scale(0.95); } 50% { transform: scale(1.18); } }
+@keyframes at-snurr { to { transform: rotate(360deg); } }
+
+/* ---------- Halvark ---------- */
+.at-ark-yta { position: fixed; inset: 0; z-index: 60; background: rgba(20, 14, 34, 0.28); display: flex; align-items: flex-end; justify-content: center;
+  animation: at-tona-in var(--at-medel) var(--at-ease) both; }
+.at-ark { width: 100%; max-width: 560px; max-height: min(88dvh, 820px); overflow: auto; overscroll-behavior: contain;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); border-bottom: none; border-radius: var(--at-r-xl) var(--at-r-xl) 0 0;
+  backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6);
+  box-shadow: 0 -20px 60px -30px rgba(40, 20, 80, 0.5); padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+  animation: at-ark-in var(--at-lang) var(--at-ease) both; transition: transform var(--at-snabb) var(--at-ease); color: var(--txt); font-family: var(--at-font); }
+.at-ark-handtag { display: flex; justify-content: center; padding: 10px 0 14px; cursor: grab; touch-action: none; position: sticky; top: 0; }
+.at-ark-handtag span { width: 40px; height: 5px; border-radius: 3px; background: var(--kant2); }
+@keyframes at-ark-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes at-tona-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Ingen glaseffekt: tät yta (äldre webbläsare, "minska genomskinlighet") ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .at-yta-1, .at-yta-2, .at-yta-3, .at-ark { background: var(--at-tat); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .at-yta-1, .at-yta-2, .at-yta-3, .at-ark { background: var(--at-tat); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* ---------- Reducerad rörelse: allt står still, inget försvinner ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .at-atmos > span { transition: none; }
+  .at-tal-siffra, .at-tal-tecken, .at-ark, .at-ark-yta { animation: none; }
+  .at-orb > span, .at-status-vantar .at-status-prick { animation: none !important; }
+}
+
+/* ---------- Navigation: Hem · Rum · Agir · Energi · Mer ---------- */
+.flikar.kapsel.at-flikar { width: min(372px, calc(100% - 24px)); padding: 8px 10px; gap: 2px; }
+.at-flikar .flik { padding: 0 13px; }
+.at-flikar .flik.is-on { padding: 0 16px 0 14px; }
+.at-flik-agir { flex: none; width: 58px; height: 58px; margin: -14px 2px 0; border: none; border-radius: 50%; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--kapsel, #16141C); box-shadow: 0 10px 24px -10px rgba(60, 30, 120, 0.6), 0 0 0 4px var(--kapsel, #16141C);
+  transition: transform var(--at-medel) var(--at-fjader); -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.at-flik-agir:active { transform: scale(0.92); }
+.at-flik-agir.is-on { transform: translateY(-2px); }
+.at-flik-agir:focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 4px; }
+@media (max-width: 360px) { .at-flikar .flik { padding: 0 9px; } .at-flikar .flik.is-on .flik-text { display: none; } }
+
+/* ---------- Agir-arket ---------- */
+.aa { display: flex; flex-direction: column; gap: 14px; }
+.aa-topp { display: flex; align-items: center; gap: 14px; }
+.aa-vem { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aa-vem b { font-size: var(--at-t-l); font-weight: 600; letter-spacing: -0.01em; }
+.aa-vem span { font-size: var(--at-t-s); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aa-stang { width: var(--at-mal); height: var(--at-mal); border-radius: 50%; border: 1px solid var(--at-glas-kant); background: var(--at-glas-1); color: var(--txt); display: grid; place-items: center; }
+.aa-svar:empty { display: none; }
+.aa-rubrik { margin: 0; font-size: var(--at-t-xl); line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; animation: at-upp var(--at-lang) var(--at-ease) both; }
+.aa-detalj { margin: 6px 0 0; font-size: var(--at-t-m); color: var(--dim); line-height: 1.45; }
+.aa-bekrafta { display: flex; gap: 10px; margin-top: 14px; }
+.aa-iakttagelser { display: flex; flex-direction: column; gap: 10px; }
+.aa-iakttagelse { padding: 14px 16px; border-radius: var(--at-r-m); background: var(--at-glas-2); border: 1px solid var(--at-glas-kant); display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  animation: at-upp var(--at-lang) var(--at-ease) both; }
+.aa-iakttagelse:nth-child(2) { animation-delay: 60ms; } .aa-iakttagelse:nth-child(3) { animation-delay: 120ms; }
+.aa-iakttagelse p { margin: 0; font-size: var(--at-t-m); line-height: 1.45; }
+.aa-iakttagelse.varn { border-color: color-mix(in srgb, var(--at-varn) 45%, transparent); }
+.aa-iakttagelse.lugn p { color: var(--dim2); }
+.aa-knapp { min-height: var(--at-mal); padding: 0 18px; border-radius: var(--at-r-rund); border: 1px solid var(--kant); background: transparent; color: var(--txt); font-weight: 600; font-size: var(--at-t-s); }
+.aa-knapp.stark { background: var(--acc); color: var(--acc-txt); border-color: transparent; }
+.aa-forslag { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.aa-forslag::-webkit-scrollbar { display: none; }
+.aa-chip { flex: none; min-height: 40px; padding: 0 16px; border-radius: var(--at-r-rund); border: 1px solid var(--at-glas-kant); background: var(--at-glas-1); color: var(--txt); font-size: var(--at-t-s); font-weight: 500; }
+.aa-fot { display: flex; gap: 10px; align-items: center; }
+.aa-input { flex: 1; min-width: 0; min-height: 52px; border-radius: 26px; border: 1px solid var(--kant); background: var(--at-glas-2); padding: 0 20px; font-size: 16px; color: var(--txt); outline: none; }
+.aa-input:focus { border-color: var(--at-orb-a); }
+.aa-mic { width: 52px; height: 52px; flex: none; border-radius: 50%; border: none; background: var(--acc); color: var(--acc-txt); display: grid; place-items: center; }
+.aa-mic.is-on { background: var(--at-orb-a); color: #fff; }
+.aa-rubrik-liten { font-size: var(--at-t-xs); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin-top: 4px; }
+.aa-styrning { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aa-styr { min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--at-r-m); border: 1px solid var(--at-glas-kant); background: var(--at-glas-2); color: var(--txt); font-size: var(--at-t-s); font-weight: 600; text-align: left; text-decoration: none; }
+.aa-styr span:first-of-type { flex: 1; }
+.aa-antal { font-variant-numeric: tabular-nums; color: var(--dim); font-weight: 500; }
+.aa-hela { align-self: center; min-height: var(--at-mal); display: inline-flex; align-items: center; gap: 4px; border: none; background: none; color: var(--dim2); font-weight: 600; font-size: var(--at-t-s); }
+@keyframes at-upp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Agir-sidan som flik ---------- */
+.agir-styrning { margin: 6px 20px 18px; }
+.med-flikar .agir-fot { left: 12px; right: 12px; bottom: calc(94px + var(--bot)); max-width: 516px; padding: 8px; border-radius: 34px;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga);
+  backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); }
+.med-flikar .agir-fot .mic { width: 52px; height: 52px; }
+.med-flikar .agir-fot .agir-input { background: transparent; border-color: transparent; }
+.med-flikar .agir-skarm { padding-bottom: calc(190px + var(--bot)); }
+.agir-hero .at-orb { margin-bottom: 4px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .agir-fot { max-width: 520px; }
+
+/* Mer: udda antal rutor – den sista tar hela bredden. */
+.rutnat > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) { .aa-rubrik, .aa-iakttagelse { animation: none; } .at-flik-agir { transition: none; } }
+
+/* ---------- Delade element: rummets foto glider mellan Hem, Rum och rummet ---------- */
+::view-transition-group(*) { animation-duration: var(--at-lang); animation-timing-function: var(--at-ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--at-medel); }
+.hero-foto, .rumskort6-foto, .rum-hero { contain: paint; }
+
+/* ---------- Energi: uppmätt och uppskattat var för sig ---------- */
+.at-effekt { margin: 4px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
+.at-effekt-band { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 3px; }
+.at-effekt-band span { border-radius: 5px; transition: width var(--at-lang) var(--at-ease); }
+.at-effekt-band .uppmatt { background: var(--at-ok); }
+.at-effekt-band .uppskattat { flex: 1; background: repeating-linear-gradient(135deg, var(--dim3) 0 4px, transparent 4px 8px); opacity: 0.7; }
+.at-effekt-text { display: flex; gap: 18px; flex-wrap: wrap; }
+
+/* ---------- Säkerhet ---------- */
+.at-sak-hero { margin: 6px 20px 16px; padding: 18px; display: flex; gap: 16px; align-items: center; }
+.at-sak-skold { width: 64px; height: 64px; flex: none; border-radius: 22px; display: grid; place-items: center; color: var(--at-ok);
+  background: color-mix(in srgb, var(--at-ok) 14%, transparent); }
+.at-sak-hero.larmat .at-sak-skold { color: var(--at-orb-a); background: color-mix(in srgb, var(--at-orb-a) 16%, transparent); }
+.at-sak-hero.varn .at-sak-skold { color: var(--at-varn); background: color-mix(in srgb, var(--at-varn) 14%, transparent); }
+.at-sak-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.at-sak-text b { font-size: var(--at-t-xl); font-weight: 600; letter-spacing: -0.02em; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .hem4-scener { margin: 0 20px; padding: 5px; border-radius: var(--at-r-rund); background: var(--at-glas-1); border: 1px solid var(--at-glas-kant); display: flex; gap: 4px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .scenknapp { flex: 1; min-height: var(--at-mal); border-radius: var(--at-r-rund); border: none; background: transparent; color: var(--dim2); font-weight: 600; transition: background var(--at-medel) var(--at-ease), color var(--at-medel); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-sak .scenknapp.is-on { background: var(--acc); color: var(--acc-txt); }
+
+/* ---------- Bekräfta: samma dialog, som ark nedifrån ---------- */
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-yta { z-index: 70; padding: 0; animation: at-tona-in var(--at-medel) var(--at-ease) both; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta { max-width: 560px; gap: 10px; padding: 26px 22px calc(26px + var(--bot)); border-radius: var(--at-r-xl) var(--at-r-xl) 0 0;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); border-bottom: none; font-family: var(--at-font);
+  backdrop-filter: blur(var(--at-blur-3)); -webkit-backdrop-filter: blur(var(--at-blur-3)); animation: at-ark-in var(--at-lang) var(--at-ease) both; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta b { font-size: var(--at-t-xl); font-weight: 600; letter-spacing: -0.02em; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta span { font-size: var(--at-t-m); color: var(--dim); opacity: 1; line-height: 1.45; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar { flex-direction: column-reverse; gap: 8px; margin-top: 16px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar button { min-height: 54px; border-radius: var(--at-r-rund); font-weight: 600; font-size: var(--at-t-m); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .knapp-fylld { background: var(--acc); color: var(--acc-txt); border: none; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .textknapp { background: transparent; border: 1px solid var(--kant); color: var(--txt); }
+@media (prefers-reduced-motion: reduce) { .bekrafta, .bekrafta-yta { animation: none !important; } }
+
+/* ---------- Välkommen: huset vaknar ---------- */
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-foto { animation: at-vakna 2.6s var(--at-ease) both; }
+@keyframes at-vakna {
+  0% { filter: brightness(0.28) saturate(0.5); transform: scale(1.04); opacity: 0; }
+  25% { opacity: 1; }
+  100% { filter: none; transform: none; opacity: 1; }
+}
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip { animation: at-upp var(--at-lang) var(--at-ease) both; animation-delay: 1.4s; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip:nth-child(2) { animation-delay: 1.6s; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip:nth-child(3) { animation-delay: 1.8s; }
+
+/* ---------- Surfplatta och dator: Agir dockar till höger, Bekräfta i mitten ---------- */
+@media (min-width: 1024px) {
+  .at-ark-yta { justify-content: flex-end; align-items: stretch; background: rgba(20, 14, 34, 0.12); }
+  .at-ark { max-width: 420px; max-height: none; height: 100dvh; border-radius: var(--at-r-xl) 0 0 var(--at-r-xl); border: 1px solid var(--at-glas-kant); border-right: none;
+    padding: 24px 24px 32px; animation-name: at-ark-sida; }
+  .at-ark-handtag { display: none; }
+  :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-yta { align-items: center; }
+  :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta { max-width: 440px; border-radius: var(--at-r-xl); border-bottom: 1px solid var(--at-glas-kant); padding-bottom: 26px; animation-name: at-upp; }
+}
+@keyframes at-ark-sida { from { transform: translateX(100%); } to { transform: none; } }
+
+/* ---------- Tillgänglighet: synligt fokus och träffytor ---------- */
+:is(.aa-chip, .aa-styr, .aa-knapp, .aa-mic, .aa-stang, .aa-hela, .scenknapp):focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 2px; }
+.aa-chip { min-height: var(--at-mal); }
+@media (prefers-reduced-motion: reduce) {
+  .valk-foto, .valk-chip { animation: none !important; }
+  .at-ark { animation: none; }
+}
+
+/* =====================================================================
+   Atmosfär 7 – bubblor på fotot, stämningskapsel, ljus meny, rumsark
+   ===================================================================== */
+:root[data-tema="gryning"] { --at-kapsel-bg: rgba(255, 255, 255, 0.82); --at-flik-bg: rgba(22, 20, 28, 0.05); --at-flik-on: #16141C; --at-flik-on-txt: #FFFFFF; --at-ark-tat: #F8F4FD; }
+:root[data-tema="skymning"] { --at-kapsel-bg: rgba(40, 35, 56, 0.86); --at-flik-bg: rgba(255, 255, 255, 0.07); --at-flik-on: #F3F0FA; --at-flik-on-txt: #16141C; --at-ark-tat: #1F1B2C; }
+
+/* Menyn: ljus kapsel med runda knappar, den valda är fylld */
+:is([data-tema="gryning"], [data-tema="skymning"]) .flikar.kapsel.at-flikar { background: var(--at-kapsel-bg); border: 1px solid var(--at-glas-kant); width: auto; gap: 8px; padding: 8px 10px; height: 68px;
+  backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 18px 40px -18px rgba(50, 30, 100, 0.45); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik, :is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik.is-on { width: 50px; height: 50px; min-height: 50px; padding: 0; border-radius: 50%; background: var(--at-flik-bg); color: var(--txt); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik.is-on { background: var(--at-flik-on); color: var(--at-flik-on-txt); box-shadow: 0 8px 18px -8px rgba(22, 20, 28, 0.6); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik .flik-text { display: none !important; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flik-agir { width: 56px; height: 56px; margin: 0 2px; background: transparent; box-shadow: none; }
+
+/* Hem: fotot med vippa uppe till vänster och stämningskapseln till höger */
+.hero-foto::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(14, 10, 24, 0) 52%, rgba(14, 10, 24, 0.55)); }
+.hero-vippa { position: absolute; top: 14px; left: 14px; z-index: 2; padding: 6px; border-radius: 999px; display: flex; }
+.hero-lagen { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 2; width: 76px; border-radius: 40px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; padding: 10px 0;
+  background: rgba(255, 255, 255, 0.16) !important; border-color: rgba(255, 255, 255, 0.35) !important; }
+.hero-lage { display: flex; flex-direction: column; align-items: center; gap: 6px; border: none; background: none; color: #fff; padding: 2px 0; min-height: var(--at-mal); cursor: pointer; }
+.hero-lage-ikon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.9); color: #16141C; transition: background var(--at-medel), color var(--at-medel), transform var(--at-medel) var(--at-fjader); }
+.hero-lage.is-on .hero-lage-ikon { background: #16141C; color: #fff; transform: scale(1.06); }
+.hero-lage:active .hero-lage-ikon { transform: scale(0.92); }
+.hero-lage-namn { font-size: 11px; font-weight: 600; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
+.hero-lage:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 12px; }
+.hero-text7 { position: absolute; left: 20px; bottom: 18px; right: 104px; z-index: 2; pointer-events: none; color: #fff; display: flex; flex-direction: column; gap: 4px; }
+.hero-text7 .hero-namn { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); }
+.hero-text7 .hero-sub { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: rgba(255, 255, 255, 0.88); }
+
+/* Snabbrutorna: läget som en liten pill med prick */
+:is(.hem6, .vagg) .snabbruta-status { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12px;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+:is(.hem6, .vagg) .snabbruta-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--dim3); flex: none; }
+:is(.hem6, .vagg) .snabbruta.is-on .snabbruta-status::before { background: var(--at-ok); }
+:is(.hem6, .vagg) .snabbruta.varn .snabbruta-status::before { background: var(--at-varn); }
+
+/* Hushållet som ett mjukt färgat kort */
+:root[data-tema="gryning"] .hushall6 { background: linear-gradient(120deg, #DCCFFB 0%, #F6D5E6 100%) !important; border-color: rgba(255, 255, 255, 0.7); }
+:root[data-tema="skymning"] .hushall6 { background: linear-gradient(120deg, #3B3068 0%, #5B3150 100%) !important; }
+
+/* Rummet: rubrikrad, foto med bubblor och ett ark med urtag */
+.rum7 .rum7-topp { display: flex; align-items: center; gap: 12px; padding: calc(12px + var(--top)) 16px 14px; }
+.rum7 .rum7-topp h1 { flex: 1; margin: 0; text-align: center; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rum7-rund { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--txt);
+  background: var(--at-glas-2); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.rum7-rund:focus-within, .rum7-rund:focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 2px; }
+.rum7-foto { position: relative; margin: 0 12px; aspect-ratio: 1024 / 688; border-radius: 32px 32px 0 0; overflow: hidden; background: var(--yta); }
+.rum7-foto .ljusbild { position: absolute; inset: 0; }
+.rum7-agirsbild { position: absolute; left: 14px; bottom: 46px; z-index: 3; height: 34px; padding: 0 14px; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 600; }
+.rum7-ark { position: relative; z-index: 2; margin: -30px 0 0; padding: 26px 0 8px; border-radius: 32px 32px 0 0; background: var(--at-ark-tat, var(--bg)); box-shadow: 0 -16px 40px -26px rgba(40, 20, 80, 0.45); }
+.rum7-ark::after { content: ''; position: absolute; top: -16px; left: 50%; width: 124px; height: 34px; transform: translateX(-50%); border-radius: 22px 22px 0 0; background: inherit; }
+.rum7-ark::before { content: ''; position: absolute; z-index: 1; top: -6px; left: 50%; width: 46px; height: 6px; transform: translateX(-50%); border-radius: 3px; background: var(--kant2); }
+.rum7-info { padding: 0 20px 6px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+.bubblor { position: absolute; inset: 0; z-index: 2; }
+.bubbla-enhet { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; border: none; background: none; padding: 0; cursor: pointer;
+  animation: at-pop var(--at-lang) var(--at-fjader) both; -webkit-tap-highlight-color: transparent; }
+.bubbla-ikon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.55); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.5); transition: background var(--at-medel), color var(--at-medel), box-shadow var(--at-medel), transform var(--at-medel) var(--at-fjader); }
+.bubbla-enhet.is-on .bubbla-ikon { background: #fff; color: #16141C; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.22), 0 0 30px rgba(255, 214, 160, 0.65); }
+.bubbla-enhet.vantar .bubbla-ikon { animation: at-vantring 1.4s ease-in-out infinite; }
+.bubbla-enhet.varn .bubbla-ikon { border-color: var(--at-varn); color: #fff; background: color-mix(in srgb, var(--at-varn) 70%, transparent); }
+.bubbla-enhet:active .bubbla-ikon { transform: scale(0.9); }
+.bubbla-enhet:focus-visible { outline: none; }
+.bubbla-enhet:focus-visible .bubbla-ikon { outline: 2px solid #fff; outline-offset: 3px; }
+.bubbla-varde { font-size: 11px; font-weight: 600; color: #fff; padding: 3px 8px; border-radius: 999px; background: rgba(16, 12, 26, 0.48); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@keyframes at-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes at-vantring { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.6); } 50% { box-shadow: 0 0 0 9px rgba(255, 255, 255, 0); } }
+
+/* Reglaget i rummet: svart fyllning och vit knopp */
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow { height: 66px; border-radius: 999px; background: var(--at-glas-1); border: 1px solid var(--at-glas-kant); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-fill { background: var(--at-flik-on) !important; box-shadow: none !important; border-radius: 999px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-handle { width: 54px; height: 54px; top: 5px; margin-left: -18px; border-radius: 50%; background: var(--at-flik-on-txt); border: none; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-icon { mix-blend-mode: difference; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-icon svg { stroke: #fff !important; }
+
+/* Välkommen: inramat foto med svävande bubblor och en knapp att dra */
+.valk-foto7 { height: 290px; margin: 18px -4px 20px; border: 6px solid rgba(255, 255, 255, 0.72); border-radius: 40px; }
+.valk-bubbla { position: absolute; z-index: 1; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #16141C; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5); animation: at-flyt 5s ease-in-out infinite; }
+.valk-bubbla.b1 { left: 14%; top: 18%; }
+.valk-bubbla.b2 { right: 26%; top: 52%; animation-delay: -2s; }
+.valk-kapsel { position: absolute; z-index: 1; right: 8%; top: 12%; width: 58px; height: 140px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 4px;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #16141C; animation: at-flyt 6s ease-in-out infinite -1s; }
+.valk-kapsel svg { box-sizing: content-box; padding: 12px; border-radius: 50%; background: #fff; margin-bottom: 8px; }
+.valk-kapsel i, .knapp-pil-chevroner i { width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: 0.3; animation: at-chevron 1.6s ease-in-out infinite; }
+.valk-kapsel i { color: #fff; }
+.valk-kapsel i:nth-of-type(2), .knapp-pil-chevroner i:nth-of-type(2) { animation-delay: 0.2s; }
+.valk-kapsel i:nth-of-type(3), .knapp-pil-chevroner i:nth-of-type(3) { animation-delay: 0.4s; }
+.knapp-pil-chevroner { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
+.knapp-pil-chevroner i { transform: rotate(-45deg); }
+@keyframes at-flyt { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@keyframes at-chevron { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bubbla-enhet, .bubbla-enhet.vantar .bubbla-ikon, .valk-bubbla, .valk-kapsel, .valk-kapsel i, .knapp-pil-chevroner i { animation: none !important; }
+  .bubbla-enhet .bubbla-ikon, .hero-lage-ikon { transition: none; }
+}

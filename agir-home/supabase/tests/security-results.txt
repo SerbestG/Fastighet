@@ -1,0 +1,186 @@
+psql:baseline/00_supabase_stubs.sql:53: WARNING:  wal_level is insufficient to publish logical changes
+HINT:  Set wal_level to "logical" before creating subscriptions.
+psql:baseline/01_production_2026-12-07.sql:296: NOTICE:  policy "se egen medlemsrad" for relation "public.household_members" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:38: NOTICE:  policy "medlemmar ser enhetsregistret" for relation "public.devices" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:69: NOTICE:  policy "ägaren ser säkerhetsloggen" for relation "public.security_events" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:716: NOTICE:  trigger "agir_after_household_state" for relation "public.household_state" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:734: NOTICE:  trigger "agir_audit_members" for relation "public.household_members" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:763: NOTICE:  trigger "agir_device_state_order" for relation "public.device_state" does not exist, skipping
+psql:migrations/20261208100000_r1_security_foundation.sql:778: NOTICE:  trigger "agir_command_finished" for relation "public.device_commands" does not exist, skipping
+psql:migrations/20261208100100_r1_security_enforcement.sql:101: NOTICE:  trigger "agir_guard_household_state" for relation "public.household_state" does not exist, skipping
+SET
+DROP SCHEMA
+CREATE SCHEMA
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+INSERT 0 7
+INSERT 0 2
+INSERT 0 7
+INSERT 0 2
+ ok 
+----
+ 
+(1 row)
+
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+Output format is aligned.
+Border style is 1.
+  n  | result |                                                          name                                                          | detail 
+-----+--------+------------------------------------------------------------------------------------------------------------------------+--------
+   1 | PASS   | fixture: device registry synced from built-ins and haMap                                                               | 
+   2 | PASS   | 1.1 guest unlock via command_device is denied (no_permission)                                                          | 
+   3 | PASS   | 1.2 guest cannot even obtain an unlock confirmation                                                                    | 
+   4 | PASS   | 1.3 guest direct INSERT into device_commands is refused by the DB                                                      | 
+   5 | PASS   | 1.4 guest cannot rewrite an existing command                                                                           | 
+   6 | PASS   | 1.5 guest unlock through Agir (channel ai) is denied                                                                   | 
+   7 | PASS   | 1.6 guest cannot remap a light to the lock entity (haMap is owner-only)                                                | 
+   8 | PASS   | 1.7 no command exists for k1 from the guest that is not rejected                                                       | 
+   9 | PASS   | 2.1 guest disarm via set_alarm_mode is denied                                                                          | 
+  10 | PASS   | 2.2 guest writing alarm:off into household_state is ignored by the guard                                               | 
+  11 | PASS   | 2.3 guest cannot call the internal alarm decision function                                                             | 
+  12 | PASS   | 2.4 guest "arriving home" cannot disarm through the presence channel                                                   | 
+  13 | PASS   | 2.5 guest cannot obtain a disarm confirmation                                                                          | 
+  14 | PASS   | 2.6 guest without larm cannot change the alarm mode at all                                                             | 
+  15 | PASS   | 2.7 alarm is still fully armed after all guest attempts                                                                | 
+  16 | PASS   | 3.1 guest UPDATE of automations is reverted                                                                            | 
+  17 | PASS   | 3.2 guest UPSERT (how the app saves) cannot replace automations/schedules/buttons/scenes                               | 
+  18 | PASS   | 3.3 the blocked change is in the security log                                                                          | 
+  19 | PASS   | 3.4 guest cannot move the home location (used for arrive-home disarm)                                                  | 
+  20 | PASS   | 3.5 adult cannot remap devices to Home Assistant entities (owner-only)                                                 | 
+  21 | PASS   | 3.6 a client cannot fake a hub heartbeat                                                                               | 
+  22 | PASS   | 4.1 guest direct INSERT into device_state is refused                                                                   | 
+  23 | PASS   | 4.2 guest direct UPDATE of device_state is refused                                                                     | 
+  24 | PASS   | 4.3 guest reporting the real lock as unlocked is rejected (not_trusted)                                                | 
+  25 | PASS   | 4.4a adult runner phone may report a real device it can control (unconfirmed)                                          | 
+  26 | PASS   | 4.4b while the hub is active, no phone may report real devices                                                         | 
+  27 | PASS   | 4.5 guest without varme cannot change a (demo) radiator via state reports                                              | 
+  28 | PASS   | 4.6 alarm state cannot be reported                                                                                     | 
+  29 | PASS   | 4.7 owner phone report is stored but NOT confirmed                                                                     | 
+  30 | PASS   | 4.8 unknown device ids are rejected                                                                                    | 
+  31 | PASS   | 4.9 no client-written row is ever confirmed                                                                            | 
+  32 | PASS   | 5.1 a client cannot call hub_claim_commands                                                                            | 
+  33 | PASS   | 5.2 a client cannot call hub_report_states (cannot write confirmed state)                                              | 
+  34 | PASS   | 5.3 a client cannot evaluate authorization as another user                                                             | 
+  35 | PASS   | 5.4 a client cannot write the security log directly                                                                    | 
+  36 | PASS   | 5.5 confirmations are not readable by clients                                                                          | 
+  37 | PASS   | 5.6 a client cannot mint its own confirmation                                                                          | 
+  38 | PASS   | 5.7 a client cannot write the device registry                                                                          | 
+  39 | PASS   | 5.8 a client cannot reclassify the lock as a light                                                                     | 
+  40 | PASS   | 5.9 TRUNCATE is not available to clients                                                                               | 
+  41 | PASS   | 5.10 a guest cannot promote themself                                                                                   | 
+  42 | PASS   | 5.11 a guest cannot edit their own role/perms row                                                                      | 
+  43 | PASS   | 5.12 anonymous callers cannot command devices                                                                          | 
+  44 | PASS   | 5.13 commands with unknown fields are rejected                                                                         | 
+  45 | PASS   | 5.14 the security log is not visible to a guest                                                                        | 
+  46 | PASS   | 5.15 security events exist for the denied attempts (owner can review)                                                  | 
+  47 | PASS   | 6.1 expired guest cannot command even a lamp                                                                           | 
+  48 | PASS   | 6.2 expired guest cannot change the alarm                                                                              | 
+  49 | PASS   | 6.3 expired guest cannot read device state                                                                             | 
+  50 | PASS   | 6.4 expired guest cannot write household settings                                                                      | 
+  51 | PASS   | 6.5 expired guest cannot obtain confirmations                                                                          | 
+  52 | PASS   | 6.6 command from a member who expired before execution is not handed to the hub                                        | 
+  53 | PASS   | 7.1 the hub never receives unauthorized (legacy/direct) command rows                                                   | 
+  54 | PASS   | 7.2 a hub for another household cannot claim this household's commands                                                 | 
+  55 | PASS   | 7.3 the right hub claims the authorized command exactly once                                                           | 
+  56 | PASS   | 7.4 a second claim does not hand out the same command again                                                            | 
+  57 | PASS   | 7.5 a client cannot acknowledge hub commands                                                                           | 
+  58 | PASS   | 7.6 a phone cannot steal a command the hub already claimed                                                             | 
+  59 | PASS   | 7.7 a guest cannot act as a runner                                                                                     | 
+  60 | PASS   | 7.8 a hub cannot acknowledge another household's command                                                               | 
+  61 | PASS   | 7.9 a client cannot pose as the hub (runner bookkeeping is hub-only)                                                   | 
+  62 | PASS   | 7.10 a hub heartbeat changes only runner fields (never the alarm)                                                      | 
+  63 | PASS   | 8.1 Agir unlock without a server confirmation is refused                                                               | 
+  64 | PASS   | 8.2 a confirmation issued for the app channel cannot be used by Agir                                                   | 
+  65 | PASS   | 8.3 unlock from the wall panel is denied                                                                               | 
+  66 | PASS   | 8.4 voice cannot obtain an unlock confirmation                                                                         | 
+  67 | PASS   | 8.5 disarm from the wall panel is denied                                                                               | 
+  68 | PASS   | 8.6 an automation can never unlock                                                                                     | 
+  69 | PASS   | 8.7 an automation can never disarm                                                                                     | 
+  70 | PASS   | 8.8 Agir acting for a guest has only the guest's permissions (no heat)                                                 | 
+  71 | PASS   | 8.9 unknown channels are rejected                                                                                      | 
+  72 | PASS   | 8.10 Agir unlock WITH a matching ai-channel confirmation is accepted (queued for the hub)                              | 
+  73 | PASS   | 9.1 owner unlock with a fresh confirmation is accepted                                                                 | 
+  74 | PASS   | 9.2 the same confirmation cannot be used twice                                                                         | 
+  75 | PASS   | 9.3 a replayed request (same idempotency key) returns the original command and creates nothing                         | 
+  76 | PASS   | 9.4 another member cannot use the owner's confirmation                                                                 | 
+  77 | PASS   | 9.5 an expired confirmation (older than 60 s) is refused                                                               | 
+  78 | PASS   | 9.6 a disarm confirmation cannot unlock the door                                                                       | 
+  79 | PASS   | 9.7 another user cannot reuse someone's idempotency key to read or hijack a command                                    | 
+  80 | PASS   | 9.8 owner disarm with the matching confirmation works                                                                  | 
+  81 | PASS   | 9.9 the used disarm confirmation cannot disarm again                                                                   | 
+  82 | PASS   | 9.10 confirmations are valid for at most 60 seconds                                                                    | 
+  83 | PASS   | 9.11 the hub drops commands whose validity window has passed                                                           | 
+  84 | PASS   | 10.1 owner of another household cannot command devices here                                                            | 
+  85 | PASS   | 10.2 ... nor change the alarm                                                                                          | 
+  86 | PASS   | 10.3 ... nor obtain confirmations                                                                                      | 
+  87 | PASS   | 10.4 ... nor read state, commands, registry or settings                                                                | 
+  88 | PASS   | 10.5 ... nor overwrite settings                                                                                        | 
+  89 | PASS   | 10.6 ... nor claim commands as a runner                                                                                | 
+  90 | PASS   | 10.7 ... nor claim another household's command through their own household id                                          | 
+  91 | PASS   | 10.8 ... nor report device state here                                                                                  | 
+  92 | PASS   | 11.1 guest turns on a (demo) lamp                                                                                      | 
+  93 | PASS   | 11.2 guest turns on a real lamp: queued for the hub, state shows it as requested                                       | 
+  94 | PASS   | 11.3 guest may LOCK the door (no permission needed, no confirmation)                                                   | 
+  95 | PASS   | 11.4 automations may lock                                                                                              | 
+  96 | PASS   | 11.5 guest state report for a demo lamp it may control is accepted                                                     | 
+  97 | PASS   | 11.6 adult arms the alarm without a confirmation                                                                       | 
+  98 | PASS   | 11.7 member with lock but without alarm permission cannot unlock while fully armed                                     | 
+  99 | PASS   | 11.8 adult unlock with confirmation is accepted                                                                        | 
+ 100 | PASS   | 11.9 the hub receives the confirmed unlock                                                                             | 
+ 101 | PASS   | 11.10 hub ack + feedback: command succeeded, state confirmed, request cleared                                          | 
+ 102 | PASS   | 11.11 failed commands are recorded as failed on the command and the device                                             | 
+ 103 | PASS   | 11.12 owner disarms with a confirmation                                                                                | 
+ 104 | PASS   | 11.13 adult with alarm permission arriving home disarms through presence                                               | 
+ 105 | PASS   | 11.14 adult edits automations                                                                                          | 
+ 106 | PASS   | 11.15 owner upsert saves the device list but the alarm in the blob is ignored                                          | 
+ 107 | PASS   | 11.16 guest still saves ordinary preferences                                                                           | 
+ 108 | PASS   | 11.17 owner phone claims a queued command                                                                              | 
+ 109 | PASS   | 11.18 ... and completes it                                                                                             | 
+ 110 | PASS   | 11.19 a device bound to a lock.* entity is protected as a lock (guest cannot "turn it off")                            | 
+ 111 | PASS   | 11.20 owner can read the security log                                                                                  | 
+ 112 | PASS   | 11.21 membership changes are audited                                                                                   | 
+ 113 | PASS   | 11.22 a wrong invite code returns nothing and is recorded                                                              | 
+ 114 | PASS   | 11.23 after 10 wrong codes in 15 minutes even the right code is refused (brute force)                                  | 
+ 115 | PASS   | 11.24 the right invite code works                                                                                      | 
+ 116 | PASS   | 11.25 command flooding is rate limited                                                                                 | 
+ 117 | PASS   | 12.1 a delayed (older) hub report cannot overwrite a newer confirmed lock state                                        | 
+ 118 | PASS   | 12.2 a duplicated hub report is harmless (same confirmed state)                                                        | 
+ 119 | PASS   | 12.3 an unlock request is recorded as requested, never as the lock state                                               | 
+ 120 | PASS   | 12.4 a stale report matching the request neither unlocks the shown state nor clears the request                        | 
+ 121 | PASS   | 12.5 the newer device report confirms the unlock and clears the request                                                | 
+ 122 | PASS   | 12.6 a failed lock command clears the request and keeps the last confirmed state (unlocked)                            | 
+ 123 | PASS   | 12.7 an expired command clears the request and records why                                                             | 
+ 124 | PASS   | 12.8 concurrent: lock from one phone is queued                                                                         | 
+ 125 | PASS   | 12.9 concurrent: the later unlock request (with confirmation) becomes the requested state, the lock state is untouched | 
+ 126 | PASS   | 12.10 concurrent: an unlock without confirmation is still refused                                                      | 
+ 127 | PASS   | 12.11 a phone cannot report the lock state while the hub runs (not_trusted)                                            | 
+ 128 | PASS   | 12.12 an older phone report cannot overwrite a newer confirmed hub state                                               | 
+ 129 | PASS   | 12.13 a newer runner-phone report is shown as last known, never as confirmed                                           | 
+ 130 | PASS   | 12.14 a future-dated stored state does not block a real hub report                                                     | 
+(130 rows)
+
+ passed | failed | total 
+--------+--------+-------
+    130 |      0 |   130
+(1 row)
+
+DO

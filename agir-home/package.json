@@ -6,12 +6,19 @@
   "description": "Agir Home – styr hela hemmet från telefonen",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run hub && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "build:artifact": "tsc --noEmit && VITE_ROUTER=hash vite build --outDir dist-artifact --base ./ && node scripts/inline.mjs",
+    "typecheck": "tsc --noEmit",
+    "hub": "esbuild hub/main.ts --bundle --platform=node --format=esm --target=node20 --outfile=public/agir-hub.mjs && cp public/agir-hub.mjs ../agir-hub-addon/agir_hub/agir-hub.mjs",
+    "test:unit": "esbuild tests/*.test.ts --bundle --platform=node --format=esm --outdir=.test-build --out-extension:.js=.mjs --log-level=warning && node --test .test-build/*.mjs"
   },
   "dependencies": {
+    "@fontsource/inter-tight": "^5.3.0",
     "@fontsource/montserrat": "^5.1.0",
+    "@fontsource/outfit": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@supabase/supabase-js": "^2.45.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -19,6 +26,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.21.5",
     "typescript": "^5.7.3",
     "vite": "^5.4.11"
   }

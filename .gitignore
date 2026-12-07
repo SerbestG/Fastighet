@@ -14,3 +14,4 @@ storage/
 .vitest/
 e2e/screenshots/
 openapi.json
+dist-artifact/
