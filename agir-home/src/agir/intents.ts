@@ -1,10 +1,12 @@
 import type { DeviceState } from '../devices/types';
+import { dela } from './dela';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
 import { allPlacements, taNekad, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
-export interface Reply { title: string; detail: string }
+/** confirm: åtgärden är inte gjord än – den görs först när användaren bekräftar (lås upp, larma av). */
+export interface Reply { title: string; detail: string; confirm?: { label: string; run: () => Reply } }
 
 const ROOM_WORDS: [string, string][] = [
   ['vardagsrum', 'kok'], ['kök', 'kok'], ['matbord', 'kok'], ['hall', 'entre'], ['entré', 'entre'], ['dörr', 'entre'],
@@ -23,8 +25,25 @@ const scene = (id: string) => sceneById(id) ?? HOME_SCENES.find((s) => s.id === 
  * Tolkar vanlig svenska och utför det direkt. Körs helt i telefonen –
  * senare kan samma gränssnitt prata med en språkmodell i Agir Hub.
  */
-/** Svarar alltid sant: blev något nekat av behörigheterna säger Agir det, och ett fel ger ett svar i stället för tystnad. */
 export function handle(input: string): Reply {
+  const delar = dela(input);
+  if (delar.length > 1) {
+    // Flera kommandon i en mening: "tänd i köket och lås dörren". Varje del körs för sig; en del som
+    // kräver bekräftelse väntar, resten görs direkt.
+    const svar = delar.map(ett);
+    const vantar = svar.find((r) => r.confirm);
+    const gjort = svar.filter((r) => !r.confirm);
+    return {
+      title: gjort.map((r) => r.title).join(' ') || vantar!.title,
+      detail: [...gjort.map((r) => r.detail).filter(Boolean), vantar ? vantar.title + ' ' + vantar.detail : ''].filter(Boolean).join(' '),
+      ...(vantar?.confirm ? { confirm: vantar.confirm } : {}),
+    };
+  }
+  return ett(input);
+}
+
+/** Svarar alltid sant: blev något nekat av behörigheterna säger Agir det, och ett fel ger ett svar i stället för tystnad. */
+function ett(input: string): Reply {
   taNekad();
   try {
     const r = tolka(input);
@@ -35,6 +54,9 @@ export function handle(input: string): Reply {
     return { title: 'Något gick fel.', detail: 'Försök säga det på ett annat sätt.' };
   }
 }
+
+/** Kör en bekräftad åtgärd med samma behörighetskontroll som allt annat. */
+const bekrafta = (label: string, run: () => Reply) => ({ label, run: () => { taNekad(); const r = run(); const n = taNekad(); return n ? { title: 'Det får du inte göra.', detail: n } : r; } });
 
 function tolka(input: string): Reply {
   const t = input.toLowerCase().trim().replace(/[!?.]/g, '');
@@ -102,6 +124,9 @@ function tolka(input: string): Reply {
     const sc = scene('natt'); applyScene(sc);
     return { title: 'Godnatt.', detail: sc.say };
   }
+  for (const [re, id, titel] of [[/semester|resa bort|åker bort/, 'semester', 'Trevlig resa.'], [/god morgon|morgonljus/, 'morgon', 'God morgon.'], [/middag/, 'middag', 'Smaklig måltid.'], [/avkoppling|slappna av|koppla av|vila/, 'avkoppling', 'Nu kan du koppla av.']] as [RegExp, string, string][]) {
+    if (re.test(t) && !/larm/.test(t)) { const sc = scene(id); if (sc) { applyScene(sc); return { title: titel, detail: sc.say }; } }
+  }
   if (/film|bio/.test(t)) {
     const sc = scene('film'); applyScene(sc);
     return { title: 'Filmdags.', detail: sc.say };
@@ -113,7 +138,7 @@ function tolka(input: string): Reply {
 
   if (/sparat|spara/.test(t)) {
     // Ärligt: Agir har inte data för en besparing än – visa det som faktiskt mäts.
-    return { title: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.`, detail: `Ungefär ${Math.round(kwhToday(s))} kWh idag. Hur mycket ni sparar kan jag räkna ut när jag har följt huset en månad.` };
+    return { title: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW just nu.`, detail: kwhToday(s) > 0 ? `${fmtNum(Math.round(kwhToday(s) * 10) / 10)} kWh idag, räknat för den tid jag har följt huset. Hur mycket ni sparar kan jag säga när jag har följt huset en månad.` : 'Jag har inte följt huset länge nog idag för att säga hur mycket som gått åt.' };
   }
   if (/elpris|kostar elen|elen kostar|billig/.test(t)) {
     const c = cheapestWindow(), live = priceHours().live;
@@ -127,7 +152,10 @@ function tolka(input: string): Reply {
   }
 
   if (/larm|skalskydd/.test(t)) {
-    if (/av|stäng|avlarm/.test(t) && !/skalskydd/.test(t)) { setAlarm('off'); return { title: 'Avlarmat.', detail: 'Larmet är avstängt.' }; }
+    if (/av|stäng|avlarm/.test(t) && !/skalskydd/.test(t)) {
+      if (s.alarm === 'off') return { title: 'Larmet är redan av.', detail: '' };
+      return { title: 'Ska jag stänga av larmet?', detail: 'Bekräfta så larmar jag av.', confirm: bekrafta('Larma av', () => { setAlarm('off'); return { title: 'Avlarmat.', detail: 'Larmet är avstängt.' }; }) };
+    }
     if (/skalskydd|hemma/.test(t)) { setAlarm('perimeter'); return { title: 'Skalskyddet är på.', detail: 'Dörrar och fönster larmar, ni kan röra er fritt inne.' }; }
     if (/är|status/.test(t)) return { title: s.alarm === 'off' ? 'Larmet är av.' : 'Larmet är på.', detail: s.alarm === 'full' ? 'Fullt larm.' : s.alarm === 'perimeter' ? 'Skalskydd.' : 'Säg "larma" så slår jag på det.' };
     setAlarm('full'); return { title: 'Larmet är på.', detail: 'Fullt larm. Rörelse i huset larmar direkt till dig.' };
@@ -140,7 +168,10 @@ function tolka(input: string): Reply {
       const ok = s.devices[lock.id]?.on; const win = openWindows(s);
       return { title: ok ? 'Ja, dörren är låst.' : 'Nej, dörren är olåst.', detail: win.length ? `Men fönstret i ${roomName(win[0].room)} står öppet.` : 'Alla fönster är stängda.' };
     }
-    if (/upp/.test(t)) { setDevice(lock.id, { on: false }); return { title: 'Dörren är upplåst.', detail: 'Den låses automatiskt igen om två minuter.' }; }
+    if (/upp/.test(t)) {
+      if (!s.devices[lock.id]?.on) return { title: 'Dörren är redan olåst.', detail: '' };
+      return { title: 'Ska jag låsa upp ytterdörren?', detail: 'Bekräfta så låser jag upp.', confirm: bekrafta('Lås upp', () => { setDevice(lock.id, { on: false }); return { title: 'Dörren är upplåst.', detail: 'Den låses automatiskt igen om två minuter.' }; }) };
+    }
     setDevice(lock.id, { on: true }); return { title: 'Dörren är låst.', detail: 'Ytterdörren låstes nu.' };
   }
 

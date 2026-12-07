@@ -17,7 +17,7 @@ const greeting = () => {
 };
 
 /** Rummet som en fotoruta (som i Apples Hem): ett tryck tänder eller släcker, pilen eller ett långt tryck öppnar rummet. */
-function RumsRuta({ s, r }: { s: AppState; r: Room }) {
+export function RumsRuta({ s, r }: { s: AppState; r: Room }) {
   const lamps = roomLamps(s, r.id);
   const lv = roomLevel(s, lamps);
   const dv = allPlacements(s).filter((p) => p.room === r.id);
@@ -52,7 +52,7 @@ function RumsRuta({ s, r }: { s: AppState; r: Room }) {
 }
 
 /** En av de tre stora rutorna överst: ett tryck gör det vanligaste. */
-function SnabbRuta({ ikon, namn, status, pa, varn, onClick, label }: { ikon: IconName; namn: string; status: string; pa: boolean; varn?: boolean; onClick: () => void; label: string }) {
+export function SnabbRuta({ ikon, namn, status, pa, varn, onClick, label }: { ikon: IconName; namn: string; status: string; pa: boolean; varn?: boolean; onClick: () => void; label: string }) {
   return (
     <button className={'snabbruta' + (pa ? ' is-on' : '') + (varn ? ' varn' : '')} onClick={onClick} aria-label={label}>
       <span className="snabbruta-ikon" aria-hidden="true"><Icon name={ikon} size={20} stroke={1.9} /></span>

@@ -6,7 +6,7 @@ import { handle, SUGGESTIONS, type Reply } from '../agir/intents';
 import { useApp } from '../state/store';
 import { clock } from '../state/derived';
 
-interface Msg { who: 'du' | 'agir'; text: string; detail?: string }
+interface Msg { who: 'du' | 'agir'; text: string; detail?: string; confirm?: Reply['confirm'] }
 
 type SR = { lang: string; interimResults: boolean; onresult: (e: { results: { 0: { transcript: string }; isFinal: boolean }[] }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
 const SpeechRec = (window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
@@ -47,7 +47,7 @@ export function Agir() {
     // Skriver man medan Agir lyssnar ska svaret synas, inte "Jag lyssnar …".
     if (!voice.current && rec.current && listening) { rec.current.onresult = () => {}; rec.current.stop(); setListening(false); setInterim(''); }
     const r: Reply = handle(t);
-    setMsgs((m) => [...m, { who: 'du', text: t }, { who: 'agir', text: r.title, detail: r.detail }]);
+    setMsgs((m) => [...m.map((x) => ({ ...x, confirm: undefined })), { who: 'du', text: t }, { who: 'agir', text: r.title, detail: r.detail, confirm: r.confirm }]);
     setText('');
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     if (voice.current) { speak(`${r.title} ${r.detail}`); voice.current = false; }
@@ -76,6 +76,12 @@ export function Agir() {
   };
 
   const last = msgs.filter((m) => m.who === 'agir').slice(-1)[0];
+  /** Bekräfta eller avbryt en åtgärd som Agir väntar med (lås upp, larma av). */
+  const svaraPa = (ja: boolean) => {
+    const c = last?.confirm; if (!c) return;
+    const r: Reply = ja ? c.run() : { title: 'Okej, jag låter bli.', detail: '' };
+    setMsgs((m) => [...m.map((x) => ({ ...x, confirm: undefined })), { who: 'du', text: ja ? c.label : 'Avbryt' }, { who: 'agir', text: r.title, detail: r.detail }]);
+  };
   const log = events.filter((e) => e.byAgir).slice(0, 6);
 
   return (
@@ -86,6 +92,12 @@ export function Agir() {
         <div className={'orb' + (listening ? ' lyssnar' : '')} aria-hidden="true" />
         <span className="agir-rubrik" aria-live="polite">{listening ? (interim || 'Jag lyssnar …') : last ? last.text : 'Vad kan jag göra?'}</span>
         {last && !listening && last.detail && <span className="agir-svar in">{last.detail}</span>}
+        {last?.confirm && !listening && (
+          <span className="agir-bekrafta">
+            <button className="textknapp stark" onClick={() => svaraPa(true)}>{last.confirm.label}</button>
+            <button className="textknapp" onClick={() => svaraPa(false)}>Avbryt</button>
+          </span>
+        )}
       </div>
 
       <div className="forslag">

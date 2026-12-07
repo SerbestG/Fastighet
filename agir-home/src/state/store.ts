@@ -630,10 +630,12 @@ export function applyScene(sc: Scene, kind: 'home' | 'light' = 'home') {
     : {};
   setMany({ ...others, ...sc.patches });
   if (sc.alarm) setAlarm(sc.alarm, false);
+  if (sc.eco) allPlacements().filter((p) => p.kind === 'heat').forEach((p) => setDevice(p.id, { mode: 'eco' }));
+  if (sc.simulera !== undefined) setSimulera(sc.simulera);
   if (kind === 'home') set({ scene: sc.id });
   else set({ lightScene: sc.id });
   if (sc.id === 'hemma') trigger('home');
-  if (sc.id === 'borta') trigger('leave');
+  if (sc.id === 'borta' || sc.id === 'semester') trigger('leave');
   logEvent('agir', `Scenen ${sc.label} startade`, 'Från appen.');
 }
 

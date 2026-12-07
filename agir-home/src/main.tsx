@@ -16,11 +16,13 @@ import { applyTema } from './theme';
 import { getState } from './state/store';
 import { startCloud } from './cloud';
 import { App } from './App';
+import { startEnergi } from './energy';
 import { boot } from './state/store';
 
 void boot();
 applyTema(getState().tema);
 startCloud();
+startEnergi();
 createRoot(document.getElementById('root')!).render(<App />);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_ROUTER !== 'hash') {

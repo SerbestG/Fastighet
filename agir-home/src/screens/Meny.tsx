@@ -75,6 +75,7 @@ export function Automation() {
     { to: '/schema', label: 'Schema', sub: `${s.schedules.filter((x) => x.on).length} aktiva · efter klockan eller solen`, icon: 'sun' },
     { to: '/automationer', label: 'När något händer', sub: `${s.automations.filter((a) => a.on).length} aktiva · rörelse, dörr, el`, icon: 'clock' },
     { to: '/knappar', label: 'Knappar', sub: `${P.filter((p) => p.kind === 'button').length} st · knapparna på väggen`, icon: 'button' },
+    { to: '/vagg', label: 'Agir Wall', sub: 'väggskärm för surfplattan, alltid på', icon: 'grid' },
   ];
   return (
     <div className="skarm lista-skarm">

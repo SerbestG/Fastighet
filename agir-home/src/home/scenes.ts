@@ -10,6 +10,10 @@ export interface Scene {
   offOthers?: boolean;
   /** Vad Agir säger när scenen startas. */
   say: string;
+  /** All golvvärme i sparläge (följer elpriset). */
+  eco?: boolean;
+  /** Närvarosimulering på (lampor tänds och släcks som om någon vore hemma). */
+  simulera?: boolean;
 }
 
 const off = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { on: false }]));
@@ -26,16 +30,20 @@ export const HOME_SCENES: Scene[] = [
     alarm: 'perimeter' },
   { id: 'film', label: 'Film', dot: '#F472B6', say: 'Filmdags. Köket är nedsläckt och högtalaren på.',
     patches: { l2: { on: true, value: 15, tone: 'warm' }, st1: { on: true, value: 10, tone: 'warm' }, l4: { on: false }, l1: { on: false }, m1: { on: true, value: 60 } } },
-];
-
-/** Ljusscener – används av automationer. */
-export const LIGHT_SCENES: Scene[] = [
   { id: 'morgon', label: 'Morgon', dot: '#FFE2B8', say: 'Mjukt morgonljus i köket och entrén.',
     patches: { l2: { on: true, value: 50, tone: 'neutral' }, st1: { on: true, value: 60 }, l4: { on: true, value: 30 } } },
-  { id: 'dag', label: 'Dag', dot: '#FFFFFF', say: 'Fullt ljus i köket.',
-    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } } },
   { id: 'middag', label: 'Middag', dot: '#FFB35C', say: 'Varmt ljus i köket, dämpat i entrén.',
     patches: { l2: { on: true, value: 60, tone: 'warm' }, st1: { on: true, value: 40, tone: 'warm' }, l4: { on: true, value: 20 } } },
+  { id: 'avkoppling', label: 'Avkoppling', dot: '#D6A77A', say: 'Dämpat varmt ljus och lugn musik.',
+    patches: { l2: { on: true, value: 30, tone: 'warm' }, st1: { on: true, value: 20, tone: 'warm' }, l4: { on: false }, m1: { on: true, value: 25 } } },
+  { id: 'semester', label: 'Semester', dot: '#8FB3C9', say: 'Huset är låst och larmat, golvvärmen följer elpriset och lamporna tänds ibland som om någon vore hemma.',
+    patches: { ...off('m1', 'r1', 'p2'), k1: { on: true } }, offOthers: true, alarm: 'full', eco: true, simulera: true },
+];
+
+/** Ljusscener – används av automationer (Morgon och Middag finns bland husets scener ovan). */
+export const LIGHT_SCENES: Scene[] = [
+  { id: 'dag', label: 'Dag', dot: '#FFFFFF', say: 'Fullt ljus i köket.',
+    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } } },
   { id: 'lnatt', label: 'Natt', dot: '#A78BFA', say: 'Allt släckt utom entrén på 5 %.',
     patches: { l4: { on: true, value: 5 } }, offOthers: true },
 ];

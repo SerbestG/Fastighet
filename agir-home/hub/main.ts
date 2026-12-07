@@ -121,6 +121,7 @@ async function applyScene(sc: Scene) {
   const others = sc.offOthers ? Object.fromEntries(placements().filter((p) => isLightLike(p) && !(p.id in sc.patches)).map((p) => [p.id, { on: false }])) : {};
   await setMany({ ...others, ...sc.patches });
   if (sc.alarm && sc.alarm !== larmLage() && 'alarm' in MAP) { try { await ha.setAlarm(sc.alarm); alarm = sc.alarm; } catch { /* larm saknas */ } }
+  if (sc.eco) await setMany(Object.fromEntries(placements().filter((p) => p.kind === 'heat').map((p) => [p.id, { mode: 'eco' as const }])));
   hand('agir', `Scenen ${sc.label} startade`, 'Av Agir Hub.');
 }
 

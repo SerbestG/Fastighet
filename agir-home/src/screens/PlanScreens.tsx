@@ -8,7 +8,8 @@ import { ROOMS, type Placement } from '../home/model';
 import { REGIONS } from '../live';
 import { go } from '../router';
 import { allPlacements, applyScene, homeScenes, setSimulera, sceneById, setAlarm, setDevice, useApp, type AppState } from '../state/store';
-import { cheapestWindow, devicePower, deviceStatus, fmtKw, fmtNum, fmtTemp, indoorTemp, kwhToday, priceHours, totalPower } from '../state/derived';
+import { arUppmatt, cheapestWindow, devicePower, deviceStatus, effektDelad, fmtKw, fmtNum, fmtTemp, indoorTemp, priceHours, totalPower } from '../state/derived';
+import { insikter, PERIOD_NAMN, sammanfatta, useEnergiLogg, type Period } from '../energy';
 
 /** Huset i 3D – nås från Hem. */
 export function Huset() {
@@ -121,6 +122,48 @@ function PrisDiagram({ s }: { s: AppState }) {
   );
 }
 
+const kwhText = (v: number) => (v < 10 ? fmtNum(Math.round(v * 10) / 10) : String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
+
+/** Förbrukning per period: bara tid då Agir följde huset, märkt uppmätt eller uppskattat. */
+function Forbrukning() {
+  const logg = useEnergiLogg();
+  const [period, setPeriod] = useState<Period>('dag');
+  const sum = sammanfatta(logg, period, Date.now());
+  const max = Math.max(...sum.staplar.map((x) => x.kwh), 0.001);
+  const ins = insikter(logg, Date.now());
+  const fran = logg.start ? new Date(logg.start).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' }) : '';
+  const delar = [sum.uppmatt > 0 ? `${kwhText(sum.uppmatt)} kWh uppmätt` : '', sum.uppskattat > 0 ? `${kwhText(sum.uppskattat)} kWh uppskattat` : ''].filter(Boolean).join(' · ');
+  return (
+    <>
+      <div className="sektion-rubrik">Förbrukning</div>
+      <div className="hem4-scener" role="tablist" aria-label="Period">
+        {(Object.keys(PERIOD_NAMN) as Period[]).map((p) => (
+          <button key={p} role="tab" className={'scenknapp' + (period === p ? ' is-on' : '')} aria-selected={period === p} onClick={() => setPeriod(p)}>{PERIOD_NAMN[p]}</button>
+        ))}
+      </div>
+      {sum.harData ? (
+        <figure className="forbr" aria-label={`${PERIOD_NAMN[period]}: ${kwhText(sum.kwh)} kWh, ungefär ${Math.round(sum.kr)} kronor.`}>
+          <div className="forbr-summa"><b>{kwhText(sum.kwh)}</b><span>kWh</span><em>{sum.krSpot ? '' : 'ca '}{Math.round(sum.kr)} kr</em></div>
+          <div className="forbr-kalla">{delar}</div>
+          <div className="pris-staplar forbr-staplar">
+            {sum.staplar.map((x) => <span key={x.nyckel} className={'pris-stapel' + (x.harData ? '' : ' tom')} style={{ height: `${x.harData ? Math.max(4, (x.kwh / max) * 100) : 3}%` }} title={`${x.etikett}: ${x.harData ? `${kwhText(x.kwh)} kWh` : 'ingen data'}`} />)}
+          </div>
+          <div className="pris-axel"><span>{sum.staplar[0]?.etikett}</span><span>{sum.staplar[sum.staplar.length - 1]?.etikett}</span></div>
+          <figcaption className="pris-kalla">
+            Agir har följt huset {Math.round(sum.tackning * 100)} % av perioden, sedan {fran}. {sum.krSpot ? 'Kostnaden är spotpris exkl. moms och nät.' : 'Kostnaden bygger delvis på ett typiskt prisdygn.'}
+          </figcaption>
+        </figure>
+      ) : (
+        <p className="fotnot">Ingen förbrukning för perioden än. Agir räknar bara tid då huset följs, och visar inga påhittade siffror.</p>
+      )}
+      {ins.length > 0 && <>
+        <div className="sektion-rubrik">Insikter</div>
+        <div className="insikter">{ins.map((x) => <p key={x.id}>{x.text}</p>)}</div>
+      </>}
+    </>
+  );
+}
+
 export function Energi() {
   const s = useApp((x) => x);
   const { show, el } = useSheet();
@@ -133,12 +176,15 @@ export function Energi() {
   const eco = heats.some((p) => s.devices[p.id]?.mode === 'eco');
   const top = P.map((p) => ({ p, kw: devicePower(p, s.devices) })).filter((x) => x.kw >= 0.002).sort((a, b) => b.kw - a.kw).slice(0, 5);
   const dyr = now > 1.0;
+  const delad = effektDelad(s);
+  const helaMatt = delad.uppskattat === 0 && delad.uppmatt > 0;
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Energi" status={`Uppskattat ca ${Math.round(kwhToday(s))} kWh hittills idag`} />
-      <Siffra v={totalPower(s)} unit="kW" label={`Uppskattat ${fmtKw(totalPower(s))} just nu`}
+      <Header title="Energi" status={helaMatt ? 'Uppmätt effekt just nu' : delad.uppmatt > 0 ? `${fmtKw(delad.uppmatt)} uppmätt · resten uppskattat` : 'Uppskattad effekt just nu'} />
+      <Siffra v={totalPower(s)} unit="kW" label={`${helaMatt ? 'Uppmätt' : 'Uppskattat'} ${fmtKw(totalPower(s))} just nu`}
         sub={<>just nu<br /><span className={dyr ? 'varn-text' : ''}>{fmtNum(now, 2)} kr/kWh</span></>} />
       <PrisDiagram s={s} />
+      <Forbrukning />
       <div className="sektion-rubrik">Agirs plan</div>
       <div className="linjer">
         <Rad namn="Billigast" status={`${c.when} ${c.label} · ${fmtNum(c.price, 2)} kr`} onOpen={() => {}} right={<span className="linje-pil-tom" />} />
@@ -153,10 +199,10 @@ export function Energi() {
       </div>
       <div className="sektion-rubrik">Drar mest nu</div>
       <div className="linjer">
-        {top.length ? top.map(({ p, kw }) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={`ca ${kw < 1 ? `${Math.round(kw * 1000)} W` : fmtKw(kw)}`} onOpen={() => show(p)} />)
+        {top.length ? top.map(({ p, kw }) => <Rad key={p.id} namn={`${p.name} · ${roomName(p.room)}`} status={`${arUppmatt(p, s.devices) ? 'uppmätt' : 'ca'} ${kw < 1 ? `${Math.round(kw * 1000)} W` : fmtKw(kw)}`} onOpen={() => show(p)} />)
           : <Rad namn="Inget drar ström just nu" status="" onOpen={() => {}} right={<span className="linje-pil-tom" />} />}
       </div>
-      <p className="fotnot">Elområde {REGIONS.find((r) => r.id === s.region)?.label}. Ändra under Mer → Inställningar.</p>
+      <p className="fotnot">Uppmätt = enheten rapporterar själv sin effekt. Uppskattat = räknat från enhetens läge och typisk effekt. Elområde {REGIONS.find((r) => r.id === s.region)?.label}, ändra under Mer → Inställningar.</p>
       {el}
     </div>
   );

@@ -375,9 +375,7 @@ var HOME_SCENES = [
     dot: "#F472B6",
     say: "Filmdags. K\xF6ket \xE4r nedsl\xE4ckt och h\xF6gtalaren p\xE5.",
     patches: { l2: { on: true, value: 15, tone: "warm" }, st1: { on: true, value: 10, tone: "warm" }, l4: { on: false }, l1: { on: false }, m1: { on: true, value: 60 } }
-  }
-];
-var LIGHT_SCENES = [
+  },
   {
     id: "morgon",
     label: "Morgon",
@@ -386,18 +384,38 @@ var LIGHT_SCENES = [
     patches: { l2: { on: true, value: 50, tone: "neutral" }, st1: { on: true, value: 60 }, l4: { on: true, value: 30 } }
   },
   {
-    id: "dag",
-    label: "Dag",
-    dot: "#FFFFFF",
-    say: "Fullt ljus i k\xF6ket.",
-    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } }
-  },
-  {
     id: "middag",
     label: "Middag",
     dot: "#FFB35C",
     say: "Varmt ljus i k\xF6ket, d\xE4mpat i entr\xE9n.",
     patches: { l2: { on: true, value: 60, tone: "warm" }, st1: { on: true, value: 40, tone: "warm" }, l4: { on: true, value: 20 } }
+  },
+  {
+    id: "avkoppling",
+    label: "Avkoppling",
+    dot: "#D6A77A",
+    say: "D\xE4mpat varmt ljus och lugn musik.",
+    patches: { l2: { on: true, value: 30, tone: "warm" }, st1: { on: true, value: 20, tone: "warm" }, l4: { on: false }, m1: { on: true, value: 25 } }
+  },
+  {
+    id: "semester",
+    label: "Semester",
+    dot: "#8FB3C9",
+    say: "Huset \xE4r l\xE5st och larmat, golvv\xE4rmen f\xF6ljer elpriset och lamporna t\xE4nds ibland som om n\xE5gon vore hemma.",
+    patches: { ...off("m1", "r1", "p2"), k1: { on: true } },
+    offOthers: true,
+    alarm: "full",
+    eco: true,
+    simulera: true
+  }
+];
+var LIGHT_SCENES = [
+  {
+    id: "dag",
+    label: "Dag",
+    dot: "#FFFFFF",
+    say: "Fullt ljus i k\xF6ket.",
+    patches: { l2: { on: true, value: 90 }, st1: { on: true, value: 80 } }
   },
   {
     id: "lnatt",
@@ -560,6 +578,7 @@ async function applyScene(sc) {
     } catch {
     }
   }
+  if (sc.eco) await setMany(Object.fromEntries(placements().filter((p2) => p2.kind === "heat").map((p2) => [p2.id, { mode: "eco" }])));
   hand("agir", `Scenen ${sc.label} startade`, "Av Agir Hub.");
 }
 var prisCache = /* @__PURE__ */ new Map();

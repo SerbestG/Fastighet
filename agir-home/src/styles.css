@@ -1089,3 +1089,35 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 .hem5-rad { display: flex; align-items: center; justify-content: space-between; }
 .hem5-rad .hem-logo { margin-bottom: 10px; }
 .hem5-mic { width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,0.08); color: var(--text, #fff); margin-bottom: 10px; }
+
+/* ===== Agir Energy: förbrukning per period ===== */
+.forbr { margin: 4px 24px 8px; }
+.forbr-summa { display: flex; align-items: baseline; gap: 8px; }
+.forbr-summa b { font-size: 40px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.forbr-summa span { font-size: 13px; color: var(--dim); }
+.forbr-summa em { margin-left: auto; font-style: normal; font-size: 15px; font-variant-numeric: tabular-nums; }
+.forbr-kalla { font-size: 12px; color: var(--dim); margin: 2px 0 12px; }
+.forbr-staplar { height: 80px; }
+.pris-stapel.tom { opacity: 0.25; }
+.insikter { padding: 4px 24px 0; display: flex; flex-direction: column; gap: 10px; }
+.insikter p { margin: 0; font-size: 14px; line-height: 1.45; padding-left: 12px; border-left: 2px solid var(--on); }
+
+/* ===== Agir Wall: väggskärmen ===== */
+.vagg { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 28px; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); background: var(--bg); color: var(--txt); }
+.vagg-vanster { display: flex; flex-direction: column; gap: 22px; }
+.vagg-topp { display: flex; justify-content: space-between; align-items: center; }
+.vagg-stang { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--linje); background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+.vagg-klocka b { display: block; font-size: clamp(64px, 9vw, 112px); font-weight: 200; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.vagg-klocka span { display: block; margin-top: 8px; font-size: 15px; color: var(--dim); }
+.app.app-vagg { max-width: none; }
+.vagg-lage { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; background: var(--linje); border: 1px solid var(--linje); border-radius: 14px; overflow: hidden; }
+.vagg-lage div { background: var(--bg); padding: 12px 14px; }
+.vagg-lage dt { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.vagg-lage dd { margin: 2px 0 0; font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.vagg-snabb { padding: 0; }
+.vagg-scener { display: flex; flex-wrap: wrap; gap: 8px; }
+.vagg-not { font-size: 12px; color: var(--dim); margin: 0; }
+.vagg-rum { align-content: start; padding: 0; overflow-y: auto; }
+@media (max-width: 820px) { .vagg { grid-template-columns: minmax(0, 1fr); } }
+.vagg .rumsrutor { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.agir-bekrafta { display: flex; gap: 18px; justify-content: center; margin-top: 14px; }

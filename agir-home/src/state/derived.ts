@@ -1,7 +1,9 @@
 import type { DeviceStates } from '../devices/types';
 import { isLightLike, ROOMS, type Placement } from '../home/model';
 import type { AppState } from './store';
-import { allPlacements, getState } from './store';
+import { allPlacements, getState, isDemoDevice } from './store';
+import { getLogg } from '../energy/logg';
+import { dagNyckel } from '../energy/engine';
 
 export const fmtNum = (v: number, d = 1) => (Number.isInteger(v) && d === 1 ? String(v) : v.toFixed(d)).replace('.', ',').replace('-', '−');
 export const fmtTemp = (v: number) => fmtNum(Math.round(v * 10) / 10) + '°';
@@ -92,11 +94,26 @@ export function totalPower(s: AppState) {
   return ROOMS.reduce((a, r) => a + roomPower(s, r.id), 0);
 }
 
-/** Uppskattad förbrukning hittills idag (kWh) – grovt men levande. */
-export function kwhToday(s: AppState) {
-  const now = new Date();
-  const hours = now.getHours() + now.getMinutes() / 60;
-  return 0.65 * hours + totalPower(s) * 0.25;
+/** Rapporterar enheten själv sin effekt (riktig enhet med effektmätning)? Då är värdet uppmätt, inte uppskattat. */
+export function arUppmatt(p: Placement, d: DeviceStates): boolean {
+  const s = d[p.id];
+  return !!s && typeof s.power === 'number' && (p.kind === 'plug' || p.kind === 'charger' || p.kind === 'relay') && !isDemoDevice(p.id);
+}
+
+/** Husets effekt just nu, delad i uppmätt (enheterna rapporterar själva) och uppskattat (räknat från läge och typisk effekt). */
+export function effektDelad(s: AppState) {
+  let uppmatt = 0, uppskattat = ROOMS.reduce((a, r) => a + (r.base ?? 0), 0);
+  for (const p of allPlacements(s)) {
+    const kw = devicePower(p, s.devices);
+    if (arUppmatt(p, s.devices)) uppmatt += kw; else uppskattat += kw;
+  }
+  return { uppmatt, uppskattat };
+}
+
+/** Förbrukning hittills idag (kWh) enligt energiloggen – bara tid då Agir har följt huset. */
+export function kwhToday(_s?: AppState) {
+  const h = getLogg().dagar[dagNyckel(new Date())];
+  return h ? h.u + h.m : 0;
 }
 
 export const heatColor = (t: number) => (t >= 23.5 ? '226,96,52' : t >= 21.5 ? '240,146,80' : t >= 20.5 ? '242,190,120' : '110,150,210');

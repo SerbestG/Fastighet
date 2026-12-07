@@ -9,6 +9,7 @@ import { Energi, Huset, Klimat, Sakerhet } from './screens/PlanScreens';
 import { Hem } from './screens/Hem';
 import { TabBar } from './components/TabBar';
 import { Automation, Meny } from './screens/Meny';
+import { Vagg } from './screens/Vagg';
 import { Agir } from './screens/Agir';
 import { Automationer, Handelser, Hushallet, Installningar } from './screens/Lists';
 import { LaggTill, Valkommen } from './screens/Flows';
@@ -27,7 +28,7 @@ const ROUTES: Record<string, () => JSX.Element> = {
   '/meny': Meny, '/automation': Automation, '/agir': Agir, '/automationer': Automationer, '/hushallet': Hushallet, '/installningar': Installningar,
   '/handelser': Handelser, '/lagg-till': LaggTill, '/valkommen': Valkommen, '/enheter': Enheter,
   '/anslut': Anslut, '/sortiment': Sortiment,
-  '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar, '/konto': Konto, '/kamera': Kamera, '/kamerahandelser': Kamerahandelser, '/integritet': Integritet,
+  '/rum': Rum, '/scener': Scener, '/scen': ScenEditor, '/schema': Scheman, '/schema-ny': SchemaEditor, '/knappar': Knappar, '/konto': Konto, '/kamera': Kamera, '/kamerahandelser': Kamerahandelser, '/integritet': Integritet, '/vagg': Vagg,
 };
 
 const TITLES: Record<string, string> = {
@@ -35,7 +36,7 @@ const TITLES: Record<string, string> = {
   '/meny': 'Meny', '/automation': 'Automation', '/agir': 'Agir', '/automationer': 'Automationer', '/hushallet': 'Hushållet', '/installningar': 'Inställningar',
   '/handelser': 'Händelser', '/lagg-till': 'Lägg till enhet', '/valkommen': 'Välkommen', '/enheter': 'Enheter och rum',
   '/anslut': 'Home Assistant', '/sortiment': 'Sortiment', '/huset': 'Huset',
-  '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar', '/konto': 'Konto', '/kamera': 'Kamera', '/kamerahandelser': 'Kamerahändelser', '/integritet': 'Integritet',
+  '/rum': 'Rum', '/scener': 'Scener', '/scen': 'Scen', '/schema': 'Schema', '/schema-ny': 'Schema', '/knappar': 'Knappar', '/konto': 'Konto', '/kamera': 'Kamera', '/kamerahandelser': 'Kamerahändelser', '/integritet': 'Integritet', '/vagg': 'Agir Wall',
 };
 
 export function App() {
@@ -60,7 +61,7 @@ export function App() {
   const tabs = path === '/' || path === '/meny';
   return (
     <>
-      <main className={'app' + (tabs ? ' med-flikar' : '')} key={path}><Screen /></main>
+      <main className={'app' + (tabs ? ' med-flikar' : '') + (path === '/vagg' ? ' app-vagg' : '')} key={path}><Screen /></main>
       {tabs && <TabBar path={path} />}
       <Toaster />
       <Ringklocka />

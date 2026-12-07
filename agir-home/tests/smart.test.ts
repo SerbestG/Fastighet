@@ -71,3 +71,11 @@ test('varning: uttag på i över tre timmar', () => {
   const v = varningar({ placements: PLACEMENTS, devices: { p2: { on: true, value: 0, changedAt: NU - 4 * 3600000 } }, ute: 5, hus: 'hemma', nu: NU });
   assert.ok(v.some((x) => x.key === 'uttag-p2' && /4 timmar/.test(x.title)));
 });
+
+import { dela } from '../src/agir/dela';
+test('flera kommandon: delas bara när varje del har ett verb', () => {
+  assert.deepEqual(dela('Tänd i köket och lås dörren'), ['Tänd i köket', 'lås dörren']);
+  assert.deepEqual(dela('tänd i köket och sovrummet'), ['tänd i köket och sovrummet']);
+  assert.deepEqual(dela('väck mig 6 och 30'), ['väck mig 6 och 30']);
+  assert.deepEqual(dela('släck allt, lås dörren och larma'), ['släck allt', 'lås dörren', 'larma']);
+});
