@@ -81,6 +81,9 @@ function standardRum(s: AppState) {
 }
 
 /** Ett rum i stort format: fotot följer ljuset, glaspanelen tänder och släcker, pilen öppnar rummet. */
+/** Stämningar i hero-kapseln: riktiga scener, samma som i scenraden. */
+const HERO_SCENER = ['morgon', 'natt', 'avkoppling'];
+
 function RumsHero({ s, r }: { s: AppState; r: Room }) {
   const lamps = roomLamps(s, r.id);
   const lv = roomLevel(s, lamps);
@@ -93,17 +96,25 @@ function RumsHero({ s, r }: { s: AppState; r: Room }) {
       <button className="hero-foto" style={delat(`rum-${r.id}`)} onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}>
         <LjusBild s={s} room={r.id} />
       </button>
-      <span className="hero-etikett glasyta" aria-hidden="true">
-        <span className={'hero-prick' + (vantar ? ' vantar' : lv.on ? ' pa' : '')} />{vantar ? 'Väntar på bekräftelse' : lamps.length ? (lv.on ? `Tänt ${lv.value} %` : 'Släckt') : `${dv.length} enheter`}
-      </span>
-      <button className="hero-pil glasyta" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}><Icon name="chevron" size={18} stroke={2} /></button>
-      <div className="hero-panel glasyta">
-        <span className="hero-text">
-          <span className="hero-namn">{r.name}</span>
-          <span className="hero-sub">{[temp, `${dv.length} enheter`, lamps.length ? `${lv.lit} av ${lamps.length} tända` : null].filter(Boolean).join(' · ')}</span>
-        </span>
-        {lamps.length > 0 && <Switch on={lv.on} label={lv.on ? `Släck allt ${r.def}` : `Tänd allt ${r.def}`} onToggle={() => toggleRoom(s, lamps)} />}
+      {lamps.length > 0 && (
+        <span className="hero-vippa glasyta"><Switch on={lv.on} label={lv.on ? `Släck allt ${r.def}` : `Tänd allt ${r.def}`} onToggle={() => toggleRoom(s, lamps)} /></span>
+      )}
+      <div className="hero-lagen glasyta" role="group" aria-label="Stämning">
+        {HERO_SCENER.map((id) => {
+          const sc = sceneById(id);
+          if (!sc) return null;
+          return (
+            <button key={id} className={'hero-lage' + (s.scene === id ? ' is-on' : '')} aria-pressed={s.scene === id} onClick={() => applyScene(sc)}>
+              <span className="hero-lage-ikon"><Icon name={id === 'natt' ? 'moon' : id === 'morgon' ? 'sun' : 'spark'} size={16} stroke={1.9} /></span>
+              <span className="hero-lage-namn">{id === 'avkoppling' ? 'Lugn' : sc.label}</span>
+            </button>
+          );
+        })}
       </div>
+      <span className="hero-text hero-text7" aria-hidden="true">
+        <span className="hero-namn">{r.name}</span>
+        <span className="hero-sub"><span className={'hero-prick' + (vantar ? ' vantar' : lv.on ? ' pa' : '')} />{vantar ? 'Väntar på bekräftelse' : [lamps.length ? (lv.on ? `Tänt ${lv.value} %` : 'Släckt') : null, `${dv.length} enheter`, temp].filter(Boolean).join(' · ')}</span>
+      </span>
     </div>
   );
 }

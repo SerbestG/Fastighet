@@ -8,6 +8,7 @@ import { HOME, isLightLike, roomById, ROOMS, type Placement } from '../home/mode
 import { ROOM_PHOTO, shrinkPhoto } from '../home/photos';
 import { LjusBild } from '../components/LjusBild';
 import { delat } from '../components/atmos/useHall';
+import { EnhetsBubblor } from '../components/EnhetsBubblor';
 import { toast } from '../components/toast';
 import { back, go, query } from '../router';
 import { allPlacements, applyScene, homeScenes, setDevice, setRoomPhoto, useApp, type AppState } from '../state/store';
@@ -73,23 +74,23 @@ export function Rum() {
   };
 
   return (
-    <div className="skarm rum-skarm">
-      <header className="rum-hero" style={delat(`rum-${id}`)}>
-        <LjusBild s={s} room={id} />
-        <div className="rum-hero-tona" aria-hidden="true" />
-        <button className="rum-tillbaka" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={22} stroke={1.8} /></button>
-        <div className="rum-foto-knappar">
-          {own && ROOM_PHOTO[id] && <button className="rum-fotoknapp" onClick={() => setRoomPhoto(id, null)}>Agirs bild</button>}
-          <label className="rum-fotoknapp">
-            <Icon name="camera" size={16} stroke={1.8} />{own ? 'Byt foto' : 'Ta eget foto'}
-            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-        </div>
-        <div className="rum-hero-text">
-          <span className="hem4-rad">{[R.area, temp, `${dv.length} enheter`, lamps.length ? `${lv.lit} av ${lamps.length} tända` : null].filter(Boolean).join(' · ')}</span>
-          <h1>{R.name}</h1>
-        </div>
+    <div className="skarm rum-skarm rum7">
+      <header className="rum7-topp">
+        <button className="rum7-rund tryck" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={20} stroke={1.8} /></button>
+        <h1>{R.name}</h1>
+        <label className="rum7-rund tryck" aria-label={own ? `Byt foto för ${R.name}` : `Ta eget foto av ${R.name}`}>
+          <Icon name="camera" size={19} stroke={1.8} />
+          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
       </header>
+      <div className={'rum7-foto' + (own ? ' eget' : '')} style={delat(`rum-${id}`)}>
+        <LjusBild s={s} room={id} />
+        <EnhetsBubblor s={s} rum={id} enheter={dv} onOpen={setSel} />
+        {own && ROOM_PHOTO[id] && <button className="rum7-agirsbild glasyta" onClick={() => setRoomPhoto(id, null)}>Agirs bild</button>}
+      </div>
+
+      <div className="rum7-ark">
+      <div className="rum7-info">{[R.area, temp, `${dv.length} enheter`, lamps.length ? `${lv.lit} av ${lamps.length} tända` : null].filter(Boolean).join(' · ')}</div>
 
       {klimat.length > 0 && (
         <div className="rum6-klimat" aria-label="Klimat">
@@ -174,6 +175,7 @@ export function Rum() {
         </div>
       )}
 
+      </div>
       {sel && <RoomModal room={id} sel={sel} onClose={() => setSel(null)} />}
     </div>
   );

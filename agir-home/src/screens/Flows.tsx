@@ -193,21 +193,22 @@ export function Valkommen() {
 
       {step === 0 && (
         <div className="in valk-steg">
-          <div className="valk-foto" aria-hidden="true" style={{ backgroundImage: `url(${ROOM_PHOTO.kok})` }}>
-            <span className="valk-chip glasyta c1"><Icon name="light" size={15} stroke={1.9} />Ljus som följer dygnet</span>
-            <span className="valk-chip glasyta c2"><Icon name="heat" size={15} stroke={1.9} />Värme rum för rum</span>
-            <span className="valk-chip glasyta c3"><Icon name="lock" size={15} stroke={1.9} />Lås och larm</span>
-          </div>
           <span className="valk-kicker">{HOME.name} · {HOME.area}</span>
           <h1 className="valk-h1">Välkommen hem</h1>
           <span className="valk-ingress">Ditt hem är redan smart. {allPlacements(getState()).length} enheter i {ROOMS.length} rum är installerade och testade.</span>
+          <div className="valk-foto valk-foto7" aria-hidden="true" style={{ backgroundImage: `url(${ROOM_PHOTO.kok})` }}>
+            <span className="valk-bubbla b1"><Icon name="light" size={18} stroke={1.8} /></span>
+            <span className="valk-kapsel k1"><Icon name="heat" size={18} stroke={1.8} /><i /><i /><i /></span>
+            <span className="valk-bubbla b2"><Icon name="lock" size={18} stroke={1.8} /></span>
+            <span className="valk-chip glasyta c3"><Icon name="spark" size={15} stroke={1.9} />Ljus, värme, lås och larm</span>
+          </div>
           <label className="falt valk-namn">
             <span className="mini-label">VAD HETER DU?</span>
             <input className="agir-input" id="fornamn" value={namn} onChange={(e) => setNamn(e.target.value)} placeholder="Förnamn" autoComplete="given-name" enterKeyHint="next"
               onKeyDown={(e) => { if (e.key === 'Enter') next(); }} />
           </label>
           <div className="flex1" />
-          <button className="knapp-stor knapp-pil tryck" onClick={next}><span className="knapp-pil-ring" aria-hidden="true"><Icon name="chevron" size={18} stroke={2.2} /></span>Kom igång</button>
+          <button className="knapp-stor knapp-pil tryck" onClick={next}><span className="knapp-pil-ring" aria-hidden="true"><Icon name="chevron" size={18} stroke={2.2} /></span>Kom igång<span className="knapp-pil-chevroner" aria-hidden="true"><i /><i /><i /></span></button>
           <span className="valk-fot">Tar under en minut</span>
         </div>
       )}

@@ -252,3 +252,102 @@
   .valk-foto, .valk-chip { animation: none !important; }
   .at-ark { animation: none; }
 }
+
+/* =====================================================================
+   Atmosfär 7 – bubblor på fotot, stämningskapsel, ljus meny, rumsark
+   ===================================================================== */
+:root[data-tema="gryning"] { --at-kapsel-bg: rgba(255, 255, 255, 0.82); --at-flik-bg: rgba(22, 20, 28, 0.05); --at-flik-on: #16141C; --at-flik-on-txt: #FFFFFF; --at-ark-tat: #F8F4FD; }
+:root[data-tema="skymning"] { --at-kapsel-bg: rgba(40, 35, 56, 0.86); --at-flik-bg: rgba(255, 255, 255, 0.07); --at-flik-on: #F3F0FA; --at-flik-on-txt: #16141C; --at-ark-tat: #1F1B2C; }
+
+/* Menyn: ljus kapsel med runda knappar, den valda är fylld */
+:is([data-tema="gryning"], [data-tema="skymning"]) .flikar.kapsel.at-flikar { background: var(--at-kapsel-bg); border: 1px solid var(--at-glas-kant); width: auto; gap: 8px; padding: 8px 10px; height: 68px;
+  backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 18px 40px -18px rgba(50, 30, 100, 0.45); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik, :is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik.is-on { width: 50px; height: 50px; min-height: 50px; padding: 0; border-radius: 50%; background: var(--at-flik-bg); color: var(--txt); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik.is-on { background: var(--at-flik-on); color: var(--at-flik-on-txt); box-shadow: 0 8px 18px -8px rgba(22, 20, 28, 0.6); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flikar .flik .flik-text { display: none !important; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .at-flik-agir { width: 56px; height: 56px; margin: 0 2px; background: transparent; box-shadow: none; }
+
+/* Hem: fotot med vippa uppe till vänster och stämningskapseln till höger */
+.hero-foto::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(14, 10, 24, 0) 52%, rgba(14, 10, 24, 0.55)); }
+.hero-vippa { position: absolute; top: 14px; left: 14px; z-index: 2; padding: 6px; border-radius: 999px; display: flex; }
+.hero-lagen { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 2; width: 76px; border-radius: 40px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; padding: 10px 0;
+  background: rgba(255, 255, 255, 0.16) !important; border-color: rgba(255, 255, 255, 0.35) !important; }
+.hero-lage { display: flex; flex-direction: column; align-items: center; gap: 6px; border: none; background: none; color: #fff; padding: 2px 0; min-height: var(--at-mal); cursor: pointer; }
+.hero-lage-ikon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.9); color: #16141C; transition: background var(--at-medel), color var(--at-medel), transform var(--at-medel) var(--at-fjader); }
+.hero-lage.is-on .hero-lage-ikon { background: #16141C; color: #fff; transform: scale(1.06); }
+.hero-lage:active .hero-lage-ikon { transform: scale(0.92); }
+.hero-lage-namn { font-size: 11px; font-weight: 600; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
+.hero-lage:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 12px; }
+.hero-text7 { position: absolute; left: 20px; bottom: 18px; right: 104px; z-index: 2; pointer-events: none; color: #fff; display: flex; flex-direction: column; gap: 4px; }
+.hero-text7 .hero-namn { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35); }
+.hero-text7 .hero-sub { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: rgba(255, 255, 255, 0.88); }
+
+/* Snabbrutorna: läget som en liten pill med prick */
+:is(.hem6, .vagg) .snabbruta-status { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12px;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+:is(.hem6, .vagg) .snabbruta-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--dim3); flex: none; }
+:is(.hem6, .vagg) .snabbruta.is-on .snabbruta-status::before { background: var(--at-ok); }
+:is(.hem6, .vagg) .snabbruta.varn .snabbruta-status::before { background: var(--at-varn); }
+
+/* Hushållet som ett mjukt färgat kort */
+:root[data-tema="gryning"] .hushall6 { background: linear-gradient(120deg, #DCCFFB 0%, #F6D5E6 100%) !important; border-color: rgba(255, 255, 255, 0.7); }
+:root[data-tema="skymning"] .hushall6 { background: linear-gradient(120deg, #3B3068 0%, #5B3150 100%) !important; }
+
+/* Rummet: rubrikrad, foto med bubblor och ett ark med urtag */
+.rum7 .rum7-topp { display: flex; align-items: center; gap: 12px; padding: calc(12px + var(--top)) 16px 14px; }
+.rum7 .rum7-topp h1 { flex: 1; margin: 0; text-align: center; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rum7-rund { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--txt);
+  background: var(--at-glas-2); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.rum7-rund:focus-within, .rum7-rund:focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 2px; }
+.rum7-foto { position: relative; margin: 0 12px; aspect-ratio: 1024 / 688; border-radius: 32px 32px 0 0; overflow: hidden; background: var(--yta); }
+.rum7-foto .ljusbild { position: absolute; inset: 0; }
+.rum7-agirsbild { position: absolute; left: 14px; bottom: 46px; z-index: 3; height: 34px; padding: 0 14px; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 600; }
+.rum7-ark { position: relative; z-index: 2; margin: -30px 0 0; padding: 26px 0 8px; border-radius: 32px 32px 0 0; background: var(--at-ark-tat, var(--bg)); box-shadow: 0 -16px 40px -26px rgba(40, 20, 80, 0.45); }
+.rum7-ark::after { content: ''; position: absolute; top: -16px; left: 50%; width: 124px; height: 34px; transform: translateX(-50%); border-radius: 22px 22px 0 0; background: inherit; }
+.rum7-ark::before { content: ''; position: absolute; z-index: 1; top: -6px; left: 50%; width: 46px; height: 6px; transform: translateX(-50%); border-radius: 3px; background: var(--kant2); }
+.rum7-info { padding: 0 20px 6px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+.bubblor { position: absolute; inset: 0; z-index: 2; }
+.bubbla-enhet { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; border: none; background: none; padding: 0; cursor: pointer;
+  animation: at-pop var(--at-lang) var(--at-fjader) both; -webkit-tap-highlight-color: transparent; }
+.bubbla-ikon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.55); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.5); transition: background var(--at-medel), color var(--at-medel), box-shadow var(--at-medel), transform var(--at-medel) var(--at-fjader); }
+.bubbla-enhet.is-on .bubbla-ikon { background: #fff; color: #16141C; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.22), 0 0 30px rgba(255, 214, 160, 0.65); }
+.bubbla-enhet.vantar .bubbla-ikon { animation: at-vantring 1.4s ease-in-out infinite; }
+.bubbla-enhet.varn .bubbla-ikon { border-color: var(--at-varn); color: #fff; background: color-mix(in srgb, var(--at-varn) 70%, transparent); }
+.bubbla-enhet:active .bubbla-ikon { transform: scale(0.9); }
+.bubbla-enhet:focus-visible { outline: none; }
+.bubbla-enhet:focus-visible .bubbla-ikon { outline: 2px solid #fff; outline-offset: 3px; }
+.bubbla-varde { font-size: 11px; font-weight: 600; color: #fff; padding: 3px 8px; border-radius: 999px; background: rgba(16, 12, 26, 0.48); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@keyframes at-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes at-vantring { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.6); } 50% { box-shadow: 0 0 0 9px rgba(255, 255, 255, 0); } }
+
+/* Reglaget i rummet: svart fyllning och vit knopp */
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow { height: 66px; border-radius: 999px; background: var(--at-glas-1); border: 1px solid var(--at-glas-kant); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-fill { background: var(--at-flik-on) !important; box-shadow: none !important; border-radius: 999px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-handle { width: 54px; height: 54px; top: 5px; margin-left: -18px; border-radius: 50%; background: var(--at-flik-on-txt); border: none; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-icon { mix-blend-mode: difference; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum7 .rum6-ljus .glow-icon svg { stroke: #fff !important; }
+
+/* Välkommen: inramat foto med svävande bubblor och en knapp att dra */
+.valk-foto7 { height: 290px; margin: 18px -4px 20px; border: 6px solid rgba(255, 255, 255, 0.72); border-radius: 40px; }
+.valk-bubbla { position: absolute; z-index: 1; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #16141C; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5); animation: at-flyt 5s ease-in-out infinite; }
+.valk-bubbla.b1 { left: 14%; top: 18%; }
+.valk-bubbla.b2 { right: 26%; top: 52%; animation-delay: -2s; }
+.valk-kapsel { position: absolute; z-index: 1; right: 8%; top: 12%; width: 58px; height: 140px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 4px;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #16141C; animation: at-flyt 6s ease-in-out infinite -1s; }
+.valk-kapsel svg { box-sizing: content-box; padding: 12px; border-radius: 50%; background: #fff; margin-bottom: 8px; }
+.valk-kapsel i, .knapp-pil-chevroner i { width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: 0.3; animation: at-chevron 1.6s ease-in-out infinite; }
+.valk-kapsel i { color: #fff; }
+.valk-kapsel i:nth-of-type(2), .knapp-pil-chevroner i:nth-of-type(2) { animation-delay: 0.2s; }
+.valk-kapsel i:nth-of-type(3), .knapp-pil-chevroner i:nth-of-type(3) { animation-delay: 0.4s; }
+.knapp-pil-chevroner { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
+.knapp-pil-chevroner i { transform: rotate(-45deg); }
+@keyframes at-flyt { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@keyframes at-chevron { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bubbla-enhet, .bubbla-enhet.vantar .bubbla-ikon, .valk-bubbla, .valk-kapsel, .valk-kapsel i, .knapp-pil-chevroner i { animation: none !important; }
+  .bubbla-enhet .bubbla-ikon, .hero-lage-ikon { transition: none; }
+}
