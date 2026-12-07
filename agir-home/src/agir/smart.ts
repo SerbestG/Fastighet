@@ -8,7 +8,7 @@ import { isLightLike, roomById, type Placement } from '../home/model';
 
 /* ---------------- hemma / borta ---------------- */
 
-export interface Narvaro { user_id: string; namn: string; hemma: boolean; at: number }
+export interface Narvaro { user_id: string; namn: string; hemma: boolean; at: number; /** Får stänga av larmet (från servern). */ kanLarma?: boolean }
 export type HusLage = 'hemma' | 'borta' | 'okant';
 
 /** Hemma om minst en är hemma, borta om alla som delar sin närvaro är borta. Utan uppgifter: okänt (gör inget). */

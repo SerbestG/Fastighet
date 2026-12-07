@@ -4,6 +4,7 @@ import type { AlarmMode, ButtonAction, DeviceKind, DeviceState, DeviceStates } f
 import { defaultState, HOME, isLightLike, PLACEMENTS, ROOMS, roomById, type FloorId, type Placement } from '../home/model';
 import { ALARM_MODES, HOME_SCENES, LIGHT_SCENES, type Scene } from '../home/scenes';
 import { toast } from '../components/toast';
+import { fraga } from '../components/Bekrafta';
 import { reloadTo } from '../router';
 import { fetchOutdoor, fetchPrices, geocode, type Place, type Region } from '../live';
 import { showNotify, type NotifyKey } from '../notify';
@@ -247,6 +248,8 @@ export const riktigtHem = () => adapter.label !== 'Demo-läge · låtsasenheter'
  */
 export function valjKorare() {
   if (!sharedHome) return;
+  // Barn och gäster kör aldrig hushållet (servern låter dem inte heller ta över).
+  if (!fullBehorighet()) return;
   const r = state.runner;
   if (!r) { claimRunner(); return; }
   if (r === PHONE_ID) {
@@ -278,6 +281,85 @@ export const getMe = () => me;
 let system = 0;
 /** Kör något som Agir (automation, schema, timer) – då gäller inte den inloggades behörigheter. */
 export function asSystem<T>(f: () => T): T { system++; try { return f(); } finally { system--; } }
+
+/* ---------- servern bestämmer (Release 1) ----------
+ * I ett hushåll avgör servern om något får göras – appens egna kontroller ovan är bara för att visa rätt knappar.
+ * Upplåsning och avlarmning kräver dessutom en bekräftelse som servern ger ut och som bara gäller en gång,
+ * för den här personen, den här enheten och den här åtgärden, i 60 sekunder.
+ * Kanalen talar om varifrån det kommer: väggskärmen och röst får aldrig låsa upp eller larma av,
+ * automationer får aldrig göra det, och Agir måste ha en egen bekräftelse. */
+export type Kanal = 'app' | 'ai' | 'wall' | 'voice' | 'automation' | 'presence';
+export interface GrindSvar { ok: boolean; fel?: string; orsak?: string; status?: string; kommandoId?: number; utforHar?: boolean }
+export interface Grind {
+  /** Kritiskt kommando: hämtar bekräftelse (om kanalen får) och skickar kommandot. utforHar: den här telefonen ska utföra det. */
+  kritiskt(id: string, patch: Partial<DeviceState>, kanal: Kanal, lokalt: boolean): Promise<GrindSvar>;
+  larm(mode: AlarmMode, kanal: Kanal, bekrafta: boolean): Promise<GrindSvar>;
+  klar(kommandoId: number, ok: boolean, fel?: string): void;
+}
+let grind: Grind | null = null;
+/** Molnet kopplar in servern när telefonen är med i ett hushåll. */
+export const setGrind = (g: Grind | null) => { grind = g; };
+/** Går kritiska åtgärder via servern (telefonen är med i ett hushåll)? Då kommer svaret strax, inte direkt. */
+export const serverStyr = () => !!grind;
+let kanalNu: Kanal | null = null;
+let bekraftadNu = false;
+/** Kör något från en viss kanal. bekraftad: personen har redan sagt ja (Agirs egen fråga). */
+export function medKanal<T>(k: Kanal, f: () => T, bekraftad = false): T {
+  const pk = kanalNu, pb = bekraftadNu;
+  kanalNu = k; bekraftadNu = bekraftad;
+  try { return f(); } finally { kanalNu = pk; bekraftadNu = pb; }
+}
+let vagg = false;
+/** Väggskärmen är öppen: allt som görs därifrån räknas som väggen. */
+export const setVaggLage = (on: boolean) => { vagg = on; };
+export const aktuellKanal = (): Kanal => kanalNu ?? (system ? 'automation' : vagg ? 'wall' : 'app');
+/** Låser upp dörren (även en enhet som är kopplad till ett lås i Home Assistant)? */
+const arUpplasning = (id: string, patch: Partial<DeviceState>) =>
+  patch.on === false && (placement(id)?.kind === 'lock' || (state.haMap[id] ?? '').startsWith('lock.'));
+/** Godkänt av servern just nu – setDevice/setAlarm ska då göra det på riktigt utan att fråga servern igen. */
+let godkant: { lokal: boolean; kommandoId?: number } | null = null;
+let larmGodkant = false;
+const SERVER_NEJ: Record<string, string> = {
+  no_permission: 'Du har inte behörighet att göra det. Ägaren kan ändra det under Behörigheter.',
+  channel_not_allowed: 'Det går inte härifrån. Lås upp och larma av i appen i din telefon.',
+  automation_not_allowed: 'En automation får aldrig låsa upp eller stänga av larmet.',
+  alarm_armed: 'Larmet är på. Du behöver behörighet för larmet för att låsa upp.',
+  not_member: 'Du är inte med i hushållet längre. Be ägaren om en ny inbjudan.',
+  presence_not_verified: 'Ingen som får stänga av larmet är hemma, så larmet är kvar på.',
+  confirmation_invalid: 'Bekräftelsen hann gå ut. Försök igen.',
+  too_many_commands: 'För många kommandon på kort tid. Vänta en stund.',
+  offline: 'Kunde inte nå Agir. Försök igen när du har nät.',
+};
+/** Servern sa nej: säg varför (också till Agir-chatten). */
+export function serverNej(r: GrindSvar) {
+  nekad = SERVER_NEJ[r.orsak ?? ''] ?? SERVER_NEJ[(r.fel ?? '').toLowerCase()] ?? 'Det gick inte. Försök igen.';
+  toast(nekad);
+}
+/** Den som kör hushållet utför ett kommando som servern redan godkänt (och som den här telefonen tagit). */
+export function utforGodkant(id: string, patch: Partial<DeviceState>, kommandoId: number) {
+  godkant = { lokal: true, kommandoId };
+  try { asSystem(() => setDevice(id, patch, true)); } finally { godkant = null; }
+}
+async function kritiskEnhet(id: string, patch: Partial<DeviceState>, k: Kanal, bekraftad: boolean) {
+  const namn = placement(id)?.name ?? 'dörren';
+  // Väggen, röst och automationer får aldrig – servern säger nej och vi säger varför, utan att fråga först.
+  const fragas = !bekraftad && (k === 'app' || k === 'ai');
+  if (fragas && !(await fraga(`Lås upp ${namn.toLowerCase()}?`, 'Dörren låses automatiskt igen om två minuter.', 'Lås upp'))) return;
+  // Når den här telefonen låset själv (Home Assistant) utför den det; annars gör hubben eller telefonen som kör det.
+  const lokalt = !(adapter.isDemo?.(id) ?? true) || !(id in state.haMap);
+  const r = await grind!.kritiskt(id, patch, k, lokalt);
+  if (!r.ok) { serverNej(r); return; }
+  godkant = { lokal: lokalt && r.utforHar !== false, kommandoId: r.utforHar ? r.kommandoId : undefined };
+  try { setDevice(id, patch, k !== 'app'); } finally { godkant = null; }
+}
+async function larmViaServer(mode: AlarmMode, log: boolean, k: Kanal, bekraftad: boolean) {
+  const avlarma = mode === 'off' && state.alarm !== 'off';
+  if (avlarma && !bekraftad && (k === 'app' || k === 'ai') && !(await fraga('Stänga av larmet?', 'Huset är larmat. Bekräfta att du vill stänga av det.', 'Larma av'))) return;
+  const r = await grind!.larm(mode, k, avlarma && k !== 'presence');
+  if (!r.ok) { serverNej(r); return; }
+  larmGodkant = true;
+  try { setAlarm(mode, log); } finally { larmGodkant = false; }
+}
 export const PERM_LABEL: Record<PermKey, string> = { ljus: 'styra ljuset', varme: 'ändra värmen', las: 'låsa upp dörren', larm: 'ändra larmet', kamera: 'se kamerorna', ladd: 'styra laddboxen' };
 /** Får den inloggade göra det här? Utan hushåll och för ägaren: ja. */
 /** Kamerabevakningen (live-bild, larmcentral, väktare) är ett abonnemang. Avslutat: kamerorna stängs av för alla i hushållet. */
@@ -483,6 +565,17 @@ function resumeTimers() {
 
 /** Skickar till enheten; misslyckas det rullas ändringen tillbaka och användaren får veta. */
 function send(id: string, patch: Partial<DeviceState>, prev?: DeviceState) {
+  // Godkänt av servern: kommandot finns redan där. Utför det här bara om den här telefonen tog det.
+  const g = godkant;
+  if (g) {
+    if (!g.lokal) return;
+    adapter.setDevice(id, patch).then(() => { if (g.kommandoId) grind?.klar(g.kommandoId, true); }).catch(() => {
+      if (g.kommandoId) grind?.klar(g.kommandoId, false, 'unavailable');
+      if (prev) set((s) => ({ devices: { ...s.devices, [id]: prev } }));
+      toast(`${placement(id)?.name ?? 'Enheten'} svarar inte. Försök igen om en stund.`);
+    });
+    return;
+  }
   // Riktig enhet i hushållet som den här telefonen inte når: Agir Hub eller telefonen med Home Assistant utför det.
   if (kommandoSink?.(id, patch)) return;
   adapter.setDevice(id, patch).catch(() => {
@@ -583,6 +676,8 @@ export function pressButton(id: string) {
 export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = false) {
   // Ändrar någon temperaturen själv gäller den – Agir återställer inte till det gamla.
   if (!byAgir && !tillats(id, patch)) return;
+  // Upplåsning i ett hushåll: servern bestämmer, också för automationer och Agir.
+  if (grind && !godkant && arUpplasning(id, patch)) { void kritiskEnhet(id, patch, aktuellKanal(), bekraftadNu); return; }
   if (!byAgir && patch.value !== undefined && id in state.ecoSank) set((s) => { const e = { ...s.ecoSank }; delete e[id]; return { ecoSank: e }; });
   // Släcks enheten tas timern bort; sätts en ny timer schemaläggs den.
   if (patch.on === false && state.devices[id]?.timerUntil) patch = { ...patch, timerUntil: undefined };
@@ -614,6 +709,10 @@ export function setDevice(id: string, patch: Partial<DeviceState>, byAgir = fals
 
 export function setMany(patches: Record<string, Partial<DeviceState>>) {
   patches = Object.fromEntries(Object.entries(patches).filter(([id, p]) => tillats(id, p)));
+  if (grind) {
+    const k = aktuellKanal();
+    for (const [id, p] of Object.entries(patches)) if (arUpplasning(id, p)) { delete patches[id]; void kritiskEnhet(id, p, k, bekraftadNu); }
+  }
   if (!Object.keys(patches).length) return;
   // En scen som släcker något tar också bort dess gamla timer.
   for (const [id, p] of Object.entries(patches)) if (p.on === false || p.on === true) clearTimer(id);
@@ -658,6 +757,8 @@ export function syncAlarmToDevices(mode: AlarmMode) {
 
 export function setAlarm(mode: AlarmMode, log = true) {
   if (!can('larm')) { nej('larm'); return; }
+  // I ett hushåll ändras larmet bara av servern (set_alarm_mode); avlarmning kräver bekräftelse.
+  if (grind && !larmGodkant) { void larmViaServer(mode, log, aktuellKanal(), bekraftadNu); return; }
   if (mode === 'off') larmSent.clear();
   set({ alarm: mode });
   adapter.setAlarm(mode).catch(() => toast('Larmet svarar inte. Försök igen om en stund.'));
@@ -779,7 +880,7 @@ function tickNarvaro() {
   } else {
     const vem = state.narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
     const sc = sceneById('hemma');
-    asSystem(() => { if (sc) applyScene(sc); trigger('home'); });
+    asSystem(() => { if (sc) medKanal('presence', () => applyScene(sc)); trigger('home'); });
     logEvent('agir', `${vem} kom hem`, 'Agir avlarmade och tände där ni brukar vara.', true);
   }
 }

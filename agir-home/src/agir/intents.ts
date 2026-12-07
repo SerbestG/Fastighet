@@ -2,7 +2,7 @@ import type { DeviceState } from '../devices/types';
 import { dela } from './dela';
 import { isLightLike, ROOMS } from '../home/model';
 import { HOME_SCENES } from '../home/scenes';
-import { allPlacements, taNekad, applyScene, getState, logEvent, sceneById, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
+import { allPlacements, taNekad, applyScene, getState, logEvent, medKanal, sceneById, serverStyr, setAlarm, setDevice, setMany, upsertSchedule } from '../state/store';
 import { cheapestWindow, priceHours, fmtNum, fmtTemp, indoorTemp, kwhToday, lightsOn, openWindows, priceNow, totalPower } from '../state/derived';
 
 /** confirm: åtgärden är inte gjord än – den görs först när användaren bekräftar (lås upp, larma av). */
@@ -26,6 +26,12 @@ const scene = (id: string) => sceneById(id) ?? HOME_SCENES.find((s) => s.id === 
  * senare kan samma gränssnitt prata med en språkmodell i Agir Hub.
  */
 export function handle(input: string): Reply {
+  // Allt Agir gör räknas som kanalen 'ai' hos servern: samma behörigheter som personen, och upplåsning/avlarmning
+  // kräver en egen bekräftelse.
+  return medKanal('ai', () => handleAi(input));
+}
+
+function handleAi(input: string): Reply {
   const delar = dela(input);
   if (delar.length > 1) {
     // Flera kommandon i en mening: "tänd i köket och lås dörren". Varje del körs för sig; en del som
@@ -56,7 +62,7 @@ function ett(input: string): Reply {
 }
 
 /** Kör en bekräftad åtgärd med samma behörighetskontroll som allt annat. */
-const bekrafta = (label: string, run: () => Reply) => ({ label, run: () => { taNekad(); const r = run(); const n = taNekad(); return n ? { title: 'Det får du inte göra.', detail: n } : r; } });
+const bekrafta = (label: string, run: () => Reply) => ({ label, run: () => medKanal('ai', () => { taNekad(); const r = run(); const n = taNekad(); return n ? { title: 'Det får du inte göra.', detail: n } : r; }, true) });
 
 function tolka(input: string): Reply {
   const t = input.toLowerCase().trim().replace(/[!?.]/g, '');
@@ -154,7 +160,7 @@ function tolka(input: string): Reply {
   if (/larm|skalskydd/.test(t)) {
     if (/av|stäng|avlarm/.test(t) && !/skalskydd/.test(t)) {
       if (s.alarm === 'off') return { title: 'Larmet är redan av.', detail: '' };
-      return { title: 'Ska jag stänga av larmet?', detail: 'Bekräfta så larmar jag av.', confirm: bekrafta('Larma av', () => { setAlarm('off'); return { title: 'Avlarmat.', detail: 'Larmet är avstängt.' }; }) };
+      return { title: 'Ska jag stänga av larmet?', detail: 'Bekräfta så larmar jag av.', confirm: bekrafta('Larma av', () => { setAlarm('off'); return serverStyr() ? { title: 'Larmar av.', detail: 'Jag säger till om det inte går.' } : { title: 'Avlarmat.', detail: 'Larmet är avstängt.' }; }) };
     }
     if (/skalskydd|hemma/.test(t)) { setAlarm('perimeter'); return { title: 'Skalskyddet är på.', detail: 'Dörrar och fönster larmar, ni kan röra er fritt inne.' }; }
     if (/är|status/.test(t)) return { title: s.alarm === 'off' ? 'Larmet är av.' : 'Larmet är på.', detail: s.alarm === 'full' ? 'Fullt larm.' : s.alarm === 'perimeter' ? 'Skalskydd.' : 'Säg "larma" så slår jag på det.' };
@@ -170,7 +176,7 @@ function tolka(input: string): Reply {
     }
     if (/upp/.test(t)) {
       if (!s.devices[lock.id]?.on) return { title: 'Dörren är redan olåst.', detail: '' };
-      return { title: 'Ska jag låsa upp ytterdörren?', detail: 'Bekräfta så låser jag upp.', confirm: bekrafta('Lås upp', () => { setDevice(lock.id, { on: false }); return { title: 'Dörren är upplåst.', detail: 'Den låses automatiskt igen om två minuter.' }; }) };
+      return { title: 'Ska jag låsa upp ytterdörren?', detail: 'Bekräfta så låser jag upp.', confirm: bekrafta('Lås upp', () => { setDevice(lock.id, { on: false }); return serverStyr() ? { title: 'Låser upp ytterdörren.', detail: 'Den låses automatiskt igen om två minuter. Jag säger till om det inte går.' } : { title: 'Dörren är upplåst.', detail: 'Den låses automatiskt igen om två minuter.' }; }) };
     }
     setDevice(lock.id, { on: true }); return { title: 'Dörren är låst.', detail: 'Ytterdörren låstes nu.' };
   }

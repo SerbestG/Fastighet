@@ -90,9 +90,9 @@ const larmLage = (): AlarmMode => ('alarm' in MAP ? alarm : (shared.alarm ?? 'of
 /** Hubben kör hushållet – annars har en telefon tagit över och då gör hubben ingenting (inga dubbla notiser). */
 const jagKor = () => !shared.runner || shared.runner === 'hub';
 
-async function set(id: string, patch: Partial<DeviceState>) {
-  if (!real(id)) return;
-  try { await ha.setDevice(id, patch); devices[id] = { ...devices[id], ...patch }; rapportera(id); } catch (e) { log('Kunde inte styra', id, String(e)); }
+async function set(id: string, patch: Partial<DeviceState>): Promise<boolean> {
+  if (!real(id)) return false;
+  try { await ha.setDevice(id, patch); devices[id] = { ...devices[id], ...patch }; rapportera(id); return true; } catch (e) { log('Kunde inte styra', id, String(e)); return false; }
 }
 
 /* ---------- realtid: lägen till telefonerna och kommandon från dem ---------- */
@@ -109,11 +109,22 @@ function rapportera(id: string) {
     if (rows.length) void cloud('POST', { action: 'states', rows }).catch((e) => log('Realtid:', String(e)));
   }, 300);
 }
-/** Kommandon från telefoner som inte själva når Home Assistant (var 2:a sekund). */
+/**
+ * Kommandon från telefoner som inte själva når Home Assistant (var 2:a sekund).
+ * Molnet lämnar bara ut kommandon som servern godkänt (rätt hushåll, medlem som fortfarande får, inom tidsfönstret,
+ * med bekräftelse för upplåsning). Hubben rapporterar sedan hur det gick.
+ */
 async function kommandon() {
   if (!jagKor()) return;
-  const j = await cloud('POST', { action: 'commands' }).catch(() => null) as { commands?: { device_id: string; patch: Partial<DeviceState> }[] } | null;
-  for (const k of j?.commands ?? []) if (real(k.device_id)) await set(k.device_id, k.patch);
+  const j = await cloud('POST', { action: 'commands', name: NAME }).catch(() => null) as { commands?: { id: number; device_id: string; patch: Partial<DeviceState>; expires_at?: string }[] } | null;
+  const results: { id: number; ok: boolean; error?: string }[] = [];
+  for (const k of j?.commands ?? []) {
+    if (!real(k.device_id)) { results.push({ id: k.id, ok: false, error: 'not_connected' }); continue; }
+    // Ett kritiskt kommando som hann gå ut (t.ex. upplåsning efter 60 s) utförs inte.
+    if (k.expires_at && Date.parse(k.expires_at) < Date.now()) { results.push({ id: k.id, ok: false, error: 'expired' }); continue; }
+    results.push({ id: k.id, ok: await set(k.device_id, k.patch), error: 'unavailable' });
+  }
+  if (results.length) await cloud('POST', { action: 'ack', results: results.map((r) => (r.ok ? { id: r.id, ok: true } : r)) }).catch((e) => log('Kvittens:', String(e)));
 }
 const setMany = (patches: Record<string, Partial<DeviceState>>) => Promise.all(Object.entries(patches).map(([id, p]) => set(id, p)));
 const sceneById = (id: string) => [...(shared.customScenes ?? []), ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
@@ -353,9 +364,12 @@ async function narvaroOchVarningar() {
         hand('agir', 'Alla har gått', 'Agir Hub släckte, låste och larmade.');
       } else {
         const vem = narvaro.filter((r) => r.hemma).map((r) => r.namn).join(' och ') || 'Någon';
-        const sc = sceneById('hemma'); if (sc) await applyScene(sc);
+        // Larmet stängs bara av när någon som får stänga av det kommer hem – inte när en gäst gör det.
+        const kanLarma = narvaro.some((r) => r.hemma && r.kanLarma === true);
+        const sc = sceneById('hemma');
+        if (sc) await applyScene(kanLarma ? sc : { ...sc, alarm: undefined });
         await trigger('home');
-        hand('agir', `${vem} kom hem`, 'Agir Hub avlarmade och tände.');
+        hand('agir', `${vem} kom hem`, kanLarma ? 'Agir Hub avlarmade och tände.' : 'Agir Hub tände. Larmet är kvar på – ingen som får stänga av det kom hem.');
       }
     }
   }

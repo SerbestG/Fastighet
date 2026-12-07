@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo';
 import { Icon } from '../components/Icon';
 import { ROOMS, isLightLike } from '../home/model';
 import { go } from '../router';
-import { allPlacements, applyScene, homeScenes, sceneById, setAlarm, setDevice, setMany, useApp } from '../state/store';
+import { allPlacements, applyScene, homeScenes, sceneById, setAlarm, setDevice, setMany, setVaggLage, useApp } from '../state/store';
 import { effektDelad, fmtKw, fmtNum, fmtTemp, indoorTemp, priceNow } from '../state/derived';
 import { RumsRuta, SnabbRuta } from './Hem';
 
@@ -18,6 +18,8 @@ export function Vagg() {
   const [nu, setNu] = useState(() => new Date());
   const [vaken, setVaken] = useState<boolean | null>(null);
   useEffect(() => { const t = window.setInterval(() => setNu(new Date()), 15000); return () => window.clearInterval(t); }, []);
+  // Väggskärmen sitter där vem som helst når den: servern låter den aldrig låsa upp eller larma av.
+  useEffect(() => { setVaggLage(true); return () => setVaggLage(false); }, []);
 
   // Håll skärmen tänd så länge väggskärmen är öppen (där webbläsaren tillåter det).
   useEffect(() => {

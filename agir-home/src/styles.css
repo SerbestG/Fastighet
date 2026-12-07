@@ -1121,3 +1121,10 @@ h1 { font-weight: 500; letter-spacing: -0.02em; }
 @media (max-width: 820px) { .vagg { grid-template-columns: minmax(0, 1fr); } }
 .vagg .rumsrutor { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .agir-bekrafta { display: flex; gap: 18px; justify-content: center; margin-top: 14px; }
+
+/* Bekräftelse för upplåsning och avlarmning (servern kräver den) */
+.bekrafta-yta { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.55); padding: 16px 16px calc(16px + var(--bot)); }
+.bekrafta { width: 100%; max-width: 408px; display: flex; flex-direction: column; gap: 8px; padding: 20px; border-radius: 22px; background: var(--kort2, #1C1C1C); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); animation: upp 260ms var(--ease) both; }
+.bekrafta b { font-size: 18px; }
+.bekrafta span { font-size: 14px; opacity: 0.75; }
+.bekrafta-knappar { display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; }

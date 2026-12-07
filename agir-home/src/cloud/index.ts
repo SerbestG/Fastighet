@@ -123,8 +123,10 @@ export async function createHousehold(name: string) {
   await loadHousehold(true);
 }
 export async function joinHousehold(code: string) {
-  const { error } = await sb.rpc('join_household', { p_code: code, p_display_name: getState().ownerName });
+  const { data, error } = await sb.rpc('join_household', { p_code: code, p_display_name: getState().ownerName });
   if (error) throw new Error(swe(error.message));
+  // Fel kod: servern svarar tomt (så att försöket räknas – för många fel spärrar en stund).
+  if (!data) throw new Error('Koden stämmer inte. Kontrollera de sex tecknen.');
   dirty = false; // den som går med tar hushållets inställningar
   glomInbjudan();
   // Hemmet är redan inställt av hushållet: hoppa över välkomstguiden, så att den inte skriver över deras inställningar.

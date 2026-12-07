@@ -4,10 +4,17 @@
  *
  * Riktiga enheter (Home Assistant) som den här telefonen inte når själv styrs med kommandon (device_commands)
  * som den som kör hushållet utför: Agir Hub, eller telefonen med Home Assistant.
+ *
+ * Release 1: telefonen skriver aldrig direkt i tabellerna. Allt går via serverns funktioner, som kontrollerar
+ * medlemskap, roll, behörighet, enhet, kanal och (för upplåsning och avlarmning) en engångsbekräftelse:
+ *   command_device · request_confirmation · set_alarm_mode · report_device_state · claim/complete_device_command
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import type { DeviceState } from '../devices/types';
-import { applyRemoteDevice, getState, isDemoDevice, runsHere, setDevice, setEnhetSink, setHistorikSink, setKommandoSink, asSystem } from '../state/store';
+import type { AlarmMode, DeviceState } from '../devices/types';
+import {
+  aktuellKanal, applyRemoteDevice, getMe, getState, hubLever, isDemoDevice, runsHere, serverNej, setEnhetSink, setGrind,
+  setHistorikSink, setKommandoSink, utforGodkant, type Grind, type GrindSvar, type Kanal,
+} from '../state/store';
 import { CLIENT, sb } from './index';
 
 let hh: string | null = null;
@@ -28,15 +35,33 @@ function rent(st: DeviceState) {
 async function flush() {
   flushTimer = undefined;
   if (!hh || !vantar.size) return;
-  const rader = [...vantar.entries()].map(([device_id, { st }]) => ({ household_id: hh!, device_id, state: rent(st), updated_at: new Date().toISOString(), client: CLIENT }));
+  const rader = [...vantar.entries()].map(([device_id, { st }]) => ({ device_id, state: rent(st) }));
   vantar.clear();
-  const { error } = await sb.from('device_state').upsert(rader);
-  if (error) console.warn('Realtid:', error.message);
+  const { data, error } = await sb.rpc('report_device_state', { p_household: hh, p_rows: rader, p_client: CLIENT });
+  if (error) { console.warn('Realtid:', error.message); return; }
+  // Servern tog inte emot en ändring (t.ex. saknad behörighet): visa det läge som gäller i hushållet i stället.
+  const nej = ((data as { rejected?: { device_id: string }[] } | null)?.rejected ?? []).map((r) => r.device_id);
+  if (nej.length) await hamta(nej);
+}
+
+/** Hämtar hushållets läge för några enheter och visar det (för låtsasenheter och sådana telefonen inte når). */
+async function hamta(ids: string[]) {
+  if (!hh) return;
+  const { data } = await sb.from('device_state').select('device_id, state').eq('household_id', hh).in('device_id', ids);
+  for (const r of (data ?? []) as { device_id: string; state: DeviceState }[]) {
+    skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
+    if (isDemoDevice(r.device_id) && Object.keys(r.state).length) applyRemoteDevice(r.device_id, r.state);
+  }
 }
 
 /** En enhet ändrades i den här telefonen: skicka till hushållet (samlat, högst var 250:e ms per enhet). */
 function sink(id: string, st: DeviceState) {
   if (!hh) return;
+  // Riktiga enheter rapporteras bara av en vuxen eller ägaren, och inte alls när hubben kör (den är källan då).
+  if (id in getState().haMap && !isDemoDevice(id)) {
+    const roll = getMe()?.role;
+    if (hubLever() || (roll && roll !== 'agare' && roll !== 'vuxen')) return;
+  }
   const j = JSON.stringify(rent(st), (k, v) => (k === 'changedAt' ? undefined : v));
   if (skickat.get(id) === j) return;
   skickat.set(id, j);
@@ -44,15 +69,69 @@ function sink(id: string, st: DeviceState) {
   if (!flushTimer) flushTimer = window.setTimeout(() => void flush(), 250);
 }
 
+/** Unik nyckel per kommando: skickas samma begäran två gånger (dåligt nät) gör servern det bara en gång. */
+const nyckel = () => `${CLIENT.slice(0, 24)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+/** Närvaro-automationen räknas som automation för enheter; bara larmet har en egen närvarokanal. */
+const enhetsKanal = (k: Kanal) => (k === 'presence' ? 'automation' : k);
+type RpcSvar = { ok?: boolean; error?: string; reason?: string; status?: string; command_id?: number; confirmation_id?: string; patch?: Partial<DeviceState> } | null;
+const svar = (d: RpcSvar, fel: unknown): GrindSvar =>
+  fel || !d ? { ok: false, fel: 'offline', orsak: 'offline' } : { ok: !!d.ok, fel: d.error?.toLowerCase(), orsak: d.reason, status: d.status, kommandoId: d.command_id };
+
 /** Riktig enhet i hushållet som den här telefonen inte når: skicka ett kommando i stället. */
 function kommando(id: string, patch: Partial<DeviceState>) {
   if (!hh || !(id in getState().haMap) || !isDemoDevice(id)) return false;
   const { timerUntil: _t, ...p } = patch;
   void _t;
   if (!Object.keys(p).length) return true;
-  void sb.from('device_commands').insert({ household_id: hh, device_id: id, patch: p, client: CLIENT }).then(({ error }) => { if (error) console.warn('Kommando:', error.message); });
+  const kanal = enhetsKanal(aktuellKanal());
+  void sb.rpc('command_device', { p_household: hh, p_device: id, p_patch: p, p_idempotency_key: nyckel(), p_channel: kanal, p_client: CLIENT })
+    .then(({ data, error }) => {
+      const s = svar(data as RpcSvar, error);
+      if (!s.ok) { serverNej(s); void hamta([id]); }
+    });
   return true;
 }
+
+/** Servern som grind för det kritiska (store.ts anropar den för upplåsning och larm). */
+const grind: Grind = {
+  async kritiskt(id, patch, kanal, lokalt) {
+    if (!hh) return { ok: false, orsak: 'not_member' };
+    const p = rent(patch as DeviceState);
+    const k = enhetsKanal(kanal);
+    const c = await sb.rpc('request_confirmation', { p_household: hh, p_device: id, p_patch: p, p_channel: k });
+    const cd = c.data as RpcSvar;
+    if ((c.error || !cd?.ok) && cd?.error !== 'CONFIRMATION_NOT_NEEDED') return svar(cd, c.error);
+    const r = await sb.rpc('command_device', {
+      p_household: hh, p_device: id, p_patch: p, p_idempotency_key: nyckel(), p_channel: k,
+      p_confirmation: cd?.confirmation_id ?? null, p_client: CLIENT,
+    });
+    const s = svar(r.data as RpcSvar, r.error);
+    // Telefonen når låset själv: ta kommandot, så att inte hubben också utför det.
+    if (s.ok && lokalt && s.status === 'queued' && s.kommandoId) {
+      const t = await sb.rpc('claim_device_command', { p_household: hh, p_command_id: s.kommandoId });
+      s.utforHar = !t.error && !!(t.data as RpcSvar)?.ok;
+    }
+    return s;
+  },
+  async larm(mode: AlarmMode, kanal, bekrafta) {
+    if (!hh) return { ok: false, orsak: 'not_member' };
+    let bekraftelse: string | null = null;
+    if (bekrafta) {
+      const c = await sb.rpc('request_confirmation', { p_household: hh, p_device: 'alarm', p_patch: { mode }, p_channel: kanal });
+      const cd = c.data as RpcSvar;
+      if ((c.error || !cd?.ok) && cd?.error !== 'CONFIRMATION_NOT_NEEDED') return svar(cd, c.error);
+      bekraftelse = cd?.confirmation_id ?? null;
+    }
+    const r = await sb.rpc('set_alarm_mode', {
+      p_household: hh, p_mode: mode, p_idempotency_key: nyckel(), p_channel: kanal, p_confirmation: bekraftelse, p_client: CLIENT,
+    });
+    return svar(r.data as RpcSvar, r.error);
+  },
+  klar(kommandoId, ok, fel) {
+    if (!hh) return;
+    void sb.rpc('complete_device_command', { p_household: hh, p_command_id: kommandoId, p_ok: ok, p_error: fel ?? null });
+  },
+};
 
 function historikSink(id: string, patch: Partial<DeviceState>) {
   if (!hh || (patch.on === undefined && patch.value === undefined)) return;
@@ -64,12 +143,14 @@ function historikSink(id: string, patch: Partial<DeviceState>) {
   }, 4000);
 }
 
-/** Den som kör hushållet och når enheten utför kommandot och markerar det klart. */
-async function utfor(rad: { id: number; device_id: string; patch: Partial<DeviceState>; done_at: string | null }) {
-  if (rad.done_at || isDemoDevice(rad.device_id) || !runsHere()) return;
-  const { data } = await sb.from('device_commands').update({ done_at: new Date().toISOString() }).eq('id', rad.id).is('done_at', null).select('id');
-  if (!data?.length) return; // någon annan hann före
-  asSystem(() => setDevice(rad.device_id, rad.patch, true));
+/** Den som kör hushållet och når enheten tar ett godkänt kommando, utför det och rapporterar hur det gick. */
+async function utfor(rad: { id: number; device_id: string; status?: string; authorized_at?: string | null }) {
+  if (!hh || rad.status !== 'queued' || !rad.authorized_at || isDemoDevice(rad.device_id) || !runsHere()) return;
+  // Servern kontrollerar igen att den som skickade kommandot fortfarande får (medlemskap kan ha gått ut).
+  const { data } = await sb.rpc('claim_device_command', { p_household: hh, p_command_id: rad.id });
+  const d = data as RpcSvar;
+  if (!d?.ok || !d.patch) return; // någon annan hann före, eller kommandot gäller inte längre
+  utforGodkant(rad.device_id, d.patch, rad.id);
 }
 
 export async function startEnheter(household: string) {
@@ -80,6 +161,7 @@ export async function startEnheter(household: string) {
   const { data } = await sb.from('device_state').select('device_id, state').eq('household_id', household);
   const finns = new Set<string>();
   for (const r of (data ?? []) as { device_id: string; state: DeviceState }[]) {
+    if (!Object.keys(r.state).length) continue; // bara begärt, inget läge från enheten än
     finns.add(r.device_id);
     skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
     // Riktiga enheter som den här telefonen ser själv har det färskaste läget – resten tas från molnet.
@@ -90,10 +172,11 @@ export async function startEnheter(household: string) {
   setEnhetSink(sink);
   setKommandoSink(kommando);
   setHistorikSink(historikSink);
+  setGrind(grind);
   kanal = sb.channel(`enheter-${household}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'device_state', filter: `household_id=eq.${household}` }, (p) => {
       const r = p.new as { device_id?: string; state?: DeviceState; client?: string };
-      if (!r?.device_id || !r.state || r.client === CLIENT) return;
+      if (!r?.device_id || !r.state || !Object.keys(r.state).length || r.client === CLIENT) return;
       skickat.set(r.device_id, JSON.stringify(r.state, (k, v) => (k === 'changedAt' ? undefined : v)));
       // En riktig enhet som telefonen själv ser uppdateras redan från Home Assistant.
       if (isDemoDevice(r.device_id)) applyRemoteDevice(r.device_id, r.state);
@@ -101,12 +184,12 @@ export async function startEnheter(household: string) {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'device_commands', filter: `household_id=eq.${household}` }, (p) => void utfor(p.new as never))
     .subscribe();
   // Kommandon som kom medan ingen körde.
-  const { data: kv } = await sb.from('device_commands').select('id, device_id, patch, done_at').eq('household_id', household).is('done_at', null).gte('created_at', new Date(Date.now() - 10 * 60000).toISOString());
+  const { data: kv } = await sb.from('device_commands').select('id, device_id, status, authorized_at').eq('household_id', household).eq('status', 'queued').gte('created_at', new Date(Date.now() - 10 * 60000).toISOString());
   for (const r of kv ?? []) void utfor(r as never);
 }
 
 export function stopEnheter() {
   if (kanal) { void sb.removeChannel(kanal); kanal = null; }
-  setEnhetSink(null); setKommandoSink(null); setHistorikSink(null);
+  setEnhetSink(null); setKommandoSink(null); setHistorikSink(null); setGrind(null);
   hh = null; skickat.clear(); vantar.clear();
 }

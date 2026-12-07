@@ -538,13 +538,15 @@ var real = (id) => id in MAP;
 var larmLage = () => "alarm" in MAP ? alarm : shared.alarm ?? "off";
 var jagKor = () => !shared.runner || shared.runner === "hub";
 async function set(id, patch) {
-  if (!real(id)) return;
+  if (!real(id)) return false;
   try {
     await ha.setDevice(id, patch);
     devices[id] = { ...devices[id], ...patch };
     rapportera(id);
+    return true;
   } catch (e) {
     log("Kunde inte styra", id, String(e));
+    return false;
   }
 }
 var attRapportera = /* @__PURE__ */ new Set();
@@ -563,8 +565,20 @@ function rapportera(id) {
 }
 async function kommandon() {
   if (!jagKor()) return;
-  const j = await cloud("POST", { action: "commands" }).catch(() => null);
-  for (const k of j?.commands ?? []) if (real(k.device_id)) await set(k.device_id, k.patch);
+  const j = await cloud("POST", { action: "commands", name: NAME }).catch(() => null);
+  const results = [];
+  for (const k of j?.commands ?? []) {
+    if (!real(k.device_id)) {
+      results.push({ id: k.id, ok: false, error: "not_connected" });
+      continue;
+    }
+    if (k.expires_at && Date.parse(k.expires_at) < Date.now()) {
+      results.push({ id: k.id, ok: false, error: "expired" });
+      continue;
+    }
+    results.push({ id: k.id, ok: await set(k.device_id, k.patch), error: "unavailable" });
+  }
+  if (results.length) await cloud("POST", { action: "ack", results: results.map((r2) => r2.ok ? { id: r2.id, ok: true } : r2) }).catch((e) => log("Kvittens:", String(e)));
 }
 var setMany = (patches) => Promise.all(Object.entries(patches).map(([id, p2]) => set(id, p2)));
 var sceneById = (id) => [...shared.customScenes ?? [], ...HOME_SCENES, ...LIGHT_SCENES].find((s) => s.id === id);
@@ -856,10 +870,11 @@ async function narvaroOchVarningar() {
         hand("agir", "Alla har g\xE5tt", "Agir Hub sl\xE4ckte, l\xE5ste och larmade.");
       } else {
         const vem = narvaro.filter((r2) => r2.hemma).map((r2) => r2.namn).join(" och ") || "N\xE5gon";
+        const kanLarma = narvaro.some((r2) => r2.hemma && r2.kanLarma === true);
         const sc = sceneById("hemma");
-        if (sc) await applyScene(sc);
+        if (sc) await applyScene(kanLarma ? sc : { ...sc, alarm: void 0 });
         await trigger("home");
-        hand("agir", `${vem} kom hem`, "Agir Hub avlarmade och t\xE4nde.");
+        hand("agir", `${vem} kom hem`, kanLarma ? "Agir Hub avlarmade och t\xE4nde." : "Agir Hub t\xE4nde. Larmet \xE4r kvar p\xE5 \u2013 ingen som f\xE5r st\xE4nga av det kom hem.");
       }
     }
   }
