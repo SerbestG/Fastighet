@@ -1,4 +1,6 @@
 import { oppnaAgir } from '../agir/narvaro';
+import { delat, useHall } from '../components/atmos/useHall';
+import { Tal } from '../components/atmos/Tal';
 import { useRef, useState } from 'react';
 import { insightFor } from '../agir/insights';
 import { Icon, type IconName } from '../components/Icon';
@@ -54,9 +56,10 @@ export function RumsRuta({ s, r }: { s: AppState; r: Room }) {
 }
 
 /** En snabbruta: ett tryck gör det vanligaste. Vippan visar läget, men hela rutan är knappen. */
-export function SnabbRuta({ ikon, namn, status, pa, varn, onClick, label }: { ikon: IconName; namn: string; status: string; pa: boolean; varn?: boolean; onClick: () => void; label: string }) {
+export function SnabbRuta({ ikon, namn, status, pa, varn, onClick, onHall, label }: { ikon: IconName; namn: string; status: string; pa: boolean; varn?: boolean; onClick: () => void; onHall?: () => void; label: string }) {
+  const g = useHall(onClick, onHall);
   return (
-    <button className={'snabbruta' + (pa ? ' is-on' : '') + (varn ? ' varn' : '')} onClick={onClick} aria-label={label}>
+    <button className={'snabbruta' + (pa ? ' is-on' : '') + (varn ? ' varn' : '')} {...g} aria-label={label}>
       <span className="snabbruta-huvud" aria-hidden="true">
         <span className="snabbruta-ikon"><Icon name={ikon} size={20} stroke={1.9} /></span>
         <span className="snabbruta-vippa"><span /></span>
@@ -87,7 +90,7 @@ function RumsHero({ s, r }: { s: AppState; r: Room }) {
   const vantar = vantarPaNagon(lamps.map((l) => l.id), s);
   return (
     <div className={'hero' + (lv.on ? ' is-on' : '')}>
-      <button className="hero-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}>
+      <button className="hero-foto" style={delat(`rum-${r.id}`)} onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}>
         <LjusBild s={s} room={r.id} />
       </button>
       <span className="hero-etikett glasyta" aria-hidden="true">
@@ -150,7 +153,7 @@ export function Hem() {
 
       <div className="hem6-rubrik">
         <h1>{rubrik(s, tanda.length, !!ins.urgent)}</h1>
-        <span className="hem6-lage"><span className={'live-prick' + (live && s.online ? '' : ' av')} aria-hidden="true" />{lageText}</span>
+        <span className="hem6-lage"><span className={'live-prick' + (live && s.online ? '' : ' av')} aria-hidden="true" /><Tal text={lageText} /></span>
       </div>
 
       {/* Agir säger bara något när det finns något att göra. */}
@@ -178,12 +181,12 @@ export function Hem() {
 
       <div className="snabbrutor">
         {lock && dorr && <SnabbRuta ikon={dorr.last ? 'lock' : 'unlock'} namn="Ytterdörr" status={dorr.status} pa={dorr.last} varn={dorr.varn}
-          label={dorr.etikett} onClick={() => tryckLas(lock.id)} />}
+          label={dorr.etikett} onClick={() => tryckLas(lock.id)} onHall={() => go('/sakerhet')} />}
         <SnabbRuta ikon="shield" namn="Larm" status={s.alarm === 'off' ? 'Av' : s.alarm === 'perimeter' ? 'Skalskydd' : 'På'} pa={larmat}
-          label={larmat ? 'Larmet är på. Tryck för att stänga av' : 'Larmet är av. Tryck för att larma'} onClick={() => setAlarm(larmat ? 'off' : 'full')} />
+          label={larmat ? 'Larmet är på. Tryck för att stänga av' : 'Larmet är av. Tryck för att larma'} onClick={() => setAlarm(larmat ? 'off' : 'full')} onHall={() => go('/sakerhet')} />
         <SnabbRuta ikon="light" namn="Ljus" status={vantarPaNagon(P.filter(isLightLike).map((p) => p.id), s) ? 'Väntar…' : tanda.length ? `${tanda.length} tända` : 'Allt släckt'} pa={tanda.length > 0}
           label={tanda.length ? `${tanda.length} lampor tända. Tryck för att släcka allt` : 'Allt är släckt'}
-          onClick={() => { if (tanda.length) setMany(Object.fromEntries(tanda.map((p) => [p.id, { on: false }]))); }} />
+          onClick={() => { if (tanda.length) setMany(Object.fromEntries(tanda.map((p) => [p.id, { on: false }]))); }} onHall={() => go('/rummen')} />
       </div>
 
       <div className="sektion-rubrik"><span>Scener</span><button className="textknapp" onClick={() => go('/scener')}>Ändra</button></div>

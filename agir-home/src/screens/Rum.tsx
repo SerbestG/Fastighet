@@ -7,6 +7,7 @@ import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom, TonKnapp
 import { HOME, isLightLike, roomById, ROOMS, type Placement } from '../home/model';
 import { ROOM_PHOTO, shrinkPhoto } from '../home/photos';
 import { LjusBild } from '../components/LjusBild';
+import { delat } from '../components/atmos/useHall';
 import { toast } from '../components/toast';
 import { back, go, query } from '../router';
 import { allPlacements, applyScene, homeScenes, setDevice, setRoomPhoto, useApp, type AppState } from '../state/store';
@@ -73,7 +74,7 @@ export function Rum() {
 
   return (
     <div className="skarm rum-skarm">
-      <header className="rum-hero">
+      <header className="rum-hero" style={delat(`rum-${id}`)}>
         <LjusBild s={s} room={id} />
         <div className="rum-hero-tona" aria-hidden="true" />
         <button className="rum-tillbaka" onClick={() => back('/')} aria-label="Tillbaka till Hem"><Icon name="back" size={22} stroke={1.8} /></button>
@@ -259,7 +260,7 @@ export function Rummen() {
           const warn = dv.find((p) => { const d = s.devices[p.id]; return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert)); });
           return (
             <div key={r.id} className={'rumskort6' + (lv.on ? ' is-on' : '') + (warn ? ' varn' : '')}>
-              <button className="rumskort6-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}><LjusBild s={s} room={r.id} /></button>
+              <button className="rumskort6-foto" style={delat(`rum-${r.id}`)} onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}><LjusBild s={s} room={r.id} /></button>
               <div className="rumskort6-panel glasyta">
                 <span className="hero-text">
                   <span className="hero-namn">{r.name}</span>

@@ -184,3 +184,8 @@
 .rutnat > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 @media (prefers-reduced-motion: reduce) { .aa-rubrik, .aa-iakttagelse { animation: none; } .at-flik-agir { transition: none; } }
+
+/* ---------- Delade element: rummets foto glider mellan Hem, Rum och rummet ---------- */
+::view-transition-group(*) { animation-duration: var(--at-lang); animation-timing-function: var(--at-ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--at-medel); }
+.hero-foto, .rumskort6-foto, .rum-hero { contain: paint; }
