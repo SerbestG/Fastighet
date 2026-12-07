@@ -180,7 +180,7 @@ export function Energi() {
   const helaMatt = delad.uppskattat === 0 && delad.uppmatt > 0;
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Energi" status={helaMatt ? 'Uppmätt effekt just nu' : delad.uppmatt > 0 ? `${fmtKw(delad.uppmatt)} uppmätt · resten uppskattat` : 'Uppskattad effekt just nu'} />
+      <Header title="Energi" noBack status={helaMatt ? 'Uppmätt effekt just nu' : delad.uppmatt > 0 ? `${fmtKw(delad.uppmatt)} uppmätt · resten uppskattat` : 'Uppskattad effekt just nu'} />
       <Siffra v={totalPower(s)} unit="kW" label={`${helaMatt ? 'Uppmätt' : 'Uppskattat'} ${fmtKw(totalPower(s))} just nu`}
         sub={<>just nu<br /><span className={dyr ? 'varn-text' : ''}>{fmtNum(now, 2)} kr/kWh</span></>} />
       <PrisDiagram s={s} />

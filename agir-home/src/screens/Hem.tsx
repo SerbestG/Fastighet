@@ -1,3 +1,4 @@
+import { oppnaAgir } from '../agir/narvaro';
 import { useRef, useState } from 'react';
 import { insightFor } from '../agir/insights';
 import { Icon, type IconName } from '../components/Icon';
@@ -139,7 +140,7 @@ export function Hem() {
           <span className="hem6-halsning">{greeting()}</span>
           <span className="hem6-namn">{namn || HOME.name}</span>
         </span>
-        <button className="hem6-rund tryck" aria-label="Fråga Agir" onClick={() => { try { sessionStorage.setItem('agir.lyssna', '1'); } catch { /* ok */ } go('/agir'); }}>
+        <button className="hem6-rund tryck" aria-label="Fråga Agir" onClick={() => oppnaAgir({ lyssna: true })}>
           <Icon name="mic" size={19} stroke={1.8} />
         </button>
         <button className="hem6-rund tryck" aria-label="Händelser" onClick={() => go('/handelser')}>

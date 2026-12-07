@@ -18,7 +18,7 @@
   --at-fjader: cubic-bezier(0.34, 1.4, 0.64, 1);
   --at-snabb: 160ms; --at-medel: 280ms; --at-lang: 520ms; --at-andas: 5.5s;
   /* Glasnivåer (standard: Gryning) */
-  --at-glas-1: rgba(255, 255, 255, 0.42); --at-glas-2: rgba(255, 255, 255, 0.6); --at-glas-3: rgba(252, 250, 255, 0.86);
+  --at-glas-1: rgba(255, 255, 255, 0.42); --at-glas-2: rgba(255, 255, 255, 0.6); --at-glas-3: rgba(250, 247, 255, 0.985);
   --at-glas-kant: rgba(255, 255, 255, 0.72); --at-blur-1: 14px; --at-blur-2: 24px; --at-blur-3: 32px;
   --at-tat: #FBF9FE;
   /* Status */
@@ -29,7 +29,7 @@
   --at-himmel-dag: #E9E1FB; --at-himmel-natt: #CFC6E6; --at-sol-farg: #FFD9B8; --at-varme-farg: #FFC98A; --at-larm-farg: #9DB7F5;
 }
 :root[data-tema="skymning"] {
-  --at-glas-1: rgba(255, 255, 255, 0.05); --at-glas-2: rgba(255, 255, 255, 0.08); --at-glas-3: rgba(34, 30, 47, 0.9);
+  --at-glas-1: rgba(255, 255, 255, 0.05); --at-glas-2: rgba(255, 255, 255, 0.08); --at-glas-3: rgba(30, 26, 42, 0.985);
   --at-glas-kant: rgba(255, 255, 255, 0.11); --at-tat: #221E2F;
   --at-ok: #6FD3A6; --at-vantar: #F0B860; --at-varn: #FF8A7A;
   --at-orb-a: #A98BFF; --at-orb-b: #FF9CC6; --at-orb-c: #FFD8A0;
@@ -120,3 +120,67 @@
   .at-tal-siffra, .at-tal-tecken, .at-ark, .at-ark-yta { animation: none; }
   .at-orb > span, .at-status-vantar .at-status-prick { animation: none !important; }
 }
+
+/* ---------- Navigation: Hem · Rum · Agir · Energi · Mer ---------- */
+.flikar.kapsel.at-flikar { width: min(372px, calc(100% - 24px)); padding: 8px 10px; gap: 2px; }
+.at-flikar .flik { padding: 0 13px; }
+.at-flikar .flik.is-on { padding: 0 16px 0 14px; }
+.at-flik-agir { flex: none; width: 58px; height: 58px; margin: -14px 2px 0; border: none; border-radius: 50%; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--kapsel, #16141C); box-shadow: 0 10px 24px -10px rgba(60, 30, 120, 0.6), 0 0 0 4px var(--kapsel, #16141C);
+  transition: transform var(--at-medel) var(--at-fjader); -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.at-flik-agir:active { transform: scale(0.92); }
+.at-flik-agir.is-on { transform: translateY(-2px); }
+.at-flik-agir:focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 4px; }
+@media (max-width: 360px) { .at-flikar .flik { padding: 0 9px; } .at-flikar .flik.is-on .flik-text { display: none; } }
+
+/* ---------- Agir-arket ---------- */
+.aa { display: flex; flex-direction: column; gap: 14px; }
+.aa-topp { display: flex; align-items: center; gap: 14px; }
+.aa-vem { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aa-vem b { font-size: var(--at-t-l); font-weight: 600; letter-spacing: -0.01em; }
+.aa-vem span { font-size: var(--at-t-s); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aa-stang { width: var(--at-mal); height: var(--at-mal); border-radius: 50%; border: 1px solid var(--at-glas-kant); background: var(--at-glas-1); color: var(--txt); display: grid; place-items: center; }
+.aa-svar:empty { display: none; }
+.aa-rubrik { margin: 0; font-size: var(--at-t-xl); line-height: 1.2; font-weight: 500; letter-spacing: -0.015em; animation: at-upp var(--at-lang) var(--at-ease) both; }
+.aa-detalj { margin: 6px 0 0; font-size: var(--at-t-m); color: var(--dim); line-height: 1.45; }
+.aa-bekrafta { display: flex; gap: 10px; margin-top: 14px; }
+.aa-iakttagelser { display: flex; flex-direction: column; gap: 10px; }
+.aa-iakttagelse { padding: 14px 16px; border-radius: var(--at-r-m); background: var(--at-glas-2); border: 1px solid var(--at-glas-kant); display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  animation: at-upp var(--at-lang) var(--at-ease) both; }
+.aa-iakttagelse:nth-child(2) { animation-delay: 60ms; } .aa-iakttagelse:nth-child(3) { animation-delay: 120ms; }
+.aa-iakttagelse p { margin: 0; font-size: var(--at-t-m); line-height: 1.45; }
+.aa-iakttagelse.varn { border-color: color-mix(in srgb, var(--at-varn) 45%, transparent); }
+.aa-iakttagelse.lugn p { color: var(--dim2); }
+.aa-knapp { min-height: var(--at-mal); padding: 0 18px; border-radius: var(--at-r-rund); border: 1px solid var(--kant); background: transparent; color: var(--txt); font-weight: 600; font-size: var(--at-t-s); }
+.aa-knapp.stark { background: var(--acc); color: var(--acc-txt); border-color: transparent; }
+.aa-forslag { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
+.aa-forslag::-webkit-scrollbar { display: none; }
+.aa-chip { flex: none; min-height: 40px; padding: 0 16px; border-radius: var(--at-r-rund); border: 1px solid var(--at-glas-kant); background: var(--at-glas-1); color: var(--txt); font-size: var(--at-t-s); font-weight: 500; }
+.aa-fot { display: flex; gap: 10px; align-items: center; }
+.aa-input { flex: 1; min-width: 0; min-height: 52px; border-radius: 26px; border: 1px solid var(--kant); background: var(--at-glas-2); padding: 0 20px; font-size: 16px; color: var(--txt); outline: none; }
+.aa-input:focus { border-color: var(--at-orb-a); }
+.aa-mic { width: 52px; height: 52px; flex: none; border-radius: 50%; border: none; background: var(--acc); color: var(--acc-txt); display: grid; place-items: center; }
+.aa-mic.is-on { background: var(--at-orb-a); color: #fff; }
+.aa-rubrik-liten { font-size: var(--at-t-xs); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); margin-top: 4px; }
+.aa-styrning { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aa-styr { min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--at-r-m); border: 1px solid var(--at-glas-kant); background: var(--at-glas-2); color: var(--txt); font-size: var(--at-t-s); font-weight: 600; text-align: left; text-decoration: none; }
+.aa-styr span:first-of-type { flex: 1; }
+.aa-antal { font-variant-numeric: tabular-nums; color: var(--dim); font-weight: 500; }
+.aa-hela { align-self: center; min-height: var(--at-mal); display: inline-flex; align-items: center; gap: 4px; border: none; background: none; color: var(--dim2); font-weight: 600; font-size: var(--at-t-s); }
+@keyframes at-upp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Agir-sidan som flik ---------- */
+.agir-styrning { margin: 6px 20px 18px; }
+.med-flikar .agir-fot { left: 12px; right: 12px; bottom: calc(94px + var(--bot)); max-width: 516px; padding: 8px; border-radius: 34px;
+  background: var(--at-glas-3); border: 1px solid var(--at-glas-kant); box-shadow: var(--skugga);
+  backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); -webkit-backdrop-filter: blur(var(--at-blur-3)) saturate(1.6); }
+.med-flikar .agir-fot .mic { width: 52px; height: 52px; }
+.med-flikar .agir-fot .agir-input { background: transparent; border-color: transparent; }
+.med-flikar .agir-skarm { padding-bottom: calc(190px + var(--bot)); }
+.agir-hero .at-orb { margin-bottom: 4px; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .agir-fot { max-width: 520px; }
+
+/* Mer: udda antal rutor – den sista tar hela bredden. */
+.rutnat > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) { .aa-rubrik, .aa-iakttagelse { animation: none; } .at-flik-agir { transition: none; } }

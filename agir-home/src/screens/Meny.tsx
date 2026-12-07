@@ -4,7 +4,7 @@ import { HOME } from '../home/model';
 import { Logo } from '../components/Logo';
 import { Icon, type IconName } from '../components/Icon';
 import { allPlacements, homeScenes, lasVisning, useApp } from '../state/store';
-import { fmtNum, fmtTemp, indoorTemp, openWindows, totalPower } from '../state/derived';
+import { fmtTemp, indoorTemp, openWindows } from '../state/derived';
 
 interface Tile { to: string; label: string; big: string; sub: string; rgb: string; icon: IconName }
 
@@ -22,7 +22,6 @@ export function Meny() {
   const alarmTxt = s.alarm === 'off' ? 'avlarmat' : s.alarm === 'perimeter' ? 'skalskydd' : 'larmat';
 
   const tiles: Tile[] = [
-    { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
     { to: '/sakerhet', label: 'Säkerhet', big: dorr ? dorr.status : 'Låst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
@@ -78,7 +77,7 @@ export function Automation() {
   ];
   return (
     <div className="skarm lista-skarm">
-      <Header title="Styrning" noBack status="Det huset gör av sig självt" />
+      <Header title="Styrning" backTo="/agir" backLabel="Agir" status="Det huset gör av sig självt" />
       <div className="mellan" />
       <nav className="meny-lista">
         {rader.map((r) => (

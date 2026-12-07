@@ -1,95 +1,45 @@
-import { toast } from '../components/toast';
-import { useEffect, useRef, useState } from 'react';
-import { Header } from '../components/ui';
-import { Icon } from '../components/Icon';
-import { handle, SUGGESTIONS, type Reply } from '../agir/intents';
-import { useApp } from '../state/store';
+import { useEffect } from 'react';
+import { Header, Link } from '../components/ui';
+import { Icon, type IconName } from '../components/Icon';
+import { AgirOrb } from '../components/atmos/AgirOrb';
+import { SUGGESTIONS } from '../agir/intents';
+import { allaInsikter } from '../agir/insights';
+import { orbLage } from '../agir/narvaro';
+import { useSamtal } from '../agir/useSamtal';
+import { allPlacements, homeScenes, useApp, type AppState } from '../state/store';
 import { clock } from '../state/derived';
 
-interface Msg { who: 'du' | 'agir'; text: string; detail?: string; confirm?: Reply['confirm'] }
-
-type SR = { lang: string; interimResults: boolean; onresult: (e: { results: { 0: { transcript: string }; isFinal: boolean }[] }) => void; onend: () => void; onerror: () => void; start: () => void; stop: () => void };
-const SpeechRec = (window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR }).SpeechRecognition
-  ?? (window as unknown as { webkitSpeechRecognition?: new () => SR }).webkitSpeechRecognition;
-
-function speak(text: string) {
-  try {
-    if (!('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'sv-SE';
-    u.rate = 1.02;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
-  } catch { /* tyst */ }
-}
+/** Styrning bor i Agir: allt som får huset att sköta sig självt. */
+const STYRNING: { to: string; label: string; icon: IconName; antal: (s: AppState) => string }[] = [
+  { to: '/scener', label: 'Scener', icon: 'spark', antal: (s) => String(homeScenes(s).length) },
+  { to: '/schema', label: 'Schema', icon: 'sun', antal: (s) => String(s.schedules.filter((x) => x.on).length) },
+  { to: '/automationer', label: 'När något händer', icon: 'clock', antal: (s) => String(s.automations.filter((a) => a.on).length) },
+  { to: '/knappar', label: 'Knappar', icon: 'button', antal: (s) => String(allPlacements(s).filter((p) => p.kind === 'button').length) },
+  { to: '/vagg', label: 'Agir Wall', icon: 'grid', antal: () => '' },
+];
 
 export function Agir() {
   const events = useApp((s) => s.events);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [text, setText] = useState('');
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState('');
-  const rec = useRef<SR | null>(null);
-  const voice = useRef(false);
-
-  useEffect(() => () => rec.current?.stop(), []);
-  // Från mikrofonknappen på Hem: börja lyssna direkt.
+  const s = useApp((x) => x);
+  const { msgs, text, setText, listening, interim, ask, mic, last, svaraPa } = useSamtal({
+    efterSvar: () => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+  });
+  // Äldre genväg: /agir med agir.lyssna satt börjar lyssna direkt.
   useEffect(() => {
     let lyssna = false;
     try { lyssna = sessionStorage.getItem('agir.lyssna') === '1'; sessionStorage.removeItem('agir.lyssna'); } catch { /* ok */ }
     if (lyssna) mic();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const ask = (q: string) => {
-    const t = q.trim();
-    if (!t) return;
-    // Skriver man medan Agir lyssnar ska svaret synas, inte "Jag lyssnar …".
-    if (!voice.current && rec.current && listening) { rec.current.onresult = () => {}; rec.current.stop(); setListening(false); setInterim(''); }
-    const r: Reply = handle(t);
-    setMsgs((m) => [...m.map((x) => ({ ...x, confirm: undefined })), { who: 'du', text: t }, { who: 'agir', text: r.title, detail: r.detail, confirm: r.confirm }]);
-    setText('');
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    if (voice.current) { speak(`${r.title} ${r.detail}`); voice.current = false; }
-  };
-
-  const mic = () => {
-    if (listening) { rec.current?.stop(); setListening(false); return; }
-    if (!SpeechRec) {
-      // Ingen röstigenkänning här (t.ex. Firefox) – säg det i stället för att låtsas.
-      toast('Den här webbläsaren kan inte lyssna. Skriv i rutan, eller använd tangentbordets mikrofon.');
-      return;
-    }
-    const r = new SpeechRec();
-    r.lang = 'sv-SE';
-    r.interimResults = true;
-    r.onresult = (e) => {
-      const res = e.results[e.results.length - 1];
-      setInterim(res[0].transcript);
-      if (res.isFinal) { voice.current = true; ask(res[0].transcript); setInterim(''); }
-    };
-    r.onend = () => { setListening(false); setInterim(''); };
-    r.onerror = () => { setListening(false); setInterim(''); };
-    rec.current = r;
-    setListening(true);
-    r.start();
-  };
-
-  const last = msgs.filter((m) => m.who === 'agir').slice(-1)[0];
-  /** Bekräfta eller avbryt en åtgärd som Agir väntar med (lås upp, larma av). */
-  const svaraPa = (ja: boolean) => {
-    const c = last?.confirm; if (!c) return;
-    const r: Reply = ja ? c.run() : { title: 'Okej, jag låter bli.', detail: '' };
-    setMsgs((m) => [...m.map((x) => ({ ...x, confirm: undefined })), { who: 'du', text: ja ? c.label : 'Avbryt' }, { who: 'agir', text: r.title, detail: r.detail }]);
-  };
+  const bradskande = allaInsikter(s, 'hem').some((i) => i.urgent);
   const log = events.filter((e) => e.byAgir).slice(0, 6);
 
   return (
     <div className="skarm lista-skarm agir-skarm">
-      <Header title="Agir" backTo="/" backLabel="Hem" status="Skriv eller säg vad du vill · allt stannar i EU" />
+      <Header title="Agir" noBack status="Skriv eller säg vad du vill · allt stannar i EU" />
 
       <div className="agir-hero">
-        <div className={'orb' + (listening ? ' lyssnar' : '')} aria-hidden="true" />
+        <AgirOrb lage={orbLage({ bradskande, lyssnar: listening })} storlek={128} />
         <span className="agir-rubrik" aria-live="polite">{listening ? (interim || 'Jag lyssnar …') : last ? last.text : 'Vad kan jag göra?'}</span>
         {last && !listening && last.detail && <span className="agir-svar in">{last.detail}</span>}
         {last?.confirm && !listening && (
@@ -111,6 +61,15 @@ export function Agir() {
           ))}
         </div>
       )}
+
+      <span className="logg-rubrik">Styrning</span>
+      <div className="aa-styrning agir-styrning">
+        {STYRNING.map((x) => (
+          <Link key={x.to} to={x.to} className="aa-styr tryck">
+            <Icon name={x.icon} size={18} stroke={1.8} /><span>{x.label}</span><span className="aa-antal">{x.antal(s)}</span>
+          </Link>
+        ))}
+      </div>
 
       <span className="logg-rubrik">Det här har Agir gjort själv idag</span>
       <div className="logg">

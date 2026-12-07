@@ -21,6 +21,13 @@ const ore = (kr: number) => Math.round(kr * 100) + ' öre';
  * Varningar först, sedan förslag som sparar pengar eller klick, sist en lugn rapport.
  */
 export function insightFor(s: AppState, ctx: Context): Insight {
+  const lista = allaInsikter(s, ctx);
+  if (lista.length) return lista[0];
+  return lugnRapport(s, ctx);
+}
+
+/** Allt Agir vill säga just nu i det här sammanhanget, viktigast först. Tom lista när allt är lugnt. */
+export function allaInsikter(s: AppState, ctx: Context): Insight[] {
   const P = allPlacements(s);
   const d = s.devices;
   const hour = new Date().getHours();
@@ -96,10 +103,16 @@ export function insightFor(s: AppState, ctx: Context): Insight {
   }
 
   const now = Date.now();
-  const pick = out.filter((i) => i.prio >= 90 || (!s.dismissed.includes(i.id) && !((s.snooze?.[i.id] ?? 0) > now))).filter((i) => !i.ctx || i.ctx.includes(ctx)).sort((a, b) => b.prio - a.prio)[0];
-  if (pick) return { ...pick, urgent: pick.prio >= 90 };
+  return out.filter((i) => i.prio >= 90 || (!s.dismissed.includes(i.id) && !((s.snooze?.[i.id] ?? 0) > now))).filter((i) => !i.ctx || i.ctx.includes(ctx)).sort((a, b) => b.prio - a.prio)
+    .map(({ prio, ctx: _c, ...i }) => ({ ...i, urgent: prio >= 90 }));
+}
 
-  // Inget att åtgärda: en lugn, sann sammanfattning – aldrig påhittad historik.
+/** Inget att åtgärda: en lugn, sann sammanfattning – aldrig påhittad historik. */
+export function lugnRapport(s: AppState, ctx: Context): Insight {
+  const P = allPlacements(s);
+  const d = s.devices;
+  const lock = P.find((x) => x.kind === 'lock');
+  const charger = P.find((x) => x.kind === 'charger');
   const c = cheapestHours();
   const lockOk = !lock || s.devices[lock.id]?.on;
   const litNow = lightsOn(s);
