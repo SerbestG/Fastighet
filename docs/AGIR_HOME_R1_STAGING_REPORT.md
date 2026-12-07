@@ -2,7 +2,7 @@
 
 Date: 2026-12-07 · Branch: `claude/exciting-hamilton-onhtmp` · R1 code commit: `678b9e3` (staging fixes in `8aedfd2`, release-gate fix in `04ee473`)
 
-**Status: release gate staging validation IN PROGRESS (UI loop and rollback smoke still running). Production has not been touched. Waiting for explicit approval before any production step.**
+**Status: release gate staging validation COMPLETE. All suites pass on staging, the UI suites in 5 consecutive valid runs. Production has not been touched. Waiting for explicit approval before any production step.**
 
 ## 1. Staging environment
 
@@ -10,7 +10,7 @@ Date: 2026-12-07 · Branch: `claude/exciting-hamilton-onhtmp` · R1 code commit:
 |---|---|
 | Supabase staging branch | `r1-staging`, project ref **`tsamgmiwvdcvwpdetexo`** (parent `owbfmtzlcbezfhpheyje`) |
 | How isolation was confirmed | The branch ref is checked before every operation. Every SQL write is guarded by `inet_server_addr()` (staging host `2a05:d016:c4a:9700:…`, production `2a05:d016:2b6:b300:…`). Every test script refuses a URL that contains the production ref. |
-| Web app (staging) | Separate Vercel project `agir-home-r1-staging`, `https://agir-home-r1-staging.vercel.app`, built with `--mode staging`. It talks only to the staging ref (see section 10). |
+| Web app (staging) | Separate Vercel project `agir-home-r1-staging`, `https://agir-home-r1-staging.vercel.app`, built with `--mode staging`. It talks only to the staging ref (see section 9). |
 | Hub | Real R1 hub bundle (`agir-home/hub`) against a mock Home Assistant, with the staging cloud URL and a staging hub token |
 
 ## 2. Migrations applied (staging only), in order
@@ -23,19 +23,23 @@ Date: 2026-12-07 · Branch: `claude/exciting-hamilton-onhtmp` · R1 code commit:
 | 4 | `r1_rollback_foundation` | Rollback test: `supabase/rollback/*foundation.down.sql` |
 | 5 | `r1_security_foundation_reapply` | Roll-forward: migration 1 again (idempotent) |
 | 6 | `r1_security_enforcement_reapply` | Roll-forward: migration 2 again |
-| 7 | `r1_security_foundation_lockstate` | Release gate: the lock-state triggers added to migration 1 (section 8.3) |
+| 7 | `r1_security_foundation_lockstate` | Release gate: the lock-state triggers added to migration 1 (section 4.3) |
 | 8 | `r1_security_foundation_lockstate_grants` | Release gate: revokes on the two new trigger functions |
+| 9 | `r1_gate_rollback_enforcement` | Release gate rollback test: enforcement down file |
+| 10 | `r1_gate_rollback_foundation` | Release gate rollback test: foundation down file (now including the lock-state triggers) |
+| 11 | `r1_security_foundation_reapply` | Release gate roll-forward: the complete current migration 1 file |
+| 12 | `r1_security_enforcement_reapply` | Release gate roll-forward: the complete migration 2 file |
 
 
 Migrations 7 and 8 are the new part of `20261208100000_r1_security_foundation.sql`, applied on their own because the rest of that file was already on staging. In production the whole file is applied in one step, so they are not separate migrations there.
 
-**End state on staging:** R1 fully applied, including the gate fix.
+**End state on staging:** R1 fully applied, including the gate fix. Migrations 11 and 12 are the two committed files exactly as they will be applied in production (only the staging host guard and the comments differ), so the final staging schema was built from the release files themselves.
 
 ## 3. Deployment status
 
 | Component | Staging | Production |
 |---|---|---|
-| `agir-hub` edge function | R1 (unchanged by the gate fix) | **untouched**: v7, ezbr `13cade3e…` |
+| `agir-hub` edge function | R1, version 12 (redeployed from `supabase/functions/agir-hub/index.ts` after the rollback test; the code is unchanged by the gate fix) | **untouched**: v7, ezbr `13cade3e…` |
 | `agir-push`, `agir-turn` | unchanged | untouched (v2 and v1) |
 | Hub bundle | Rebuilt from `hub/main.ts` (`public/agir-hub.mjs`, `agir-hub-addon/agir_hub/agir-hub.mjs`) and running against staging | not applicable (installed per home; not updated) |
 | Web app | `agir-home-r1-staging` deployment `dpl_E6Y3B5aruiauXTPGtX46Ve8KSi39` (commit `04ee473`) | **untouched** |
@@ -126,10 +130,22 @@ How each requirement is met:
 | DB boundary (roles, RLS, RPCs, guard, rate limit, lock-state ordering) | `supabase/tests/security.sql` | **130/130 on staging** (116 + 14 new), **130/130 locally** |
 | Integration via the real API | `tests/staging/r1-integration.mjs` | **94/94** |
 | End to end with the real hub and mock HA | `tests/staging/r1-e2e-hub.mjs` | **15/15** |
-| UI, owner and guest, door and alarm (Vercel staging) | `tests/staging/r1-ui.cjs` | *in progress* |
-| UI, two phones on one lock (Vercel staging) | `tests/staging/r1-lock-ui.cjs` | *in progress* |
-| Rollback smoke test | `tests/staging/r1-rollback-smoke.mjs` | *pending (runs after the UI loop)* |
+| UI, owner and guest, door and alarm (Vercel staging) | `tests/staging/r1-ui.cjs` | **16/16 in 5 consecutive runs**, plus 16/16 after the roll-forward |
+| UI, two phones on one lock (Vercel staging) | `tests/staging/r1-lock-ui.cjs` | **25/25 in 5 consecutive runs**, plus 25/25 after the roll-forward |
+| Rollback smoke test | `tests/staging/r1-rollback-smoke.mjs` | **9/9** against the rolled-back database, the pre-R1 edge function and the pre-R1 hub |
+| After the roll-forward | integration, e2e, r1-ui, r1-lock-ui | **94/94, 15/15, 16/16, 25/25** |
 
+**Repeated UI runs.** The two UI suites ran alternately in one loop, 5 times each, against the deployed staging app, the real hub and the mock Home Assistant. Every run passed: r1-ui 5 × 16/16 and r1-lock-ui 5 × 25/25, with no flaky checks.
+
+**Discarded loops.** Three earlier loops are not counted, because the test harness was wrong, not the app:
+
+1. The loop did not export the hub settings, so the hub that r1-lock-ui restarts exited at once ("Saknar hubbnyckel"). Every later lock check failed.
+2. The loop overrode `AGIR_CLOUD` with the Supabase URL instead of the functions URL. The hub got 404 responses, and LK20/LK21 posted to the wrong URL. Those checks could pass without testing anything, so posting now has to succeed or the test fails.
+3. The loop saved the pid of a wrapper shell instead of the hub. `stopHub` did not stop the hub, two hubs ran at once, and LK22 failed. `stopHub` now checks that the process really stopped, and the loop checks that exactly one hub runs and that the pid file names it.
+
+The fixes are only in `tests/staging/r1-lock-ui.cjs`, `tests/staging/r1-ui.cjs` and the loop script. No app, hub or database code changed between the discarded loops and the valid one.
+
+**DB tests on staging.** The 130 checks in `security.sql` ran via `execute_sql` in 5 parts, because staging has no direct database connection. All fixtures (households, test users, schema `t`) were removed afterwards.
 
 
 ## 6. Rollback procedure (verified on staging)
@@ -143,13 +159,24 @@ The order matters. The R1 client calls RPCs that the rollback removes, so the da
 5. Redeploy the pre-R1 web client.
 6. Verify with `r1-rollback-smoke.mjs`.
 
+**Release gate run (2026-12-07):**
+
+| Step | Result |
+|---|---|
+| R1 hub stopped | ok |
+| Enforcement and foundation down files applied (staging migrations 9 and 10) | ok. No R1 functions remain. |
+| Pre-R1 `agir-hub` deployed from `rollback/agir-hub.v7.index.ts` | ok. ezbr `13cade3e…`, **identical to production v7**. |
+| Pre-R1 hub bundle started | ok, 2 devices from Home Assistant |
+| `r1-rollback-smoke.mjs` | **9/9**: old direct writes work again; the old hub executes and reports; the production `join_household` is back; the HA map, the audit log and the device registry are kept |
+| Roll-forward: both migration files, the R1 edge function, the R1 hub | ok |
+| Re-verification | integration 94/94, e2e 15/15, r1-ui 16/16, r1-lock-ui 25/25 |
 
 
 ## 7. Remaining weaknesses and risks
 
 | ID | Issue | Severity | Note |
 |---|---|---|---|
-| W1 | Intermittent wrong lock display on a non-runner phone | **Fixed** | Section 4. Covered by LK1–LK25 and section 12. |
+| W1 | Intermittent wrong lock display on a non-runner phone | **Fixed** | Section 4. Covered by LK1–LK25 and `security.sql` section 12. |
 | W2 | `device_state.requested` was not cleared when a command ended `expired` or `rejected` | **Fixed** | `agir_command_finished` (12.6, 12.7, e2e 3.2) |
 | W3 | The phone still pushes stale `alarm` and `hubSeen` in the settings blob | Low under R1 | The guard blocks them (logged) |
 | W4 | Production Vercel projects build SSO-protected previews of this branch, and those previews point at **production** Supabase | Medium during rollout | Section 9 |
@@ -164,13 +191,17 @@ The order matters. The R1 client calls RPCs that the rollback removes, so the da
 | W13 | The lock ordering relies on `state.changedAt` from Home Assistant (`last_changed`). A report without `changedAt` (old hub, legacy path) is not ordered. | Low | The newest writer wins, as before R1 |
 | W14 | A phone that is not the runner shows "Ingen kontakt" when the hub has been silent for 15 min, or a runner phone for 10 min | Intended | Explicit instead of a guessed state. Tapping can then only lock. |
 | W15 | The public alias `agir-home-r1-staging.vercel.app` is reachable without SSO (as Vercel's production alias of the staging project) | Low | Staging data only; `noindex`. Consider adding protection or deleting the project after R1. |
-| W16 | UI tests depend on the test harness exporting the hub settings. A first loop without them stopped the hub and invalidated runs. | Test-only | Section 5 lists only valid runs; the invalid run is explained there |
+| W16 | The UI tests depend on the harness: hub settings exported, `AGIR_CLOUD` left as the functions URL, and the hub's own pid in the pid file. Three early loops broke these rules and were discarded. | Test-only | The harness now checks each rule and fails loudly. Section 5 lists only valid runs and explains the discarded ones. |
+| W17 | The integration test I8 shares the invite-code rate limit with earlier runs, so running the suite twice within 15 minutes trips the limit | Test-only | Clear `join_attempts` on staging between runs. The limit itself behaves as designed. |
 
 ## 8. Release gate status
 
 - The lock-state bug is fixed at the source on all three layers: client, hub and database.
 - The new tests reproduce each failure mode.
-- All suites pass on real staging, the UI suites repeatedly (r1-ui in progress, r1-lock-ui in progress).
+- All suites pass on real staging: DB 130/130, integration 94/94, e2e 15/15, r1-ui 5 × 16/16, r1-lock-ui 5 × 25/25.
+- The rollback was verified again with the gate fix included (9/9), then rolled forward and re-verified.
+- Production was checked read-only after all runs. It is unchanged: `agir-hub` v7 (ezbr `13cade3e…`), `agir-push` v2, `agir-turn` v1, 15 migrations, 39 policies, and no R1 functions, tables or triggers.
+- **Gate result: ready for production, pending your explicit approval.** Nothing has been applied, deployed or promoted to production.
 
 ## 9. Vercel preview security verification
 
