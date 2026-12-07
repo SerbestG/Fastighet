@@ -4,8 +4,9 @@
  *   scheman och väckning, automationer (tid, solnedgång, billig el, läcka, dörr), smart laddning,
  *   Eko-värme efter elpriset, autolåsning, larm vid rörelse, läcka och olåst dörr (push till hushållet).
  *
- * Starta:  AGIR_HUB_TOKEN=… HA_URL=http://homeassistant.local:8123 HA_TOKEN=… AGIR_MAP='{"l1":"light.tak"}' node agir-hub.mjs
+ * Starta:  AGIR_CLOUD=https://<projekt>.supabase.co/functions/v1 AGIR_HUB_TOKEN=… HA_URL=http://homeassistant.local:8123 HA_TOKEN=… AGIR_MAP='{"l1":"light.tak"}' node agir-hub.mjs
  * Hubbnyckeln och kartan visas under Konto → Agir Hub i appen.
+ * AGIR_CLOUD krävs (ingen standardadress). Home Assistant-tillägget sätter produktionsadressen i sin Dockerfile.
  */
 import { HomeAssistantAdapter } from '../src/devices/homeAssistantAdapter';
 import type { AlarmMode, DeviceState, DeviceStates } from '../src/devices/types';
@@ -18,13 +19,20 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 // Som Home Assistant-tillägg kommer inställningarna från /data/options.json och Home Assistant nås via Supervisor.
 const OPT: { hub_token?: string; map?: string; name?: string } = existsSync('/data/options.json') ? JSON.parse(readFileSync('/data/options.json', 'utf8')) : {};
 const SUP = process.env.SUPERVISOR_TOKEN;
-const CLOUD = process.env.AGIR_CLOUD ?? 'https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1';
+/** Hubbens version. Skrivs i Händelser när hubben startar, så att man kan se vilka hem som kör vilken hubb. */
+export const HUB_VERSION = '1.1.0';
+// Ingen standardadress: utan AGIR_CLOUD startar hubben inte (fail closed).
+const CLOUD = (process.env.AGIR_CLOUD ?? '').replace(/\/$/, '');
 const TOKEN = OPT.hub_token || process.env.AGIR_HUB_TOKEN || '';
 const HA_URL = (process.env.HA_URL || (SUP ? 'http://supervisor/core' : '')).replace(/\/$/, '');
 const HA_TOKEN = process.env.HA_TOKEN || SUP || '';
 const NAME = OPT.name || process.env.AGIR_HUB_NAME || 'Agir Hub';
 let MAP: Record<string, string> = {};
 try { MAP = JSON.parse(OPT.map || process.env.AGIR_MAP || '{}'); } catch { /* tom karta */ }
+if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/functions\/v1$/.test(CLOUD)) {
+  console.error('Saknar eller fel AGIR_CLOUD (https://<projekt>.supabase.co/functions/v1). Ingen standardadress används.');
+  process.exit(1);
+}
 if (!TOKEN || !HA_URL || !HA_TOKEN) {
   console.error('Saknar hubbnyckel eller Home Assistant (HA_URL/HA_TOKEN). Se Konto → Agir Hub i appen.');
   process.exit(1);
@@ -517,7 +525,7 @@ async function main() {
   devices = snap.devices; alarm = snap.alarm;
   log(`Agir Hub för ${householdName} · ${Object.keys(devices).length} enheter från Home Assistant`);
   await cloud('POST', { action: 'claim', name: NAME });
-  hand('agir', `${NAME} startade`, `Kör hemmet dygnet runt · ${Object.keys(devices).length} enheter från Home Assistant.`);
+  hand('agir', `${NAME} startade`, `Kör hemmet dygnet runt · ${Object.keys(devices).length} enheter från Home Assistant · version ${HUB_VERSION}.`);
   setInterval(() => void tick().catch((e) => log('Fel', String(e))), 30000);
   // Alla riktiga enheters läge till telefonerna direkt, sedan kommandon från dem löpande.
   for (const id of Object.keys(devices)) rapportera(id);

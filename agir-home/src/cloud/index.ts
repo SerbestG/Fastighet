@@ -9,8 +9,13 @@ import { raknaLokalaVanor, startNarvaro, stopNarvaro } from './narvaro';
 import { loadHAConfig } from '../devices';
 import { valjKorare, setMe, setKameraAktiv, getState, patchApp, setAlertForwarder, setSharedHome, subscribeApp, syncAlarmToDevices, type AppState } from '../state/store';
 
-const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://owbfmtzlcbezfhpheyje.supabase.co';
-const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_s0SVJrgHiCxMfxypg6kyqg_SXnrYqZA';
+// No built-in fallback: the build must say which Supabase project it talks to (vite.config.ts checks it, and refuses
+// the production project unless the build is an approved production build). A build without it does not start.
+const URL_ = String(import.meta.env.VITE_SUPABASE_URL ?? '');
+const KEY = String(import.meta.env.VITE_SUPABASE_KEY ?? '');
+if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(URL_) || !/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(KEY)) {
+  throw new Error('Agir Home: VITE_SUPABASE_URL / VITE_SUPABASE_KEY saknas eller är fel. Ingen standardadress används.');
+}
 export const sb = createClient(URL_, KEY, { auth: { persistSession: true, storageKey: 'agir.konto.v1' } });
 export const PUSH_URL = `${URL_}/functions/v1/agir-push`;
 export const TURN_URL = `${URL_}/functions/v1/agir-turn`;

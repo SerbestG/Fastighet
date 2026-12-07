@@ -485,7 +485,8 @@ function varningar({ placements: placements2, devices: devices2, ute: ute2, hus,
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 var OPT = existsSync("/data/options.json") ? JSON.parse(readFileSync("/data/options.json", "utf8")) : {};
 var SUP = process.env.SUPERVISOR_TOKEN;
-var CLOUD = process.env.AGIR_CLOUD ?? "https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1";
+var HUB_VERSION = "1.1.0";
+var CLOUD = (process.env.AGIR_CLOUD ?? "").replace(/\/$/, "");
 var TOKEN = OPT.hub_token || process.env.AGIR_HUB_TOKEN || "";
 var HA_URL = (process.env.HA_URL || (SUP ? "http://supervisor/core" : "")).replace(/\/$/, "");
 var HA_TOKEN = process.env.HA_TOKEN || SUP || "";
@@ -494,6 +495,10 @@ var MAP = {};
 try {
   MAP = JSON.parse(OPT.map || process.env.AGIR_MAP || "{}");
 } catch {
+}
+if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/functions\/v1$/.test(CLOUD)) {
+  console.error("Saknar eller fel AGIR_CLOUD (https://<projekt>.supabase.co/functions/v1). Ingen standardadress anv\xE4nds.");
+  process.exit(1);
 }
 if (!TOKEN || !HA_URL || !HA_TOKEN) {
   console.error("Saknar hubbnyckel eller Home Assistant (HA_URL/HA_TOKEN). Se Konto \u2192 Agir Hub i appen.");
@@ -1055,7 +1060,7 @@ async function main() {
   alarm = snap.alarm;
   log(`Agir Hub f\xF6r ${householdName} \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant`);
   await cloud("POST", { action: "claim", name: NAME });
-  hand("agir", `${NAME} startade`, `K\xF6r hemmet dygnet runt \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant.`);
+  hand("agir", `${NAME} startade`, `K\xF6r hemmet dygnet runt \xB7 ${Object.keys(devices).length} enheter fr\xE5n Home Assistant \xB7 version ${HUB_VERSION}.`);
   setInterval(() => void tick().catch((e) => log("Fel", String(e))), 3e4);
   for (const id of Object.keys(devices)) rapportera(id);
   let hamtar = false;
@@ -1077,3 +1082,6 @@ void main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+export {
+  HUB_VERSION
+};
