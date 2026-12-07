@@ -111,10 +111,14 @@ console.log(`R1 staging integration · ${URL_} · phase ${PHASE} · hub ${HUB ? 
   check("B1 owner turns on a demo light: ok, simulated, succeeded", r?.ok && r.simulated === true && r.status === "succeeded", r);
   let s = await devState(O, H1, "l2");
   check("B2 demo device state is 'simulated', never confirmed", s?.source === "simulated" && s.confirmed === false && s.state?.on === true, s);
+  const before = await devState(A, H1, "l1");
   r = await cmd(A, H1, "l1", { on: true });
   check("B3 adult turns on a real light: queued for the hub", r?.ok && r.status === "queued" && r.simulated === false, r);
   s = await devState(A, H1, "l1");
-  check("B4 real device: requested state recorded, not confirmed", JSON.stringify(s?.requested) === '{"on":true}' && s.confirmed === false, s);
+  // The request is recorded separately; the shown state stays whatever the hub last confirmed (or empty on a new row).
+  check("B4 real device: requested state recorded, confirmed state untouched",
+    JSON.stringify(s?.requested) === '{"on":true}' && s.last_command_id === r?.command_id &&
+    JSON.stringify(s.state) === JSON.stringify(before?.state ?? {}) && s.confirmed === (before?.confirmed ?? false), { before, s });
   r = await cmd(G, H1, "h1", { value: 23 });
   check("B5 guest without heat permission cannot change heating", r?.reason === "no_permission", r);
   r = await cmd(G, H1, "l2", { on: false });

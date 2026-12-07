@@ -43,7 +43,10 @@ const alarmBtn = (p) => p.locator('button[aria-label^="Larmet"]');
 
   // ---- Owner --------------------------------------------------------------------------------------------
   const o = await openApp(browser, 'r1-owner@example.com');
-  check('U1 owner sees the hub-confirmed door state (locked)', /låst\./.test(await door(o.p).getAttribute('aria-label')), await door(o.p).getAttribute('aria-label'));
+  // Exact match: "Ytterdörren är olåst." must not pass.
+  const l1 = await door(o.p).getAttribute('aria-label');
+  const { data: k1 } = await c.from('device_state').select('state,confirmed,source,updated_at').eq('household_id', H1).eq('device_id', 'k1').maybeSingle();
+  check('U1 owner sees the hub-confirmed door state (locked)', /^Ytterdörren är låst\./.test(l1) && k1?.state?.on === true, { label: l1, cloud: k1 });
   let n0 = (await haCalls()).length;
   await door(o.p).click();
   const dlg = o.p.locator('[role=dialog]');
