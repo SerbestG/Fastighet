@@ -88,7 +88,7 @@ Inga nya parallella system byggdes. Varje motor är en avgränsad modul ovanpå 
 | t9 | Hela appen: onboarding, Hem, Agir (11 frågor), 3D, säkerhetskopia | 27/27 (uppdaterad för bekräftelsen) |
 | t14 | Säkerhetskopia och återläsning | 6/6 |
 | t34 | Förenklad navigering, mikrofon, Automation | OK |
-| Röktest | Alla 30 sidor, varje synlig knapp, konsolfel | Se nedan |
+| Röktest | Alla 30 sidor, varje synlig knapp, konsolfel | 30 sidor, 321 knapptryck, inga fel |
 | Webbplatsen (tmix) | Dator och mobil: scrollhuset, rummen, scenerna, Alla har gått, bokning med dag/tid (leads mockad), ingen sidled-scroll | 28/28 |
 
 ## 5. Kvar att göra
