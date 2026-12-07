@@ -99,3 +99,23 @@ src/
 6. **Finish:** välkomstflöde, tvåspaltslayout på surfplatta/dator, tillgänglighetsgenomgång och fallback utan glas.
 
 Efter varje steg körs `tsc`, `npm run -s test:unit`, `vite build --mode staging`, e2e (`agir-2.0`, `smoke`) mot en lokal förhandsvisning och skärmbilder. Staging-sviterna för R1 kräver hubb och mock-HA och körs inte här.
+
+## 7. Genomfört (gren `claude/exciting-hamilton-onhtmp`)
+
+| Commit | Innehåll |
+|---|---|
+| Analys | Det här dokumentet |
+| Atmosfär 1 | Tokens (`atmos.css`), `state/atmosfar.ts` + tester, `Yta`, `Tal`, `Status`, `Ark`, `AgirOrb`, bakgrundslagret |
+| Atmosfär 2 | Hem · Rum · Agir · Energi · Mer, Agir-arket, `useSamtal`, `narvaro.ts` + tester, Styrning i Agir |
+| Atmosfär 3 | Nya rumsfoton (`assets/rum/KALLOR.md`), delade övergångar, gestspråket `useHall` |
+| Atmosfär 4–5 | Energi (uppmätt/uppskattat som band), Säkerhet (statuskort, larmlägen), Bekräfta som ark |
+| Atmosfär 6 | Välkomstflödet där huset vaknar, Agir dockad till höger på breda skärmar, fokus och träffytor |
+
+**Tester efter varje steg:** `tsc` utan fel, enhetstester 35/35 (`atmosfar`, `narvaro` nya), staging-build,
+e2e `agir-2.0` (alla OK) och `smoke` (30 sidor, 339 knapptryck, inga fel). Inga testselektorer behövde ändras.
+Inte körda här: staging-sviterna `r1-ui` och `r1-lock-ui` (kräver hubb och mock-HA). Bekräfta-dialogen
+ändrades bara i CSS, men den bör ändå köras där före sammanslagning.
+
+**Kvar att ta ställning till:**
+- Fotona är 1024 px breda. De kan skalas upp till 2048 px (kostar krediter) om de ska användas på surfplatta i helskärm.
+- `styles.css` innehåller fortfarande äldre lager för de äldre temana (Sand, Fönster, Skog, Kväll). De kan rensas när de temana tas bort.

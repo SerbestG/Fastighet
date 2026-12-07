@@ -222,3 +222,33 @@
 :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .knapp-fylld { background: var(--acc); color: var(--acc-txt); border: none; }
 :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-knappar .textknapp { background: transparent; border: 1px solid var(--kant); color: var(--txt); }
 @media (prefers-reduced-motion: reduce) { .bekrafta, .bekrafta-yta { animation: none !important; } }
+
+/* ---------- Välkommen: huset vaknar ---------- */
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-foto { animation: at-vakna 2.6s var(--at-ease) both; }
+@keyframes at-vakna {
+  0% { filter: brightness(0.28) saturate(0.5); transform: scale(1.04); opacity: 0; }
+  25% { opacity: 1; }
+  100% { filter: none; transform: none; opacity: 1; }
+}
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip { animation: at-upp var(--at-lang) var(--at-ease) both; animation-delay: 1.4s; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip:nth-child(2) { animation-delay: 1.6s; }
+:is([data-tema="gryning"], [data-tema="skymning"]) .valk-chip:nth-child(3) { animation-delay: 1.8s; }
+
+/* ---------- Surfplatta och dator: Agir dockar till höger, Bekräfta i mitten ---------- */
+@media (min-width: 1024px) {
+  .at-ark-yta { justify-content: flex-end; align-items: stretch; background: rgba(20, 14, 34, 0.12); }
+  .at-ark { max-width: 420px; max-height: none; height: 100dvh; border-radius: var(--at-r-xl) 0 0 var(--at-r-xl); border: 1px solid var(--at-glas-kant); border-right: none;
+    padding: 24px 24px 32px; animation-name: at-ark-sida; }
+  .at-ark-handtag { display: none; }
+  :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta-yta { align-items: center; }
+  :is([data-tema="gryning"], [data-tema="skymning"]) .bekrafta { max-width: 440px; border-radius: var(--at-r-xl); border-bottom: 1px solid var(--at-glas-kant); padding-bottom: 26px; animation-name: at-upp; }
+}
+@keyframes at-ark-sida { from { transform: translateX(100%); } to { transform: none; } }
+
+/* ---------- Tillgänglighet: synligt fokus och träffytor ---------- */
+:is(.aa-chip, .aa-styr, .aa-knapp, .aa-mic, .aa-stang, .aa-hela, .scenknapp):focus-visible { outline: 2px solid var(--at-orb-a); outline-offset: 2px; }
+.aa-chip { min-height: var(--at-mal); }
+@media (prefers-reduced-motion: reduce) {
+  .valk-foto, .valk-chip { animation: none !important; }
+  .at-ark { animation: none; }
+}
