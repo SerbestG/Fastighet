@@ -23,6 +23,7 @@
     <a href="#top" class="logo" aria-label="Agir Home, till början"><i class="l-agir"></i><i class="l-home"></i></a>
     <nav class="nav-lankar" id="lankar" aria-label="Huvudmeny">
       <a href="#omraden">Ljus och värme</a>
+      <a href="#prova">Prova</a>
       <a href="#appen">Appen</a>
       <a href="#energi">Energi</a>
       <a href="#sa-gar-det-till">Så går det till</a>
@@ -37,17 +38,31 @@
 
 <main id="top">
 
-<section class="hero" aria-label="Agir Home">
-  <div class="inre">
-    <h1>Ett hem som sköter sig självt.</h1>
-    <p class="ingress">Agir Home styr ljus, värme, lås, larm och laddbox i ett och samma system. Installerat av elektriker, styrt med en app – eller med vanlig svenska.</p>
-    <div class="hero-knappar">
-      <a href="#boka" class="knapp fylld">Boka kostnadsfritt hembesök</a>
-      <a href="#appen" class="knapp linje">Se appen</a>
+<section class="hero" id="hero" aria-label="Agir Home">
+  <div class="hero-fast">
+    <img class="hero-bild" src="img/film/villa-mork.jpg" alt="" aria-hidden="true">
+    <img class="hero-bild hero-tand" src="img/film/villa.jpg" alt="En villa i snön i blå timmen med varmt ljus i fönstren">
+    <div class="hero-tona"></div>
+    <div class="inre">
+      <h1>Ett hem som sköter sig självt.</h1>
+      <p class="ingress">Agir Home styr ljus, värme, lås, larm och laddbox i ett och samma system. Installerat av elektriker, styrt med en app – eller med vanlig svenska.</p>
+      <div class="hero-knappar">
+        <a href="#boka" class="knapp fylld">Boka kostnadsfritt hembesök</a>
+        <a href="#prova" class="knapp linje">Prova själv</a>
+      </div>
+      <div class="hero-fakta" aria-label="I korthet">
+        <span>Matter över Thread</span><span>Fungerar utan internet</span><span>All data i EU</span><span>Installeras av elektriker</span>
+      </div>
     </div>
-    <div class="hero-fakta" aria-label="I korthet">
-      <span>Matter över Thread</span><span>Fungerar utan internet</span><span>All data i EU</span><span>Installeras av elektriker</span>
-    </div>
+    <aside class="hero-panel" aria-label="Exempel: hemmet när du kommer hem">
+      <div class="panel-topp"><span>Exempel · kvällen</span><span class="led" id="hus-led">Kväll</span></div>
+      <dl>
+        <dt>Lampor tända</dt><dd id="hus-lampor">0 / 12</dd>
+        <dt>Ytterdörren</dt><dd>Låst</dd>
+        <dt>Inne</dt><dd id="hus-temp">20,5°</dd>
+      </dl>
+    </aside>
+    <div class="scroll-tips" aria-hidden="true">Scrolla så tänds huset</div>
   </div>
 </section>
 
@@ -103,6 +118,34 @@
   </div>
 </section>
 
+<section class="band ljusband" id="prova">
+  <div class="inre prova-rad">
+    <div class="in">
+      <p class="etikett">Prova själv</p>
+      <h2 style="margin-top:14px">Tryck på ett rum. Se det tändas.</h2>
+      <p class="ingress" style="margin-top:20px">Så fungerar appen: varje rum är ett tryck, och en scen ställer hela huset på en gång. Strömbrytarna på väggen fungerar som vanligt.</p>
+      <div class="matare">
+        <div><span>Rum tända</span><b id="rum-antal">0 / 5</b></div>
+        <div><span>Effekt, exempel</span><b id="rum-watt">0 W</b></div>
+      </div>
+      <p class="not-ljus">En demonstration på sidan. Effekten är räknad på vanliga LED-lampor.</p>
+    </div>
+    <div class="prova in">
+      <div class="prova-bild" id="rum-bild" style="--ljus:0">
+        <img src="img/film/vardagsrum.jpg" alt="Vardagsrum och kök på kvällen med dimrat ljus" loading="lazy">
+        <span class="natt"></span><span class="glod"></span>
+        <span class="chip" id="rum-chip">Allt släckt</span>
+      </div>
+      <div class="rumslista" id="rumslista"></div>
+      <div class="scener" role="group" aria-label="Scener">
+        <button type="button" data-scen="mys">Mysigt</button>
+        <button type="button" data-scen="allt">Allt på</button>
+        <button type="button" data-scen="av">Allt av</button>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="band mork" id="appen">
   <div class="inre appen">
     <div class="telefoner in" aria-label="Skärmbilder från appen">
@@ -138,6 +181,30 @@
       <p class="bubbla agir-svar"><b>Ha det bra.</b><span>Allt är släckt, dörren är låst och larmet är på.</span></p>
       <p class="bubbla du">Vad kostar elen?</p>
       <p class="bubbla agir-svar"><b>1,19 kr/kWh just nu.</b><span>Billigast i natt 02–05. Då laddar jag bilen och lägger golvvärmen.</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="tryggheten">
+  <div class="inre trygg-rad">
+    <div class="trygg-bild in">
+      <img id="dorr-bild" src="img/film/dorr.jpg" alt="Ytterdörren med smart lås en vinterkväll" loading="lazy">
+    </div>
+    <div class="in">
+      <p class="etikett">Prova själv · tryggheten</p>
+      <h2 style="margin-top:14px">Sista personen går. Huset vet det.</h2>
+      <p class="ingress" style="margin-top:20px">När den sista telefonen lämnar hemmet släcker Agir, låser dörren och larmar. Du behöver inte göra något.</p>
+      <div class="ga-panel" aria-live="polite">
+        <div class="panel-topp"><span>Alla har gått</span><span class="led" id="ga-tid">0,0 s</span></div>
+        <ol class="ga-steg" id="ga-steg">
+          <li data-t="0.4">Sista telefonen är 150 m bort</li>
+          <li data-t="1.4">12 lampor släcks</li>
+          <li data-t="2.4">Ytterdörren låses</li>
+          <li data-t="3.4">Larmet slås på</li>
+          <li data-t="4.4">Golvvärmen sänks 2°</li>
+        </ol>
+      </div>
+      <button type="button" class="knapp morkk" id="ga-knapp" style="margin-top:20px">Lämna hemmet</button>
     </div>
   </div>
 </section>
@@ -335,6 +402,16 @@
           <label><input type="checkbox" value="Laddbox"><span>Laddbox</span></label>
           <label><input type="checkbox" value="Hela huset"><span>Hela huset</span></label>
           <label><input type="checkbox" value="Installatör"><span>Jag är elektriker</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="hel" style="border:0;padding:0;margin:0">
+        <legend style="font-size:13px;color:#B9AF9E;margin-bottom:10px">Önskad dag för hembesöket</legend>
+        <div class="chips" id="f-dag"></div>
+      </fieldset>
+      <fieldset class="hel" style="border:0;padding:0;margin:0">
+        <legend style="font-size:13px;color:#B9AF9E;margin-bottom:10px">Tid</legend>
+        <div class="chips" id="f-tid">
+          <button type="button" data-v="8–10" aria-pressed="false">8–10</button><button type="button" data-v="10–12" aria-pressed="true">10–12</button><button type="button" data-v="13–15" aria-pressed="false">13–15</button><button type="button" data-v="15–17" aria-pressed="false">15–17</button>
         </div>
       </fieldset>
       <label class="hel">Något vi bör veta? (valfritt)<textarea id="f-medd" name="meddelande" maxlength="1000" placeholder="T.ex. villa från 70-talet, golvvärme i badrummet, laddbox finns"></textarea></label>

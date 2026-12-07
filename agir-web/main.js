@@ -144,6 +144,87 @@
   addEventListener('resize', flytLage);
   flytLage();
 
+  const lugn = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tal = (v, d = 0) => v.toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  /* Huset tänds när man scrollar förbi första bilden. */
+  const husPa = () => {
+    if (!hero) return;
+    const r = hero.getBoundingClientRect();
+    const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+    const ljus = lugn ? 1 : Math.min(1, p * 1.4);
+    hero.style.setProperty('--p', ljus.toFixed(3));
+    document.getElementById('hus-lampor').textContent = `${Math.round(ljus * 12)} / 12`;
+    document.getElementById('hus-temp').textContent = `${tal(20.5 + ljus, 1)}°`;
+    document.getElementById('hus-led').textContent = ljus > 0.98 ? 'Välkommen hem' : ljus > 0.02 ? 'Tänder' : 'Kväll';
+  };
+  addEventListener('scroll', husPa, { passive: true }); addEventListener('resize', husPa); husPa();
+
+  /* Prova själv: rummen tänds. Bildens ljus följer hur många som lyser. */
+  const RUM = [
+    { id: 'vardagsrum', namn: 'Vardagsrum', w: 54 },
+    { id: 'kok', namn: 'Kök', w: 42 },
+    { id: 'matplats', namn: 'Matplats', w: 18 },
+    { id: 'hall', namn: 'Hall', w: 12 },
+    { id: 'ute', namn: 'Utebelysning', w: 24 },
+  ];
+  const lyser = new Set();
+  const rumslista = document.getElementById('rumslista');
+  const ritaRum = () => {
+    rumslista.innerHTML = RUM.map((r) => `<button type="button" data-rum="${r.id}" aria-pressed="${lyser.has(r.id)}"><span>${r.namn}<small>${lyser.has(r.id) ? `På · ${r.w} W` : 'Av'}</small></span><i aria-hidden="true"></i></button>`).join('');
+    const n = lyser.size, w = RUM.filter((r) => lyser.has(r.id)).reduce((a, r) => a + r.w, 0);
+    document.getElementById('rum-antal').textContent = `${n} / ${RUM.length}`;
+    document.getElementById('rum-watt').textContent = `${w} W`;
+    document.getElementById('rum-bild').style.setProperty('--ljus', Math.sqrt(n / RUM.length).toFixed(3));
+    document.getElementById('rum-chip').textContent = n === 0 ? 'Allt släckt' : n === RUM.length ? 'Allt tänt' : `${n} ${n === 1 ? 'rum tänt' : 'rum tända'}`;
+  };
+  rumslista.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.dataset.rum; if (lyser.has(id)) lyser.delete(id); else lyser.add(id);
+    ritaRum(); rumslista.querySelector(`[data-rum="${id}"]`).focus();
+  });
+  document.querySelectorAll('[data-scen]').forEach((b) => b.addEventListener('click', () => {
+    lyser.clear();
+    if (b.dataset.scen === 'mys') ['vardagsrum', 'matplats', 'ute'].forEach((x) => lyser.add(x));
+    if (b.dataset.scen === 'allt') RUM.forEach((r) => lyser.add(r.id));
+    ritaRum();
+  }));
+  ritaRum();
+
+  /* Prova själv: alla har gått. Stegen bockas av i realtid; andra trycket återställer. */
+  const gaKnapp = document.getElementById('ga-knapp');
+  const gaSteg = [...document.querySelectorAll('#ga-steg li')];
+  const dorr = document.getElementById('dorr-bild');
+  let gaTimer = null, gaKlar = false;
+  gaKnapp.addEventListener('click', () => {
+    if (gaTimer) return;
+    gaSteg.forEach((x) => x.classList.remove('klar'));
+    dorr.style.setProperty('--dorr', 1);
+    if (gaKlar) { gaKlar = false; document.getElementById('ga-tid').textContent = '0,0 s'; gaKnapp.textContent = 'Lämna hemmet'; return; }
+    gaKnapp.disabled = true;
+    const start = performance.now();
+    gaTimer = setInterval(() => {
+      const t = (performance.now() - start) / 1000;
+      document.getElementById('ga-tid').textContent = `${tal(Math.min(t, 5), 1)} s`;
+      gaSteg.forEach((x) => { if (t >= Number(x.dataset.t)) x.classList.add('klar'); });
+      if (t >= 1.4) dorr.style.setProperty('--dorr', 0.4);
+      if (t >= 5) { clearInterval(gaTimer); gaTimer = null; gaKlar = true; gaKnapp.disabled = false; gaKnapp.textContent = 'Kom hem igen'; }
+    }, lugn ? 500 : 50);
+  });
+
+  /* Bokning: vardagar framåt och en tid, valda med ett tryck. */
+  const dagar = [];
+  for (let i = 1; dagar.length < 6 && i < 14; i++) {
+    const d = new Date(Date.now() + i * 86400000);
+    if (d.getDay() !== 0 && d.getDay() !== 6) dagar.push(d);
+  }
+  document.getElementById('f-dag').innerHTML = dagar.map((d, i) => `<button type="button" aria-pressed="${i === 0}" data-v="${d.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' })}">${d.toLocaleDateString('sv-SE', { weekday: 'short' }).replace('.', '')}<b>${d.getDate()}</b></button>`).join('');
+  ['f-dag', 'f-tid'].forEach((id) => document.getElementById(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    document.getElementById(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  const valt = (id) => document.querySelector(`#${id} [aria-pressed="true"]`)?.dataset.v ?? '';
+
   /* Formuläret: sparas i Agir-molnet. */
   const f = document.getElementById('formular');
   const svar = document.getElementById('f-svar');
@@ -164,11 +245,11 @@
       const res = await fetch(`${SUPABASE}/rest/v1/leads`, {
         method: 'POST',
         headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ name: namn, phone: tel, email: epost || null, postcode: post || null, interest: valen.filter((v) => v.checked).map((v) => v.value), message: medd || null, source: 'webb' }),
+        body: JSON.stringify({ name: namn, phone: tel, email: epost || null, postcode: post || null, interest: valen.filter((v) => v.checked).map((v) => v.value), message: [`Önskad tid för hembesök: ${valt('f-dag')} kl ${valt('f-tid')}.`, medd].filter(Boolean).join('\n'), source: 'webb' }),
       });
       if (!res.ok) throw new Error(String(res.status));
       f.querySelectorAll('input, textarea, button').forEach((x) => { x.disabled = true; });
-      visa(`Tack ${namn.split(' ')[0]}! Vi hör av oss på ${tel} för att boka en tid.`);
+      visa(`Tack ${namn.split(' ')[0]}! Vi ringer ${tel} och bekräftar ${valt('f-dag')} kl ${valt('f-tid')}.`);
       knappen.textContent = 'Skickat';
     } catch {
       visa('Det gick inte att skicka just nu. Kontrollera uppkopplingen och försök igen.', true);

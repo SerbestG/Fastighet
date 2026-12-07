@@ -66,15 +66,27 @@ p { margin: 0; }
   .nav-rad > .knapp { display: none; }
 }
 
-/* Hero */
-.hero { position: relative; min-height: min(100svh, 940px); display: flex; align-items: flex-end; color: var(--elfenben); background: #1B1F2A url(img/hero.jpg) 62% 100% / cover no-repeat; }
-.hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14, 16, 22, 0.55) 0%, rgba(14, 16, 22, 0.1) 38%, rgba(14, 16, 22, 0.15) 60%, rgba(20, 20, 18, 0.82) 100%); }
+/* Hero: huset tänds när man scrollar förbi */
+.hero { position: relative; height: 200vh; height: 200svh; color: var(--elfenben); background: #14151B; }
+.hero-fast { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; display: flex; align-items: flex-end; }
+.hero-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 70%; }
+.hero-tand { opacity: var(--p, 0); }
+.hero-tona { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14, 16, 22, 0.55) 0%, rgba(14, 16, 22, 0.1) 38%, rgba(14, 16, 22, 0.15) 60%, rgba(20, 20, 18, 0.82) 100%); }
 .hero .inre { position: relative; width: 100%; padding-top: 140px; padding-bottom: clamp(36px, 6vw, 72px); }
 .hero h1 { font-size: clamp(44px, 7.2vw, 96px); font-weight: 300; max-width: 11ch; letter-spacing: -0.03em; }
 .hero .ingress { color: #E6DDCD; margin-top: 22px; max-width: 46ch; }
 .hero-knappar { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .hero-fakta { display: flex; flex-wrap: wrap; gap: 10px 32px; margin-top: clamp(40px, 7vw, 88px); padding-top: 20px; border-top: 1px solid rgba(244, 237, 225, 0.22); font-size: 13px; letter-spacing: 0.08em; color: #D9CFBE; }
 .hero-fakta span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 10px 2px 0; transform: rotate(45deg); background: var(--sand); }
+.hero-panel { position: absolute; top: 100px; right: var(--gutter); width: 260px; padding: 16px 18px; border: 1px solid rgba(244, 237, 225, 0.2); border-radius: 2px; background: rgba(37, 37, 34, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-size: 14px; }
+.hero-panel dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; margin: 0; }
+.hero-panel dt { color: #CFC6B6; }
+.hero-panel dd { margin: 0; font-variant-numeric: tabular-nums; }
+.panel-topp { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid rgba(244, 237, 225, 0.18); font-size: 11px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--sand); }
+.led::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; transform: rotate(45deg); background: var(--sand); }
+.scroll-tips { position: absolute; right: var(--gutter); bottom: 40px; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #D9CFBE; opacity: calc(1 - var(--p, 0) * 3); }
+@media (max-width: 980px) { .hero-panel, .scroll-tips { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hero { height: auto; } .hero-fast { position: relative; min-height: min(100svh, 940px); height: auto; } .hero-tand { opacity: 1; } .scroll-tips { display: none; } }
 
 /* Fyra områden */
 .omraden-huvud { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 64px; align-items: end; margin-bottom: 48px; }
@@ -301,3 +313,48 @@ details p { padding: 0 0 24px; color: var(--dim); max-width: 64ch; }
 .juridik-datum { color: var(--dim) !important; font-size: 14px; margin: 0; }
 .juridik-stang { position: absolute; top: 14px; right: 16px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; text-decoration: none; color: var(--dim); font-size: 15px; }
 .juridik-stang:hover, .juridik-stang:focus-visible { color: var(--text); }
+
+/* Prova själv: rummen tänds */
+.ljusband { background: var(--kalk); }
+.prova-rad, .trygg-rad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
+.trygg-rad { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .prova-rad, .trygg-rad { grid-template-columns: minmax(0, 1fr); } }
+.matare { display: grid; grid-template-columns: 1fr 1fr; margin-top: 32px; border-top: 1px solid var(--linje); border-bottom: 1px solid var(--linje); }
+.matare div { padding: 16px 0; display: flex; flex-direction: column; gap: 4px; }
+.matare div + div { border-left: 1px solid var(--linje); padding-left: 20px; }
+.matare span { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sten); }
+.matare b { font-size: clamp(30px, 3.4vw, 42px); font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.not-ljus { font-size: 13px; color: var(--dim); margin-top: 14px; }
+.prova { display: flex; flex-direction: column; gap: 14px; }
+.prova-bild { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: #111; border-radius: 2px; }
+.prova-bild img { width: 100%; height: 100%; object-fit: cover; filter: brightness(calc(0.22 + var(--ljus) * 0.78)) saturate(calc(0.55 + var(--ljus) * 0.45)); transition: filter 600ms ease; }
+.prova-bild .natt { position: absolute; inset: 0; background: rgba(12, 22, 48, calc(0.5 - var(--ljus) * 0.5)); mix-blend-mode: multiply; transition: background 600ms ease; }
+.prova-bild .glod { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(70% 60% at 45% 40%, rgba(255, 190, 110, calc(var(--ljus) * 0.22)), transparent 70%); transition: background 600ms ease; }
+.chip { position: absolute; left: 14px; bottom: 14px; padding: 7px 12px; background: rgba(37, 37, 34, 0.72); color: var(--elfenben); font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; }
+.rumslista { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.rumslista button { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--linje); border-radius: 2px; background: var(--elfenben); color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; transition: background 200ms, border-color 200ms; }
+.rumslista button small { display: block; font-size: 12px; color: var(--dim); }
+.rumslista button i { flex: none; width: 34px; height: 20px; border-radius: 2px; background: var(--linje); position: relative; transition: background 200ms; }
+.rumslista button i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 1px; background: #fff; transition: transform 200ms; }
+.rumslista button[aria-pressed="true"] { border-color: var(--grafit); }
+.rumslista button[aria-pressed="true"] i { background: var(--grafit); }
+.rumslista button[aria-pressed="true"] i::after { transform: translateX(14px); background: var(--sand); }
+.scener, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.scener button { min-height: 44px; padding: 0 18px; border: 1px solid var(--linje); border-radius: 2px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
+.scener button:hover { border-color: var(--sten); }
+
+/* Prova själv: alla har gått */
+.trygg-bild { overflow: hidden; border-radius: 2px; background: #111; }
+.trygg-bild img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: brightness(var(--dorr, 1)); transition: filter 900ms ease; }
+.ga-panel { margin-top: 28px; padding: 18px 20px; background: var(--grafit); color: var(--elfenben); border-radius: 2px; }
+.ga-steg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.ga-steg li { display: flex; align-items: center; gap: 12px; color: #8A8275; transition: color 300ms; }
+.ga-steg li::before { content: ''; flex: none; width: 16px; height: 16px; border: 1px solid #5A564D; border-radius: 1px; transition: background 300ms, border-color 300ms; }
+.ga-steg li.klar { color: var(--elfenben); }
+.ga-steg li.klar::before { background: var(--sand); border-color: var(--sand); }
+.knapp:disabled { opacity: 0.5; cursor: default; }
+
+/* Bokning: dag och tid */
+.chips button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--linje-m); border-radius: 2px; background: transparent; color: var(--elfenben); font: inherit; font-size: 14px; cursor: pointer; text-transform: capitalize; }
+.chips button b { display: block; font-size: 17px; font-weight: 500; }
+.chips button[aria-pressed="true"] { background: var(--sand); border-color: var(--sand); color: var(--grafit); }
