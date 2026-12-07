@@ -230,3 +230,60 @@
   .kapsel .flik { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .kapsel .flik, .snabbruta-vippa span, .valk-foto, .valk-chip { transition: none; animation: none; } }
+
+/* ---------- Rummet: klimat, lampkort, scener och scheman ---------- */
+.hero-prick.vantar { background: #FFFFFF; animation: vantapuls 1.2s ease-in-out infinite; }
+@keyframes vantapuls { 50% { opacity: 0.3; } }
+.sektion-not { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.rum6-klimat { display: flex; gap: 8px; overflow-x: auto; padding: 16px 16px 2px; scrollbar-width: none; }
+.rum6-klimat::-webkit-scrollbar { display: none; }
+.klimatchip { flex: none; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px 10px 12px; border-radius: 20px; color: var(--txt); }
+.klimatchip > svg { color: var(--dim); }
+.klimatchip-text { display: flex; flex-direction: column; line-height: 1.15; }
+.klimatchip-text b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.klimatchip-text span { font-size: 12px; color: var(--dim); }
+.klimatchip.varn > svg, .klimatchip.varn b { color: var(--varn); }
+
+.lamprutor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px 16px 0; }
+.lampruta { position: relative; min-height: 128px; border-radius: 24px; background: var(--glas-yta, var(--yta)); border: 1px solid var(--glas-kant, var(--linje)); box-shadow: var(--skugga);
+  transition: background 220ms, color 220ms, transform 120ms; color: var(--txt); }
+.lampruta-val { position: absolute; inset: 0; border: none; background: none; padding: 16px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; color: inherit; cursor: pointer; border-radius: inherit; }
+.lampruta-val:active { transform: scale(0.98); }
+.lampruta-varde { font-size: 24px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--dim); }
+.lampruta.is-on .lampruta-varde { color: inherit; }
+.lampruta-namn { margin-top: auto; font-size: 15px; font-weight: 600; padding-right: 4px; }
+.lampruta-sub { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.lampruta-vippa { position: absolute; top: 12px; right: 12px; }
+.lampruta-vippa .switch { width: 46px; height: 28px; }
+.lampruta-vippa .switch span { width: 22px; height: 22px; }
+.lampruta-vippa .switch.is-on span { transform: translateX(18px); }
+.lampruta.vald { background: linear-gradient(150deg, #A28BF7, #8B6CF6); color: #fff; border-color: transparent; box-shadow: 0 18px 36px -18px rgba(110, 80, 230, 0.7); }
+.lampruta.vald .lampruta-varde, .lampruta.vald .lampruta-sub { color: rgba(255, 255, 255, 0.82); }
+.lampruta.vald.is-on .lampruta-varde { color: #fff; }
+.lampruta.vald .switch { background: rgba(255, 255, 255, 0.32) !important; }
+.lampruta.vald .switch.is-on { background: #fff !important; }
+.lampruta.vald .switch.is-on span { background: #8B6CF6 !important; }
+.rum6-ljus-knappar { display: flex; align-items: center; gap: 8px; }
+
+.rum6-scener { padding-top: 12px; }
+.rum6-tom { margin: 10px 20px 0; font-size: 14px; color: var(--dim); }
+.rum6-scheman { margin: 12px 16px 0; border-radius: 24px; overflow: hidden; box-shadow: var(--skugga); }
+.rum6-schema { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: none; background: none; color: var(--txt); text-align: left; cursor: pointer; border-bottom: 1px solid var(--linje); }
+.rum6-schema:last-child { border-bottom: none; }
+.rum6-schema > svg:first-child { color: var(--dim); flex: none; }
+.rum6-schema-namn { font-size: 15px; font-weight: 600; }
+.rum6-schema-sub { font-size: 13px; color: var(--dim); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum-skarm { padding-bottom: calc(40px + var(--bot)); }
+:is([data-tema="gryning"], [data-tema="skymning"]) .rum-skarm .enhetslista { padding: 12px 16px 0; gap: 10px; }
+
+/* ---------- Knapp med pil (välkomst) ---------- */
+.knapp-stor.knapp-pil { position: relative; justify-content: center; padding-left: 64px; padding-right: 64px; }
+.knapp-pil-ring { position: absolute; left: 6px; top: 6px; bottom: 6px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--acc-txt); color: var(--acc); }
+
+/* ---------- Surfplatta och dator ---------- */
+@media (min-width: 720px) {
+  :is([data-tema="gryning"], [data-tema="skymning"]) .app { max-width: 560px; }
+  .hero { height: 400px; }
+  .rumskort6 { height: 250px; }
+  .lamprutor { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

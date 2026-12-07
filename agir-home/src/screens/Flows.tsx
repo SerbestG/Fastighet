@@ -194,9 +194,9 @@ export function Valkommen() {
       {step === 0 && (
         <div className="in valk-steg">
           <div className="valk-foto" aria-hidden="true" style={{ backgroundImage: `url(${ROOM_PHOTO.kok})` }}>
-            <span className="valk-chip glasyta c1"><Icon name="light" size={15} stroke={1.9} />Ljus 70 %</span>
-            <span className="valk-chip glasyta c2"><Icon name="heat" size={15} stroke={1.9} />21,5°</span>
-            <span className="valk-chip glasyta c3"><Icon name="lock" size={15} stroke={1.9} />Låst</span>
+            <span className="valk-chip glasyta c1"><Icon name="light" size={15} stroke={1.9} />Ljus som följer dygnet</span>
+            <span className="valk-chip glasyta c2"><Icon name="heat" size={15} stroke={1.9} />Värme rum för rum</span>
+            <span className="valk-chip glasyta c3"><Icon name="lock" size={15} stroke={1.9} />Lås och larm</span>
           </div>
           <span className="valk-kicker">{HOME.name} · {HOME.area}</span>
           <h1 className="valk-h1">Välkommen hem</h1>
@@ -207,7 +207,7 @@ export function Valkommen() {
               onKeyDown={(e) => { if (e.key === 'Enter') next(); }} />
           </label>
           <div className="flex1" />
-          <button className="knapp-stor tryck" onClick={next}>Kom igång</button>
+          <button className="knapp-stor knapp-pil tryck" onClick={next}><span className="knapp-pil-ring" aria-hidden="true"><Icon name="chevron" size={18} stroke={2.2} /></span>Kom igång</button>
           <span className="valk-fot">Tar under en minut</span>
         </div>
       )}

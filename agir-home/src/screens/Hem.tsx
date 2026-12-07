@@ -10,6 +10,7 @@ import { HOME, isLightLike, ROOMS, type Room } from '../home/model';
 import { go, query } from '../router';
 import { allPlacements, applyScene, homeScenes, lasVisning, placement, sceneById, setAlarm, setMany, snooze, tryckLas, useApp, type AppState } from '../state/store';
 import { fmtTemp, indoorTemp } from '../state/derived';
+import { vantarPaNagon } from '../state/visning';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -82,13 +83,14 @@ function RumsHero({ s, r }: { s: AppState; r: Room }) {
   const dv = allPlacements(s).filter((p) => p.room === r.id);
   const heat = dv.find((p) => p.kind === 'heat');
   const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
+  const vantar = vantarPaNagon(lamps.map((l) => l.id), s);
   return (
     <div className={'hero' + (lv.on ? ' is-on' : '')}>
       <button className="hero-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}>
         <LjusBild s={s} room={r.id} />
       </button>
       <span className="hero-etikett glasyta" aria-hidden="true">
-        <span className={'hero-prick' + (lv.on ? ' pa' : '')} />{lamps.length ? (lv.on ? `Tänt ${lv.value} %` : 'Släckt') : `${dv.length} enheter`}
+        <span className={'hero-prick' + (vantar ? ' vantar' : lv.on ? ' pa' : '')} />{vantar ? 'Väntar på bekräftelse' : lamps.length ? (lv.on ? `Tänt ${lv.value} %` : 'Släckt') : `${dv.length} enheter`}
       </span>
       <button className="hero-pil glasyta" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}><Icon name="chevron" size={18} stroke={2} /></button>
       <div className="hero-panel glasyta">
@@ -178,7 +180,7 @@ export function Hem() {
           label={dorr.etikett} onClick={() => tryckLas(lock.id)} />}
         <SnabbRuta ikon="shield" namn="Larm" status={s.alarm === 'off' ? 'Av' : s.alarm === 'perimeter' ? 'Skalskydd' : 'På'} pa={larmat}
           label={larmat ? 'Larmet är på. Tryck för att stänga av' : 'Larmet är av. Tryck för att larma'} onClick={() => setAlarm(larmat ? 'off' : 'full')} />
-        <SnabbRuta ikon="light" namn="Ljus" status={tanda.length ? `${tanda.length} tända` : 'Allt släckt'} pa={tanda.length > 0}
+        <SnabbRuta ikon="light" namn="Ljus" status={vantarPaNagon(P.filter(isLightLike).map((p) => p.id), s) ? 'Väntar…' : tanda.length ? `${tanda.length} tända` : 'Allt släckt'} pa={tanda.length > 0}
           label={tanda.length ? `${tanda.length} lampor tända. Tryck för att släcka allt` : 'Allt är släckt'}
           onClick={() => { if (tanda.length) setMany(Object.fromEntries(tanda.map((p) => [p.id, { on: false }]))); }} />
       </div>
@@ -198,7 +200,7 @@ export function Hem() {
           <span className="hushall6-sub">{cloud.household ? `${antal} ${antal === 1 ? 'person har' : 'personer har'} tillgång` : 'Bjud in de du bor med'}</span>
         </span>
         <span className="avatarer6" aria-hidden="true">
-          {s.members.slice(0, 4).map((m) => <span key={m.id} style={{ background: m.color }}>{m.initial}</span>)}
+          {cloud.household && cloud.members.slice(0, 4).map((m) => <span key={m.user_id}>{(m.display_name || '?').slice(0, 1).toUpperCase()}</span>)}
           <span className="avatar6-plus"><Icon name="plus" size={14} stroke={2.2} /></span>
         </span>
       </button>
