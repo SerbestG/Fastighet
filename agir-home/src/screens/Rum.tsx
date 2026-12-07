@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { RoomModal } from '../components/RoomModal';
 import { Icon } from '../components/Icon';
-import { Switch } from '../components/ui';
+import { Header, Switch } from '../components/ui';
+import { GlowSlider } from '../components/GlowSlider';
 import { Dimmer, Kraft, roomLamps, roomLevel, setRoomLevel, toggleRoom, TonKnapp } from '../components/Ljus';
-import { isLightLike, roomById, type Placement } from '../home/model';
+import { HOME, isLightLike, roomById, ROOMS, type Placement } from '../home/model';
 import { ROOM_PHOTO, shrinkPhoto } from '../home/photos';
 import { LjusBild } from '../components/LjusBild';
 import { toast } from '../components/toast';
-import { back, query } from '../router';
+import { back, go, query } from '../router';
 import { allPlacements, setDevice, setRoomPhoto, useApp, type AppState } from '../state/store';
 import { deviceStatus, fmtTemp } from '../state/derived';
 
@@ -52,15 +53,18 @@ export function Rum() {
       </header>
 
       {lamps.length > 0 && (
-        <div className="enhetskort huvud">
-          <div className="enhetskort-topp">
-            <span className="enhetskort-namn">Allt ljus {R.def}</span>
-            <span className={'enhetskort-varde' + (lv.on ? ' pa' : '')}>{lv.on ? `${lv.value} %` : 'Av'}</span>
+        <div className="rum6-ljus glasyta">
+          <div className="rum6-ljus-topp">
+            <span className="rum6-ljus-text">
+              <span className="sektion-liten">Allt ljus {R.def}</span>
+              <span className={'rum6-ljus-varde' + (lv.on ? ' pa' : '')}>{lv.on ? `${lv.value} %` : 'Av'}</span>
+            </span>
+            <Kraft on={lv.on} size={48} label={lv.on ? `Släck allt ${R.def}` : `Tänd allt ${R.def}`} onClick={() => toggleRoom(s, lamps)} />
           </div>
-          <div className="enhetskort-reglage">
-            <Kraft on={lv.on} label={lv.on ? `Släck allt ${R.def}` : `Tänd allt ${R.def}`} onClick={() => toggleRoom(s, lamps)} />
-            {lamps.some(isLightLike) && <Dimmer value={lv.value || 70} on={lv.on} min={0} label={`Allt ljus ${R.def}`} onChange={(v) => setRoomLevel(lamps, v)} />}
-          </div>
+          {lamps.some(isLightLike) && (
+            <GlowSlider value={lv.on ? lv.value : 0} min={0} max={100} step={1} look="light" icon="light" label={`Allt ljus ${R.def}`}
+              valueText={lv.on ? `${lv.value} procent` : 'släckt'} onChange={(v) => setRoomLevel(lamps, v)} />
+          )}
         </div>
       )}
 
@@ -131,6 +135,40 @@ function Enhet({ p, s, onOpen }: { p: Placement; s: AppState; onOpen: () => void
       </button>
       {quick ? <Switch on={d.on} label={`${p.name} ${d.on ? 'av' : 'på'}`} onToggle={() => setDevice(p.id, { on: !d.on })} />
         : <Icon name="chevron" size={16} stroke={1.6} className="linje-pil" />}
+    </div>
+  );
+}
+
+/** Fliken Rum: varje rum som ett stort foto med en glaspanel. Panelen tänder och släcker, fotot öppnar rummet. */
+export function Rummen() {
+  const s = useApp((x) => x);
+  const P = allPlacements(s);
+  const tanda = ROOMS.filter((r) => roomLevel(s, roomLamps(s, r.id)).on).length;
+  return (
+    <div className="skarm lista-skarm rummen">
+      <Header title="Rum" noBack status={`${HOME.name} · ${ROOMS.length} rum · ${tanda ? `ljus i ${tanda}` : 'allt släckt'}`} />
+      <div className="rumslista6">
+        {ROOMS.map((r) => {
+          const lamps = roomLamps(s, r.id);
+          const lv = roomLevel(s, lamps);
+          const dv = P.filter((p) => p.room === r.id);
+          const heat = dv.find((p) => p.kind === 'heat');
+          const temp = heat && s.devices[heat.id] ? fmtTemp(s.devices[heat.id].reading ?? s.devices[heat.id].value) : null;
+          const warn = dv.find((p) => { const d = s.devices[p.id]; return d && ((p.kind === 'window' && !d.on) || (p.kind === 'leak' && d.alert)); });
+          return (
+            <div key={r.id} className={'rumskort6' + (lv.on ? ' is-on' : '') + (warn ? ' varn' : '')}>
+              <button className="rumskort6-foto" onClick={() => go(`/rum?id=${r.id}`)} aria-label={`Öppna ${r.name}`}><LjusBild s={s} room={r.id} /></button>
+              <div className="rumskort6-panel glasyta">
+                <span className="hero-text">
+                  <span className="hero-namn">{r.name}</span>
+                  <span className="hero-sub">{warn ? (warn.kind === 'window' ? 'Fönster öppet' : 'Läcka!') : [lamps.length ? (lv.on ? `Tänt ${lv.value} %` : 'Släckt') : null, temp, `${dv.length} enheter`].filter(Boolean).join(' · ')}</span>
+                </span>
+                {lamps.length > 0 && <Switch on={lv.on} label={lv.on ? `Släck allt ${r.def}` : `Tänd allt ${r.def}`} onToggle={() => toggleRoom(s, lamps)} />}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

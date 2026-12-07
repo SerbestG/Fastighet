@@ -10,6 +10,7 @@ import { fmtTemp } from '../state/derived';
 import { go } from '../router';
 import { loadHAConfig } from '../devices';
 import { getCloud } from '../cloud';
+import { ROOM_PHOTO } from '../home/photos';
 
 /* ---------------- Lägg till enhet ---------------- */
 
@@ -146,9 +147,6 @@ export function LaggTill() {
 
 /* ---------------- Välkommen ---------------- */
 
-// Djurhudens planlösning: sovrum, kök & vardagsrum, badrum, entré och altan.
-const TILES: [number, number, number, number, boolean][] = [[0, 23, 135, 224, false], [135, 23, 112, 224, true], [247, 23, 103, 107, false], [247, 130, 103, 117, true], [147, 247, 203, 110, false]];
-
 export function Valkommen() {
   const [step, setStep] = useState(0);
   const [wake, setWake] = useState(getState().wake);
@@ -189,20 +187,16 @@ export function Valkommen() {
       <div className="valk-topp">
         <Logo width={110} className="valk-logo" />
         <div className="steg" role="img" aria-label={`Steg ${step + 1} av 4`}>
-          {[0, 1, 2, 3].map((i) => <span key={i} style={{ width: i === step ? 22 : 8, background: i <= step ? '#FFFFFF' : '#3A3B3F' }} />)}
+          {[0, 1, 2, 3].map((i) => <span key={i} className={i <= step ? 'pa' : ''} style={{ width: i === step ? 22 : 8 }} />)}
         </div>
       </div>
 
       {step === 0 && (
         <div className="in valk-steg">
-          <div className="valk-hus" aria-hidden="true">
-            <div className="valk-skugga" />
-            <div className="valk-plan">
-              {TILES.map(([x, y, w, h, lit], i) => (
-                <span key={i} style={{ left: x + 3, top: y + 3, width: w - 6, height: h - 6, animationDelay: `${i * 70}ms`,
-                  background: lit ? 'radial-gradient(circle at 50% 45%, rgba(255,200,130,0.5), rgba(255,200,130,0.05) 75%), #2C2D30' : '#26272A' }} />
-              ))}
-            </div>
+          <div className="valk-foto" aria-hidden="true" style={{ backgroundImage: `url(${ROOM_PHOTO.kok})` }}>
+            <span className="valk-chip glasyta c1"><Icon name="light" size={15} stroke={1.9} />Ljus 70 %</span>
+            <span className="valk-chip glasyta c2"><Icon name="heat" size={15} stroke={1.9} />21,5°</span>
+            <span className="valk-chip glasyta c3"><Icon name="lock" size={15} stroke={1.9} />Låst</span>
           </div>
           <span className="valk-kicker">{HOME.name} · {HOME.area}</span>
           <h1 className="valk-h1">Välkommen hem</h1>

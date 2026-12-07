@@ -75,7 +75,7 @@ export interface AppState {
   /** Egna rumsfoton tagna i appen (data-URL), sparas för sig. */
   photos: Record<string, string>;
   /** Utseende: auto (ljust på dagen, mörkt på kvällen), fonster, skog eller kvall. */
-  tema: 'auto' | 'sand' | 'sandljus' | 'fonster' | 'skog' | 'kvall';
+  tema: 'auto' | 'gryning' | 'skymning' | 'sand' | 'sandljus' | 'fonster' | 'skog' | 'kvall';
   /** Närvarosimulering när huset är tomt: lampor tänds och släcks som om någon vore hemma. */
   simulera: boolean;
   /** Telefonen som kör hushållets automationer (så att de inte körs en gång per öppen telefon). */

@@ -17,14 +17,12 @@ export function Meny() {
   const locked = !dorr || dorr.last;
   const win = openWindows(s).length;
   const heating = P.filter((p) => p.kind === 'heat' && s.devices[p.id]?.on && s.devices[p.id].mode !== 'off' && (s.devices[p.id].reading ?? 0) < s.devices[p.id].value).length;
-  const active = s.automations.filter((a) => a.on).length;
   const todays = s.events.filter((e) => new Date(e.at).toDateString() === new Date().toDateString());
   const byAgir = todays.filter((e) => e.byAgir).length;
   const alarmTxt = s.alarm === 'off' ? 'avlarmat' : s.alarm === 'perimeter' ? 'skalskydd' : 'larmat';
 
   const tiles: Tile[] = [
     { to: '/energi', label: 'Energi', big: `${fmtNum(Math.round(totalPower(s) * 10) / 10)} kW`, sub: 'just nu', rgb: '44,197,111', icon: 'bolt' },
-    { to: '/automation', label: 'Automation', big: `${active + s.schedules.filter((x) => x.on).length} aktiva`, sub: 'scener, schema och knappar', rgb: '232,70,47', icon: 'spark' },
     { to: '/sakerhet', label: 'Säkerhet', big: dorr ? dorr.status : 'Låst', sub: `${alarmTxt}${win ? ` · ${win} fönster öppet` : ' · allt stängt'}`, rgb: locked ? '240,160,48' : '229,72,77', icon: 'shield' },
     { to: '/klimat', label: 'Klimat', big: fmtTemp(indoorTemp(s)), sub: `${s.outdoor !== null ? `ute ${fmtTemp(s.outdoor)} · ` : ''}${heating} rum värms`, rgb: '255,155,87', icon: 'heat' },
     { to: '/handelser', label: 'Händelser', big: `${todays.length} idag`, sub: `Agir skötte ${byAgir} själv`, rgb: '167,139,250', icon: 'list' },
@@ -80,14 +78,14 @@ export function Automation() {
   ];
   return (
     <div className="skarm lista-skarm">
-      <Header title="Automation" status="Det huset gör av sig självt" />
+      <Header title="Styrning" noBack status="Det huset gör av sig självt" />
       <div className="mellan" />
       <nav className="meny-lista">
         {rader.map((r) => (
           <Link key={r.to} to={r.to} className="meny-rad tryck">
-            <Icon name={r.icon} size={24} stroke={1.7} color="#C9CACD" />
+            <span className="meny-rad-ikon" aria-hidden="true"><Icon name={r.icon} size={20} stroke={1.8} /></span>
             <span className="meny-rad-text"><span className="meny-rad-titel">{r.label}</span><span className="rad-sub">{r.sub}</span></span>
-            <Icon name="chevron" size={16} stroke={2} color="#8A8B8F" />
+            <Icon name="chevron" size={16} stroke={2} className="meny-rad-pil" />
           </Link>
         ))}
       </nav>

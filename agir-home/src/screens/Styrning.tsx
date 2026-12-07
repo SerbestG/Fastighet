@@ -28,7 +28,7 @@ export function Scener() {
   const list = homeScenes(s);
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Scener" backTo="/automation" backLabel="Automation" status="Ett tryck – flera lampor rätt på en gång" />
+      <Header title="Scener" backTo="/automation" backLabel="Styrning" status="Ett tryck – flera lampor rätt på en gång" />
       <div className="linjer">
         {list.map((sc) => (
           <div key={sc.id} className="linje">
@@ -157,7 +157,7 @@ export function Scheman() {
   const P = allPlacements(s);
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Schema" backTo="/automation" backLabel="Automation" status="Efter klockan eller solen" />
+      <Header title="Schema" backTo="/automation" backLabel="Styrning" status="Efter klockan eller solen" />
       <div className="schemalista">
         {s.schedules.map((sc) => (
           <div key={sc.id} className={'schemakort' + (sc.on ? '' : ' av')}>
@@ -276,7 +276,7 @@ export function Knappar() {
   const options = ['toggle', 'allt-av', ...homeScenes(s).map((x) => `scene:${x.id}`), ''];
   return (
     <div className="skarm lista-skarm hem4">
-      <Header title="Knappar" backTo="/automation" backLabel="Automation" status="Koppla scener till knapparna på väggen" />
+      <Header title="Knappar" backTo="/automation" backLabel="Styrning" status="Koppla scener till knapparna på väggen" />
       {buttons.length === 0 && <p className="fotnot">Inga trådlösa knappar än. Lägg till en under Mer → Lägg till enhet.</p>}
       {buttons.map((b) => {
         const bind = buttonBinding(b.id);
