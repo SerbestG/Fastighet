@@ -240,3 +240,46 @@ Each step needs your go-ahead. I verify the production ref before every operatio
 | 6 | Bump the add-on to `1.1.0` (hub release). | production hubs |
 | 7 | After at least 24 h: apply migration 2, then re-check. | production DB |
 | 8 | Monitor for 48 h with section 2.5; roll back per 3.1 on any security or availability regression. | read-only |
+
+---
+
+## 4. Execution runbook (prepared, NOT executed)
+
+### 4.1 Open checks (blocking)
+
+| Check | Result | Needed from you |
+|---|---|---|
+| Production branch of `fastighet-agir-home`, `fastighet-agir-homes`, `fastighet-agir-home-xpm4` | **Not verifiable here.** Neither the Vercel API (`get_project`, project domains) nor any other available tool exposes it, and there is no dashboard access. | The exact branch name per project (Settings → Git → Production Branch) |
+| Current production Supabase backup | **Not verifiable here.** The Supabase API available here shows the project as `ACTIVE_HEALTHY` (Postgres 17, eu-north-1, project created 2026-12-01) but has no backup endpoint. | Confirmation that a backup from today exists (Database → Backups), with its time, or that PITR is on |
+
+### 4.2 Exact Vercel changes
+
+| # | Project | Exact change | Reversal |
+|---|---|---|---|
+| V1 | `fastighet-agir-home` (`prj_W9dekWl6CqJDm6sha36ySIJ2dxwv`) | Designated the **only** production app project. Production URL `https://fastighet-agir-home.vercel.app`. No setting change. | n/a |
+| V2 | `fastighet-agir-home` | Create 3 environment variables, **target `production` only** (no `preview`, no `development`):<br>`VITE_SUPABASE_URL` = `https://owbfmtzlcbezfhpheyje.supabase.co` (plain)<br>`VITE_SUPABASE_KEY` = the existing publishable key `sb_publishable_s0SV…` (plain; public by design)<br>`AGIR_ALLOW_PRODUCTION` = `1` (plain)<br>No other variables. Never a secret or service-role key. | Delete the 3 variables |
+| V3 | `fastighet-agir-homes` (`prj_4U00jabEc11T9QM1yDqWPOJYtagz`) and `fastighet-agir-home-xpm4` (`prj_Nb9ckccWoEyCEjTkDSdXMbrrwLSs`) | Set *Ignored Build Step* (`commandForIgnoringBuildStep`) to `exit 0`, so no further builds run. Deletion is optional and needs your separate decision; it removes their `.vercel.app` URLs. | Clear the setting |
+| V4 | All three projects | Delete the READY previews created before `907816b` (36 per project embed the production URL; the full list comes from `list_deployments`). The current production deployments `dpl_5xN8…`, `dpl_3Bomg…` and `dpl_DYMQ…` are **kept** as rollback targets. Rule from now on: production is deployed only by an explicit `target=production` deployment of a named commit; previews are never promoted. | Not reversible (deleted previews are gone) |
+| V5 | `fastighet-agir-home` | If its production branch is this branch, change it to the repository default branch. Otherwise no change. | Set it back |
+
+### 4.3 Production sequence
+
+Before every step: check the production ref `owbfmtzlcbezfhpheyje` and the DB host `2a05:d016:2b6:b300:…`. Stop on any mismatch or failed check.
+
+| # | Action | Check after | Stop / rollback trigger |
+|---|---|---|---|
+| 0 | You confirm 4.1 | | |
+| 1 | Apply V1–V5 | Variables list shows exactly 3, Production only; a fresh preview still fails closed | Any variable in Preview scope |
+| 2 | `apply_migration` `20261208100000_r1_security_foundation.sql` (sha256 `c5f60ad2…`) | 16 migrations; R1 functions, tables and triggers present; policies still 39; old app still works | Error → `…foundation.down.sql` |
+| 3 | Deploy `agir-hub` from `supabase/functions/agir-hub/index.ts` (sha256 `b0da1a2e…`), `verify_jwt=false` | v8, ezbr `1722268e…`; GET with a wrong token returns 401 | ezbr mismatch or 5xx → redeploy `rollback/agir-hub.v7.index.ts` (ezbr `13cade3e…`) |
+| 4 | `create_deployment` on `fastighet-agir-home`, git ref `claude/exciting-hamilton-onhtmp`, sha `907816b`, `target=production` | READY; the build log shows "Supabase owbfmtzlcbezfhpheyje (PRODUCTION)"; the live bundle holds the production ref and no staging ref | Failure → re-promote `dpl_5xN8AHYKYkXwZ4HS9Txevtnu4c5V` |
+| 5 | Smoke test with the owner account: sign-in, lock, unlock with confirmation, alarm on/off with confirmation, guest restrictions | `security_events` rows, no `command_denied` for the owner | Any wrong lock display or unconfirmed unlock → steps 4 and 3 rollback |
+| 6 | Hub release: set `agir-hub-addon/agir_hub/config.yaml` `version: "1.1.0"`; commit and push to the add-on branch | Monitoring queries (2.5) | Hub misbehaves → bump to `1.1.1` with the pre-R1 bundle `b1d0d83` |
+| 7 | At least 24 h after step 4: `apply_migration` `20261208100100_r1_security_enforcement.sql` (sha256 `afeff54e…`) | 4 write policies gone (35 policies); guard trigger present; owner smoke test again | Error or blocked legitimate use → `…enforcement.down.sql` |
+| 8 | Monitor for 48 h (section 2.5), then decide whether to delete the staging branch | | |
+
+Full rollback (any stage) follows the staging-report section 6 order: hubs → enforcement down → foundation down → `agir-hub` v7 → previous web deployment.
+
+### 4.4 Hub rollout
+
+The current production hub count is **0 active**, so step 6 affects no running household today. Any hub that connects later is either pre-R1 (compatible, no version tag) or 1.1.0 (tagged in its start event).
