@@ -1,6 +1,61 @@
 # Agir Home R1 – testplan S2: API- och appflödestest på staging
 
-Datum: 2026-12-08. **Status: plan för granskning. Inget är kört.** Testkörningen kräver ditt godkännande, och beslut D1–D4 (avsnitt 9) måste vara fattade först.
+Datum: 2026-12-08. **Status: S2 v4 körd på staging 2026-12-08 kl. 11:57–11:59 UTC efter godkännande. Resultat och avvikelser i avsnitt 10.** Avsnitt 0–9 är planen som den såg ut före granskningen och lämnas oförändrade som historik.
+
+## 0. Beslut 2026-12-08 och anpassad omfattning (gäller före avsnitt 1–9)
+
+*Avsnitt 0.1–0.3 beskriver skriptversion v1. Den underkändes i granskning och reviderades till v4, som är den som kördes. Se avsnitt 10.1.*
+
+| Beslut | Innebörd för testet |
+|---|---|
+| **D1 = C** | Bara tester **utan inloggning**. Inga testkonton används |
+| **D2** | Inga nya inloggningar och inga ändringar av testkonton. Fall som kräver en riktig JWT utgår: A2, A3, A4, A5, A8 (äkta token), B1–B3 och B5–B10 som inloggad, C1–C6, C8, C9, D1–D7 och D10 som inloggad |
+| **D3 = R-a** | Rate limiting via API:t skjuts upp till dess att inbjudningar öppnas igen. Avsnitt 6 körs inte nu. Ingen tillfällig rättighetsändring |
+| **D4** | Läsande kontroll av den **befintliga** stagingappen `agir-home-r1-staging.vercel.app`. Ingen deploy och ingen inloggning |
+
+### 0.1 Tester som körs utan autentisering
+
+Skript: `s2api.mjs` (62 kontroller) och `s2ui.cjs` (6 kontroller) i S-1-arbetsytan, utanför repot. Varje anrop görs med stagingens publika nyckel (anon) eller helt utan nyckel. Förfalskade JWT:er skapas lokalt med en slumpad hemlighet och kräver ingen inloggning.
+
+| Block | Kontroller | Förväntat |
+|---|---|---|
+| **A. JWT och nycklar** | A1 inget `apikey` · A2 ogiltigt `apikey` · A3 JWT `alg: none` med `service_role` · A4 JWT för H1:s ägare signerad med påhittad hemlighet · A5 påhittad `service_role`-JWT mot `household_hub_tokens` · A6 utgången påhittad JWT · A7 Auth `/user` med påhittad JWT · A8 förnyelse med påhittad refresh-token · A9 anon `command_device` (låsa upp) · A10 anon `set_alarm_mode` (larma av) | A1–A7: 401. A8: 400/401. A9–A10: 401 `42501`, funktionen körs inte |
+| **B. Inbjudningsspärren** | B1 rätt kod · B2 fel kod · B3 11 försök i följd · B4 GET-form · B5 gemener och mellanslag · B6 `Content-Profile: auth` · B7 direkt `INSERT` i `household_members` · B8 upsert/batch · B9–B13 `agir_r1_block_join`, `agir_member`, `new_invite_code`, `create_household`, `set_member` | Allt nekas: 401 `42501`, 404 eller 4xx. B3: aldrig "För många försök", aldrig ett hushålls-id |
+| **C. Behörigheter** | Anon `SELECT` på 16 tabeller med RLS · anon `SELECT` på `household_hub_tokens`, `join_attempts`, `command_confirmations`, `leads` (ingen rättighet) · `is_member` · `kamera_aktiv` | 0 rader på de 16 tabellerna · 401 `42501` på de fyra · `is_member` nekas · `kamera_aktiv` (anon får anropa den) svarar bara `true`/`false` för ett slumpat id, alltså iakttagelse utan läcka |
+| **D. Felaktiga anrop** | D1 okänd funktion · D2 fel typ · D3a–d hubbfunktioner · D4a–b interna funktioner · D5a–D7 skrivningar i `device_commands`, `device_state`, `security_events` (även `DELETE`) och `devices` utan rättighet · D8a slumpad hubbnyckel i rätt format (hex) · D8b ingen hubbnyckel · D9 `agir-push` med slumpad nyckel · D10 `agir-hub` med påhittad `service_role`-JWT | D1: 404 `PGRST202` · D2: 4xx · D3–D7: 401 `42501` · D8a/D9: 401 `Fel hubbnyckel` · D8b: 401 `Hubbnyckel saknas` · D10: 401 |
+| **U. Stagingappen (D4)** | U1 appen laddar med `?kod=R1STG1` · U2 alla Supabase-anrop går till staging · U3 inga anrop till produktion · U4 utan session anropas inte `join_household` · U5 utan session skrivs ingenting i REST-tabeller · U6 paketet innehåller staging-ref:en men inte produktions-ref:en | Allt godkänt |
+
+**Säkerhetsval i skripten:**
+- `s2api.mjs` vägrar starta om URL:en inte är exakt `tsamgmiwvdcvwpdetexo.supabase.co` eller om produktions-ref:en förekommer. Det är provat offline.
+- Svar från andra värdar stoppar körningen.
+- Takten är minst 250 ms mellan anropen.
+- Bara verb utan rättighet används för skrivförsök, där anon saknar `INSERT`/`UPDATE`/`DELETE`, och RLS-försöket görs bara mot `household_members`, där spärren dessutom ligger.
+- `DELETE` mot tabeller där anon har rättighet (`households`, `door_codes` m.fl.) prövas **inte**, eftersom en felkonfiguration annars skulle kunna radera data.
+
+**Utgår och skjuts upp:** allt som kräver inloggning (D1 = C), rate limiting via API:t (D3 = R-a), samt `agir-turn`, som inte finns i repot och vars biverkningar är okända.
+
+### 0.2 Kontroll före och efter (`execute_sql`, bara läsning)
+
+Samma fråga som för BF, plus antal i `auth.sessions`, `auth.refresh_tokens` och `auth.audit_log_entries`.
+
+**Krav:** alla fingeravtryck och antal är identiska före och efter. Det gäller också `join_attempts_id_seq` (163), `security_events_id_seq` (795) och `device_commands_id_seq` (970).
+
+Inloggning görs inte, så inga nya sessioner får uppstå. A8 och A7 anropar Auth utan giltigt konto. Om en auditrad ändå uppstår, redovisas den som avvikelse.
+
+### 0.3 Körordning (efter ditt godkännande)
+
+1. `list_branches` och förkontrollen.
+2. `get_publishable_keys(tsamgmiwvdcvwpdetexo)` (publik nyckel, bara läsning).
+3. `s2api.mjs`.
+4. `s2ui.cjs`.
+5. Efterkontrollen.
+6. Rapport.
+
+Stopp vid första avvikelse enligt avsnitt 2.
+
+---
+
+*Avsnitt 1–9 nedan är den ursprungliga planen. De delar som kräver inloggning eller rättighetsändring gäller inte förrän nya beslut fattas.*
 
 **Namn.** "S2-API" i det här dokumentet är ett test av appens riktiga API-väg mot staging i R1:s nuvarande läge. Det är inte samma sak som "S2 steg 1" i tidigare dokument, alltså att inbjudningar öppnas igen. Det steget ingår inte här.
 
@@ -189,3 +244,88 @@ Skriptet skrivs och granskas mot den här planen innan körningen. Inget körs m
 | **D2** | Auth-bieffekterna i avsnitt 7 | Godta och redovisa, eller avstå från inloggning (D1 c) |
 | **D3** | Rate limiting via API | R-0, R-a (rekommenderas) eller R-b (kräver godkännande av rättighetsändringen och borttagningen) |
 | **D4** | Valfritt: kontroll i stagingappen (befintlig deploy `agir-home-r1-staging`, ingen ny deploy) av att inbjudningsvyn visar ett begripligt fel | Ja eller nej. Påverkar inte data, eftersom anropet nekas med 403 |
+
+---
+
+## 10. Granskning, revidering och resultat 2026-12-08
+
+### 10.1 Skriptversioner
+
+| Version | Granskningsutfall | Huvudsakliga ändringar |
+|---|---|---|
+| v1 | Underkänd | Innehöll skrivande anrop (POST, INSERT, UPSERT, UPDATE, DELETE) som kunde ge bestående data om en behörighetskontroll oväntat brast |
+| v2 | Ändring krävdes | Endast GET/HEAD. PostgREST kör dem i en skrivskyddad transaktion. Skrivtester flyttade till en katalogkontroll (`has_table_privilege`) eller till "ej testat". UI: uttrycklig lista över tillåtna RPC-anrop (tom) och kontroll av omdirigeringskedja och slutadress. Ny efterkontroll `s2_check.sql` |
+| v3 | Ändring krävdes | B5 godkänner bara 406 eller 42501. B3 redovisar vart och ett av de 11 anropen och avbryter om något lyckas. UI blockerar skrivande anrop till alla externa domäner. Efterkontrollen visar faktisk EXECUTE även vid NULL ACL och har fingeravtryck för hubbnycklar och auth-tabeller |
+| v4 | Godkänd | Strikt kontroll av `STAGING_URL` före första nätverksanropet: https, exakt värd, inga inloggningsuppgifter, port, query, fragment eller sökväg. UI blockerar skrivande anrop även mot appens egen domän och stänger alltid webbläsaren |
+
+Före körningen verifierades den driftsatta `agir-hub` (version 12) mot repots version vid 907816b. Koden var identisk. GET-vägen når bara 401 innan något skrivs, så D19–D21 kan inte ge skrivningar. Förutsättningen var 0 regler på `household_hub_tokens`, vilket bekräftades på staging.
+
+Skripten ligger kvar i S-1-arbetsytan utanför repot. Kontrollsummor (sha256, 16 första tecknen):
+- `s2api.mjs`: `329b805f0600dbe4`
+- `s2ui.cjs`: `a97ac750887f960c`
+- `s2_check.sql`: `7b494286b21cca68`
+
+### 10.2 Körning på staging `tsamgmiwvdcvwpdetexo`
+
+| Steg | Tid (UTC) | Resultat |
+|---|---|---|
+| 0. Identitet och förkrav | 11:5x | `r1-staging` = `tsamgmiwvdcvwpdetexo`. Regler på `household_hub_tokens` och i hela `public`: 0. Sex event triggers, Supabase-standard, endast på DDL (`ddl_command_end`, `sql_drop`) |
+| 1. Förkontroll | 11:57:18 | Spärren `agir_r1_block_join` är aktiv (O). `join_household` får köras bara av postgres och service_role. Anon har EXECUTE bara på `kamera_aktiv`. Inga funktioner med NULL ACL (varken appens egna eller från tillägg). Auth-delen fungerade mot de verkliga tabellerna |
+| 2. API (`s2api.mjs`) | 11:57–11:58 | **71 kontroller: 62 PASS, 8 FAIL, 1 EJ VERIFIERAT.** Inget avbrott (inget anrop lyckades) |
+| 3. UI (`s2ui.cjs`) | 11:58 | 11/11 PASS |
+| 4. Efterkontroll | 11:59:09 | Alla 37 jämförelser identiska med förkontrollen, utom tidsstämpeln |
+
+Ingen produktion, deploy, migration, behörighetsändring eller inloggning.
+
+### 10.3 API-resultat per grupp
+
+| Grupp | Utfall |
+|---|---|
+| A1–A9 autentisering och JWT | 9/9 PASS. `alg=none`, påhittad hemlighet, utgången token, påhittad `service_role`, HEAD och Auth `/user` nekas |
+| O1 OpenAPI-ytan | **EJ VERIFIERAT.** 401 "Invalid API key": API-beskrivningen visas inte med anon-nyckeln. Skyddet för de enskilda funktionerna täcks av D2–D18 |
+| B1–B8 inbjudningsspärren | 18/18 PASS. B3.1–B3.11 gav var för sig 401 `42501` och aldrig "För många försök". B5 gav 406 `PGRST106` |
+| C behörigheter | 12 PASS, **8 FAIL** (se 10.4) |
+| D1–D18 felaktiga och skyddade anrop | 18/18 PASS. Samtliga skyddade funktioner 401 `42501`, D1 404 `PGRST202` |
+| D19–D21 `agir-hub` GET | 3/3 PASS: `Fel hubbnyckel`, `Hubbnyckel saknas`, `Hubbnyckel saknas` |
+
+### 10.4 Avvikelser och iakttagelser
+
+**1. C-gruppen: 8 FAIL (kvarstår i historiken).**
+Följande åtta tabeller svarade **401 `42501`** ("permission denied for function `is_member`/`is_owner`/`can_camera`"):
+- `device_state`, `device_commands`, `member_presence`, `door_codes`
+- `household_log`, `camera_events`, `device_history`, `household_abonnemang`
+
+Testet förväntade tom lista (0 rader). Orsaken är att tabellernas RLS-policyer anropar hjälpfunktioner som anon saknar EXECUTE på. Ingen data lämnades ut; nekan sker tidigare än testet antog.
+
+Resultaten står kvar som FAIL för den här körningen. **Framtida testkriterium för dessa tabeller: godkänt vid antingen tom lista eller `42501`.**
+
+**2. O1: EJ VERIFIERAT** (se 10.3).
+
+**3. B3 verifierar inte rate limiting.**
+De 11 anropen nekades redan av EXECUTE-spärren (`42501`) innan funktionen kördes. Testet visar att anon inte kan anropa `join_household`. Det visar inte att gränsen för antal inbjudningsförsök fungerar.
+
+**Gränsen för antal inbjudningsförsök är därmed ej verifierad via API.** Den är verifierad bara på databasnivå (BF 12/12).
+
+**4. Iakttagelse, `kamera_aktiv`:** anon kan anropa funktionen (känt), och den svarar `true` för ett påhittat hushålls-id. Svaret avslöjar därför inte om ett hushåll finns. Detta är en iakttagelse som behöver bedömas separat (är `true` rätt standardvärde för okända hushåll?), inte ett bekräftat säkerhetsfel.
+
+### 10.5 UI-resultat (stagingappen, utan session)
+- Sidan svarade 200. Omdirigeringskedjan stannade på `agir-home-r1-staging.vercel.app`, och slutadressen var `/valkommen`.
+- Utan session gjordes inga anrop till Supabase: inga RPC-anrop, ingen `join_household` och inga skrivförsök (0 blockerade).
+- Paketet innehåller staging-ref:en och inte produktions-ref:en.
+
+### 10.6 Efterkontroll
+Samtliga 37 jämförelser var identiska med förkontrollen, utom tidsstämpeln:
+- **Verksamhetsdata** (antal och innehållsfingeravtryck): hushåll (2), medlemmar (6), `join_attempts` (11, max id 113), `security_events` (601, max id 734), `device_commands` (831, max id 923), `device_state`, `household_state`, `devices`, `household_hub_tokens`.
+- **Sekvenser:** `join_attempts_id_seq` 163, `security_events_id_seq` 795, `device_commands_id_seq` 970, `household_log_id_seq` 33, `device_history_id_seq` 115. `leads`, `camera_events` och `alerts` har inget värde.
+- **Funktioner och triggrar:** `fn_fp`, `join_household` (md5 och ACL), `trig_fp`, spärren `agir_r1_block_join`.
+- **Rättigheter och RLS:** `acl_fp`, RLS-flaggor, `pol_fp`, rättighetsmatris för anon/authenticated, `exec_anon`, `exec_authenticated`, funktioner med NULL ACL.
+- **Autentiseringsdata** (antal och fingeravtryck): `auth.users` (6), `auth.identities` (6), `auth.sessions` (229), `auth.refresh_tokens` (229, max id 229), `auth.audit_log_entries` (0), `auth.one_time_tokens` (0).
+
+S2 lämnade alltså inga spår i databasen, inte heller i sekvenserna eller i autentiseringsdatan.
+
+### 10.7 Ej testat (uppskjutet till separata, kontrollerade tester)
+1. **Tabellskrivningar via API** (INSERT, UPDATE, DELETE, UPSERT). Nekan är bara verifierad via katalogen (`has_table_privilege` och policyer), inte via API.
+2. **Skrivande RPC via POST**, i en läs/skriv-transaktion. GET visade EXECUTE-nekan (42501) men inte beteendet vid POST.
+3. **Pushfunktionen** `agir-push` (sidoeffekt: utskick).
+4. **Hubbens POST-del** i `agir-hub`.
+5. **API-baserad rate limiting** för inbjudningar (beslut D3 = R-a). Väntar på att inbjudningar öppnas igen.
