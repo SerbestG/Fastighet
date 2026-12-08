@@ -283,3 +283,80 @@ Full rollback (any stage) follows the staging-report section 6 order: hubs → e
 ### 4.4 Hub rollout
 
 The current production hub count is **0 active**, so step 6 affects no running household today. Any hub that connects later is either pre-R1 (compatible, no version tag) or 1.1.0 (tagged in its start event).
+
+### 4.5 Alternative B: hub and invitations disabled until S2 (analysis branch only, awaiting approval)
+
+> Added on `claude/agir-home-produktanalys` on 2026-12-08. **The R1 branch copy of this runbook, the R1 migrations, the edge function, the web app and `907816b` are unchanged.** This section adds steps to 4.3 and skips one step. It does not alter any R1 artefact. The evidence is in `docs/AGIR_HOME_R1_ALTB_VERIFIERING.md`.
+
+**Restrictions in force from AB-1 until S2:**
+
+| # | Restriction | Enforced by |
+|---|---|---|
+| BG1 | No hub can connect: every hub key is rotated to an unknown value, and no client can read keys | `agir-hub` and `agir-push` return 401 for unknown keys; a starting hub exits at its first fetch |
+| BG2 | Nobody can join a household (code or link) | `join_household` is not executable by `public`, `anon` or `authenticated` |
+| — | Step 6 (hub release 1.1.0) is **not** performed | Runbook |
+
+**Changes to the 4.3 sequence:**
+
+| # | When | Action | Check after | Stop trigger |
+|---|---|---|---|---|
+| AB-0 | After step 0, before step 1 | Read-only pre-check (see the SQL below) | `agir-hub` invocations in the last 24 h = 0; `runner = hub` = 0; hub log rows since 2026-12-07 = 0; member rows = 2; P-B1 decided (if the owner restricted member 2, its `perms` show the change) | Any hub invocation → **stop**. A running hub keeps its cached state after BG1, so the owner must stop it at the device first. |
+| AB-1 | Directly after AB-0, before step 2 | Run the BG1+BG2 transaction (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §3.1, sha256 `e9fdf776…`) as one `execute_sql` call. It is **not** a migration file and does not change the R1 migration set. | The transaction commits (its in-transaction md5 check guarantees that no old key survived) | Exception → nothing changed; investigate |
+| AB-2 | Directly after AB-1 | Verify (SQL and HTTP below) | All checks as stated | Any `true` privilege or any non-401 → repeat AB-1; if it persists, stop |
+| 2–5 | As in 4.3 | Unchanged. Step 3's "GET with a wrong token returns 401" also re-confirms BG1 on v8. | Also run the AB-2 SQL after step 2 | — |
+| 6 | — | **Skipped.** No hub release. `agir-hub-addon` stays as it is. | — | — |
+| 7 | As in 4.3 | Apply M2 | As in 4.3 | As in 4.3 |
+| AB-3 | **Immediately** after step 7, in the same session, without a pause | M2 re-grants `join_household` (M2 line 129). Re-block with `revoke execute on function public.join_household(text, text) from public, anon, authenticated;` | The AB-2 SQL: all `false` | Any `true` → repeat |
+| AB-4 | After **any** rollback of M2 (`…enforcement.down.sql`) | The rollback re-grants as well (rollback line 38). Run the same revoke as AB-3. | The AB-2 SQL | Any `true` → repeat |
+| AB-5 | Daily until S2 (replaces the hub-specific parts of step 8 / 2.5) | Monitoring SQL below, plus the edge-log count for `agir-hub` | All zero / unchanged | Any hub invocation that is not one of our own 401 checks, any new member row, or any `true` privilege → report at once |
+
+The M1 rollback and the `agir-hub` v7 redeploy do not affect BG1 or BG2. This was verified locally in all 8 states: 49 PASS, and 6 deliberate FAILs in the negative controls that skip the re-block.
+
+**AB-0 / AB-5 SQL (read-only, production, counts only):**
+
+```sql
+select
+  (select count(*) from public.household_state where data->>'runner' = 'hub')                              as runner_hub,
+  (select count(*) from public.household_log where source = 'hub' and at > '2026-12-07')                    as hub_log_rows,
+  (select count(*) from public.household_members)                                                           as members,
+  (select max(joined_at) from public.household_members)                                                     as last_join,
+  (select count(*) from public.household_hub_tokens)                                                        as hub_keys,
+  has_function_privilege('authenticated','public.join_household(text,text)','execute')                     as join_auth,
+  has_table_privilege('authenticated','public.household_hub_tokens','select')                              as keys_auth_select;
+-- P-B1: role and permissions of the non-owner member in the two-member household (no personal data)
+select role, perms, expires_at from public.household_members m
+ where role <> 'agare' and (select count(*) from public.household_members x where x.household_id = m.household_id) > 1;
+```
+
+Before AB-1, `join_auth` and `keys_auth_select` are `true`. After AB-1, and at every AB-5 run, both must be `false`, `members` must stay 2 (unless the owner creates a new household) and `last_join` must stay at 2026-12-04 13:57 UTC.
+
+Edge-log count (`query_logs`, 24 h window):
+
+```sql
+select count(*) from logs where source = 'function_edge_logs' and event_message ilike '%/agir-hub%';
+```
+
+**AB-2 verification:**
+
+```sql
+select has_function_privilege('public','public.join_household(text,text)','execute')        as join_public,   -- false
+       has_function_privilege('anon','public.join_household(text,text)','execute')          as join_anon,     -- false
+       has_function_privilege('authenticated','public.join_household(text,text)','execute') as join_auth,     -- false
+       has_table_privilege('anon','public.household_hub_tokens','select')                   as keys_anon,     -- false
+       has_table_privilege('authenticated','public.household_hub_tokens','select')          as keys_auth,     -- false
+       (select count(*) from public.household_hub_tokens)                                    as hub_keys;      -- unchanged
+```
+
+```bash
+K=$(openssl rand -hex 24)   # random value in a valid format; never a real key
+curl -s -w ' %{http_code}\n' -H "x-agir-hub: $K" https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1/agir-hub      # 401 "Fel hubbnyckel"
+curl -s -w ' %{http_code}\n' https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1/agir-hub                          # 401 "Hubbnyckel saknas"
+curl -s -w ' %{http_code}\n' -X POST -H "x-agir-hub: $K" -H 'Content-Type: application/json' -d '{"title":"t"}' \
+  https://owbfmtzlcbezfhpheyje.supabase.co/functions/v1/agir-push                                                   # 401 "Fel hubbnyckel"
+```
+
+Then, with the owner account in the app: Konto → Anslut shows no hub key, and joining with a code from a second test account is refused.
+
+**Full rollback under alternative B:** follow the order in 4.3. The restrictions stay in place throughout and are **not** lifted by a rollback. Lifting them is only allowed through the re-enable procedure after S2 (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §6):
+- invitations after S2 step 1: rotate all invite codes, then `grant execute … to authenticated`;
+- hub after S2 step 2 and a hub release on its own branch: `grant select … to authenticated`, or an owner-only definer function.

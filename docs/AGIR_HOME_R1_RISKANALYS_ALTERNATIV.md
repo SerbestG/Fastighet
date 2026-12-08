@@ -142,3 +142,5 @@ B1, B2, B3, B4, B6 och B7 gäller oförändrat (`AGIR_HOME_R1_SAKERHETSVERIFIERI
 | **B5** (ersätts) | **Ditt val mellan alternativ A och B.** Vid B: godkännande av produktionsåtgärderna BG1 och BG2 och tilläggsstegen i avsnitt 7. |
 | **B4** | Vid B behövs beslutet först inför S2 steg 2 (ingen hubbrelease i R1). |
 | **B8** (ny) | Läsfråga före R1: roll och behörigheter för medlemmarna i det enda hushållet med fler än en medlem, och bekräftelse att inga hubbar har anslutit sedan 2026-12-07. |
+
+> **Uppdatering 2026-12-08:** B8 är genomförd, se `AGIR_HOME_R1_ALTB_VERIFIERING.md`. Där finns också den uppdaterade blockerarlistan (§8) och runbookens nya avsnitt 4.5.
