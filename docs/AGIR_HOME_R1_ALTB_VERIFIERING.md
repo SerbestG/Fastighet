@@ -342,6 +342,8 @@ Efter AB-1 ska `join_auth` och `keys_auth_select` vara `false`.
 
 ## 8. Uppdaterad blockerarlista inför R1
 
+> **Ersatt 2026-12-08:** gäller blockerarlistan och besluten nedan finns en nyare version i `AGIR_HOME_R1_ALTB_SAKER_SPARR.md` §5. Där finns också den atomära inbjudningsspärren BG2-G, som ersätter beslut P-B2.
+
 | # | Blockerare | Status |
 |---|---|---|
 | **B1** | Produktionsgren för de tre Vercel-projekten (Settings → Git → Production Branch) | **Öppen.** Kräver svar från dig. |

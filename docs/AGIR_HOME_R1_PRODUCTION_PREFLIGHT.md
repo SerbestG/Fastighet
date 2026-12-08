@@ -293,7 +293,8 @@ The current production hub count is **0 active**, so step 6 affects no running h
 | # | Restriction | Enforced by |
 |---|---|---|
 | BG1 | No hub can connect: every hub key is rotated to an unknown value, and no client can read keys | `agir-hub` and `agir-push` return 401 for unknown keys; a starting hub exits at its first fetch |
-| BG2 | Nobody can join a household (code or link) | `join_household` is not executable by `public`, `anon` or `authenticated` |
+| BG2 | Nobody can join a household (code or link) | `join_household` is not executable by `public`, `anon` or `authenticated` (an outer layer) |
+| BG2-G | **No member row can be inserted** except the creator's own first `agare` row from `create_household`. This holds through M2 and its rollback with **no window**. | `BEFORE INSERT` trigger `agir_r1_block_join` on `household_members`. It is independent of function privileges, and no R1 file touches it. SQL in `docs/AGIR_HOME_R1_ALTB_SAKER_SPARR.md` §1.2. |
 | — | Step 6 (hub release 1.1.0) is **not** performed | Runbook |
 
 **Changes to the 4.3 sequence:**
@@ -301,12 +302,13 @@ The current production hub count is **0 active**, so step 6 affects no running h
 | # | When | Action | Check after | Stop trigger |
 |---|---|---|---|---|
 | AB-0 | After step 0, before step 1 | Read-only pre-check (see the SQL below) | `agir-hub` invocations in the last 24 h = 0; `runner = hub` = 0; hub log rows since 2026-12-07 = 0; member rows = 2; P-B1 decided (if the owner restricted member 2, its `perms` show the change) | Any hub invocation → **stop**. A running hub keeps its cached state after BG1, so the owner must stop it at the device first. |
-| AB-1 | Directly after AB-0, before step 2 | Run the BG1+BG2 transaction (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §3.1, sha256 `e9fdf776…`) as one `execute_sql` call. It is **not** a migration file and does not change the R1 migration set. | The transaction commits (its in-transaction md5 check guarantees that no old key survived) | Exception → nothing changed; investigate |
+| S-1 | Before AB-0, on **staging** (`tsamgmiwvdcvwpdetexo`) | Rehearse AB-1, AB-2, M2 down, M2 again, AB-3/AB-4, plus the app's join flow and a real HTTP call to staging `agir-hub` | Same checks as production | Any failure → fix the procedure before production |
+| AB-1 | Directly after AB-0, before step 2 | Run **one** `execute_sql` transaction containing:<br>- BG1 + BG2 (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §3.1, sha256 `e9fdf776…`);<br>- the BG2-G function and trigger (`docs/AGIR_HOME_R1_ALTB_SAKER_SPARR.md` §1.2, sha256 `05c0683e…`);<br>- an assert that the trigger exists.<br>It is **not** a migration file and does not change the R1 migration set. | The transaction commits (its in-transaction md5 check guarantees that no old key survived) | Exception → nothing changed; investigate |
 | AB-2 | Directly after AB-1 | Verify (SQL and HTTP below) | All checks as stated | Any `true` privilege or any non-401 → repeat AB-1; if it persists, stop |
 | 2–5 | As in 4.3 | Unchanged. Step 3's "GET with a wrong token returns 401" also re-confirms BG1 on v8. | Also run the AB-2 SQL after step 2 | — |
 | 6 | — | **Skipped.** No hub release. `agir-hub-addon` stays as it is. | — | — |
 | 7 | As in 4.3 | Apply M2 | As in 4.3 | As in 4.3 |
-| AB-3 | **Immediately** after step 7, in the same session, without a pause | M2 re-grants `join_household` (M2 line 129). Re-block with `revoke execute on function public.join_household(text, text) from public, anon, authenticated;` | The AB-2 SQL: all `false` | Any `true` → repeat |
+| AB-3 | After step 7 | M2 re-grants `join_household` (M2 line 129). Restore the outer layer with `revoke execute on function public.join_household(text, text) from public, anon, authenticated;`. **No window is open meanwhile: BG2-G refuses every join.** | The AB-2 SQL: all `false`; trigger present | Any `true` → repeat. Trigger missing → stop and run AB-1 again. |
 | AB-4 | After **any** rollback of M2 (`…enforcement.down.sql`) | The rollback re-grants as well (rollback line 38). Run the same revoke as AB-3. | The AB-2 SQL | Any `true` → repeat |
 | AB-5 | Daily until S2 (replaces the hub-specific parts of step 8 / 2.5) | Monitoring SQL below, plus the edge-log count for `agir-hub` | All zero / unchanged | Any hub invocation that is not one of our own 401 checks, any new member row, or any `true` privilege → report at once |
 
@@ -360,3 +362,23 @@ Then, with the owner account in the app: Konto → Anslut shows no hub key, and 
 **Full rollback under alternative B:** follow the order in 4.3. The restrictions stay in place throughout and are **not** lifted by a rollback. Lifting them is only allowed through the re-enable procedure after S2 (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §6):
 - invitations after S2 step 1: rotate all invite codes, then `grant execute … to authenticated`;
 - hub after S2 step 2 and a hub release on its own branch: `grant select … to authenticated`, or an owner-only definer function.
+
+**Additions from 2026-12-08 (after decisions 1–5):**
+
+- **AB-D, exact commit (step 4):**
+  - Call `create_deployment` with `gitSource.sha = 907816b682248181f7c515e5d4daffb2241ab970`. A ref without a sha builds the branch head `611045e`, which includes the Atmosfär work.
+  - After READY, `list_deployments` with `sha=907816b682248181f7c515e5d4daffb2241ab970` must show this deployment with `target=production`, and `meta.githubCommitSha` must equal that sha.
+  - On any mismatch, re-promote `dpl_5xN8AHYKYkXwZ4HS9Txevtnu4c5V` at once.
+- **Trigger check (part of AB-2 and every AB-5 run):**
+  ```sql
+  select exists (select 1 from pg_trigger where tgname = 'agir_r1_block_join'
+                  and tgrelid = 'public.household_members'::regclass and tgenabled = 'O') as join_guard;   -- true
+  ```
+- **Restore rule:** a restore from a backup or PITR point taken before AB-1 removes BG1, BG2 and BG2-G and brings back the old hub keys. After any restore, run AB-1 and AB-2 again **before** the app is used.
+- **Hub add-on:** it can still be installed from the R1 branch, which is frozen. Without a valid key it exits at start (`hub/main.ts:519, 539`). Preventing the installation itself needs a change on a branch Home Assistant reads (decision P-B4).
+- **Re-enable after S2** additionally removes the guard:
+  ```sql
+  drop trigger agir_r1_block_join on public.household_members;
+  drop function public.agir_r1_block_join();
+  ```
+  This happens in the same transaction as the invitation re-grant (S2 step 1), after all invite codes have been rotated.
