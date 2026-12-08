@@ -32,6 +32,8 @@ Mellan `apply_migration` och nästa `revoke` finns då ett fönster. Det kan int
 
 ### 1.2 Lösningen: spärren läggs på ett objekt som R1 inte rör
 
+> **Ersatt av v2 (2026-12-08):** v1 nedan släppte igenom skaparen som ägare i ett *befintligt* hushåll utan medlemmar. Ingen klientväg kunde göra det, men `service_role` kunde. v2 kräver att hushållet har skapats i samma transaktion. Se `AGIR_HOME_R1_FORBEREDELSER.md` §2.
+
 En `BEFORE INSERT`-trigger på `public.household_members` tillåter **bara** den rad som `create_household` skapar: skaparen själv som första medlem, med rollen `agare`. Alla andra rader nekas, oavsett vem som anropar och vilka funktionsrättigheter som gäller.
 
 ```sql

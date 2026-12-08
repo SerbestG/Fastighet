@@ -303,7 +303,7 @@ The current production hub count is **0 active**, so step 6 affects no running h
 |---|---|---|---|---|
 | AB-0 | After step 0, before step 1 | Read-only pre-check (see the SQL below) | `agir-hub` invocations in the last 24 h = 0; `runner = hub` = 0; hub log rows since 2026-12-07 = 0; member rows = 2; P-B1 decided (if the owner restricted member 2, its `perms` show the change) | Any hub invocation → **stop**. A running hub keeps its cached state after BG1, so the owner must stop it at the device first. |
 | S-1 | Before AB-0, on **staging** (`tsamgmiwvdcvwpdetexo`) | Rehearse AB-1, AB-2, M2 down, M2 again, AB-3/AB-4, plus the app's join flow and a real HTTP call to staging `agir-hub` | Same checks as production | Any failure → fix the procedure before production |
-| AB-1 | Directly after AB-0, before step 2 | Run **one** `execute_sql` transaction containing:<br>- BG1 + BG2 (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §3.1, sha256 `e9fdf776…`);<br>- the BG2-G function and trigger (`docs/AGIR_HOME_R1_ALTB_SAKER_SPARR.md` §1.2, sha256 `05c0683e…`);<br>- an assert that the trigger exists.<br>It is **not** a migration file and does not change the R1 migration set. | The transaction commits (its in-transaction md5 check guarantees that no old key survived) | Exception → nothing changed; investigate |
+| AB-1 | Directly after AB-0, before step 2 | Run **one** `execute_sql` transaction containing:<br>- BG1 + BG2 (`docs/AGIR_HOME_R1_ALTB_VERIFIERING.md` §3.1, sha256 `e9fdf776…`);<br>- the BG2-G **v2** function and trigger. The whole AB-1 text is in `docs/AGIR_HOME_R1_FORBEREDELSER.md` §2.2 (sha256 `6cc16e28…`); it supersedes v1 `05c0683e…`.<br>- an assert that the trigger exists.<br>It is **not** a migration file and does not change the R1 migration set. | The transaction commits (its in-transaction md5 check guarantees that no old key survived) | Exception → nothing changed; investigate |
 | AB-2 | Directly after AB-1 | Verify (SQL and HTTP below) | All checks as stated | Any `true` privilege or any non-401 → repeat AB-1; if it persists, stop |
 | 2–5 | As in 4.3 | Unchanged. Step 3's "GET with a wrong token returns 401" also re-confirms BG1 on v8. | Also run the AB-2 SQL after step 2 | — |
 | 6 | — | **Skipped.** No hub release. `agir-hub-addon` stays as it is. | — | — |
@@ -382,3 +382,5 @@ Then, with the owner account in the app: Konto → Anslut shows no hub key, and 
   drop function public.agir_r1_block_join();
   ```
   This happens in the same transaction as the invitation re-grant (S2 step 1), after all invite codes have been rotated.
+
+> **2026-12-08:** the step-by-step order with verification points, expected results and rollback is in `docs/AGIR_HOME_R1_PRODUKTIONSCHECKLISTA.md`. Once approved (B7), it supersedes the tables above.
