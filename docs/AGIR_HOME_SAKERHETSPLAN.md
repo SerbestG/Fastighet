@@ -4,6 +4,8 @@ Datum: 2026-12-08 · Gren: `claude/agir-home-produktanalys` · Bygger på `AGIR_
 
 **Status: plan, ingen implementation.** R1 är fryst på `907816b` och ändras inte. Inga migreringar, merges eller produktionsändringar. Atmosfär-arbetet hålls separat och berörs inte av planen. Allt i planen är märkt **Efter R1** och genomförs först efter ditt godkännande, i en egen säkerhetsrelease (här kallad **S2**) med egen stagingvalidering.
 
+> **Komplettering 2026-12-08:** om alla åtgärder verkligen kan vänta till efter R1 beror på hur R1 lanseras. Se `AGIR_HOME_R1_RISKANALYS_ALTERNATIV.md`: antingen rättas F1 och F3 före R1 (alternativ A), eller lanseras R1 med hubben och inbjudningarna tekniskt avstängda tills S2 steg 1–2 är klara (alternativ B).
+
 ## 0. Omfattning
 
 Planen omfattar **endast** fyra områden:

@@ -241,6 +241,8 @@ Inga av dessa är utförda, och de ändrar inte runbooken. Var och en är skrivs
 
 ## 7. Kvarvarande blockerare inför R1
 
+> **Uppdaterat 2026-12-08:** B5 ersätts av valet mellan alternativ A och B, och B8 tillkommer. Se `AGIR_HOME_R1_RISKANALYS_ALTERNATIV.md` §10.
+
 | # | Blockerare | Typ | Behövs från dig |
 |---|---|---|---|
 | **B1** | Produktionsgren för `fastighet-agir-home`, `fastighet-agir-homes` och `fastighet-agir-home-xpm4` (V5, K1) | Verifiering | Grennamn per projekt (Vercel → Settings → Git) |
