@@ -36,7 +36,7 @@ Varje steg kräver att det föregående är **verifierat**.
 
 | # | Steg | Verifieringspunkt | Förväntat resultat | Återställning |
 |---|---|---|---|---|
-| **P0** | Förutsättningar: B1, B2, B3, B6, B9 (S-1) och B7 stängda; taggen klar om P-B5 är godkänd. B9 är stängd med reservation: brute-force-skyddet för inbjudningar är ej verifierat. Det påverkar inte R1, där join är spärrad, men måste verifieras före S2. | Dokumenterade svar och godkännanden | Alla stängda | – (inget har ändrats) |
+| **P0** | Förutsättningar: B1, B2, B3, B6, B9 (S-1) och B7 stängda; taggen klar om P-B5 är godkänd. B9 är stängd med reservation: brute-force-skyddet för inbjudningar är verifierat i databasen på staging (BF 12/12), men inte via appens API. Det påverkar inte R1, där join är spärrad, men måste verifieras före S2. | Dokumenterade svar och godkännanden | Alla stängda | – (inget har ändrats) |
 | **P1** | Vercel V1–V5 enligt runbook 4.2 (V4 bara om separat godkänd) | `filter_project_envs` för fastighet-agir-home. Ett nytt förhandsbygge. | Exakt 3 variabler (`VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`, `AGIR_ALLOW_PRODUCTION`), alla bara i **Production**. Förhandsbygget slutar med ERROR (fail closed). | Ta bort de 3 variablerna; nollställ Ignored Build Step; V5 tillbaka. V4 går inte att ångra. |
 | **P2.0** | AB-0: läsfrågor (runbook 4.5) och edge-loggar 24 h | Frågeresultat | `runner_hub = 0`, `hub_log_rows = 0`, 0 anrop till `/agir-hub`, `members = 2`, `last_join = 2026-12-04 13:57`, P-B1-raden oförändrad (`vuxen`, alla `true`), `join_auth = true`, `keys_auth_select = true` | – (bara läsning). **Avvikelse = stopp.** |
 | **P2.1** | **AB-1** som ett enda `execute_sql`-anrop | Transaktionen går igenom utan undantag | Commit. Kontrollerna i transaktionen har bekräftat: ingen gammal nyckel kvar, nycklarna oläsbara, join inte körbar, triggern finns. | Vid undantag är ingenting ändrat. Vid behov att häva (bara på ditt beslut): `drop trigger`/`drop function`, `grant select …`, `grant execute …` (FORBEREDELSER §3.3). |
@@ -75,4 +75,5 @@ Varje steg kräver att det föregående är **verifierat**.
 | Spärrarna genom M1, M2, M2 ned, M2 igen, M1 ned | Lokalt, produktionsschema + filerna i `907816b` | 223 PASS / 0 FAIL |
 | AB-1 som en enhet, körd två gånger, och R1 | Lokalt | 34 PASS / 0 FAIL |
 | Hela körordningen med samma verktyg | Staging (S-1) | **Utfört 2026-12-08.** Spärren höll i alla lägen. B9 stängd med reservation (FORBEREDELSER §3.4–3.6) |
-| Lås- och larmregression | Staging (S14), en transaktion, rollback | 128/130. Lås och larm 100 %. Brute-force-skyddet för inbjudningar (11.23) **ej verifierat** |
+| Lås- och larmregression | Staging (S14), en transaktion, rollback | 128/130. Lås och larm 100 %. Brute-force-skyddet för inbjudningar (11.23) ej verifierat i S14 |
+| Brute-force-skyddet för inbjudningar | Staging (BF), en transaktion, rollback | 12/12. Staging oförändrad. `join_attempts_id_seq` +48 (förväntat) |

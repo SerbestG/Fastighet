@@ -1,6 +1,6 @@
 # Agir Home R1 – förslag: verifiera brute-force-skyddet för inbjudningar utan att öppna join
 
-Datum: 2026-12-08. **Status: lokal körning utförd 2026-12-08: 12/12 godkända (avsnitt 6). Staging är inte körd** och kräver ett separat beslut.
+Datum: 2026-12-08. **Status:** utfört och godkänt både lokalt (12/12, avsnitt 6) och på staging `tsamgmiwvdcvwpdetexo` (12/12, avsnitt 7). Kvar att verifiera: samma skydd via appens API (S2, alternativ D).
 
 Bakgrund: reservationen i B9, avgränsning A3 i `AGIR_HOME_R1_FORBEREDELSER.md` §3.6. I S14 godkändes test 11.23, men bara för att `join_household` är spärrad (BG2). Försöksräknaren prövades aldrig.
 
@@ -158,3 +158,43 @@ Enda skillnaden är `join_attempts_id_seq` (10 → 58), en förväntad bieffekt.
 **Under arbetet.** Den första körningen avbröts av ett fel i skriptet (ett tvetydigt kolumnnamn, `ok`). Den rullades tillbaka, efterkontrollen visade inga kvarlämnade data och felet rättades. Testlogiken i R1 (`security.sql`) och produktionskoden är inte ändrade.
 
 **Vad resultatet visar:** försöksgränsen i `join_household` fungerar enligt specifikationen i den databaslogik som R1 levererar. **Vad det inte visar:** samma sak på stagingens objekt (kräver beslut) och via appens API (S2, alternativ D).
+
+## 7. Resultat på staging (2026-12-08, 11:15–11:16 UTC)
+
+Körningen var godkänd i förväg, efter granskning av `bf.sql` mot `join_household` i M2.
+
+**Kontroll före körning (11:15:44, pid 96027, bara läsning).** Alla villkor var uppfyllda:
+- **Projekt:** `list_branches(owbfmtzlcbezfhpheyje)` visar `r1-staging` = `tsamgmiwvdcvwpdetexo`, inte standardgren. Databasvärden var stagingens.
+- **R1-migreringar:** 30 migreringar, där de tre senaste kommer från S-1 (`r1_security_foundation_s1`, `r1_security_enforcement_s1`, `r1_security_enforcement_s1b`).
+- **`join_household`:** md5 av funktionskroppen `c8f20f46…` = M2 i `907816b`. Rättigheter `{postgres=X, service_role=X}`, och `authenticated` och `anon` saknar `EXECUTE`.
+- **Spärren:** `agir_r1_block_join` på (`O`) på `household_members`. Funktionen bakom är identisk med AB-1 (md5 `d98c706e…`).
+- **Rester:** inga testscheman, ingen testkod och inga testanvändare eller testförsök fanns innan.
+
+**Körning.** `bf.sql` (sha256 `5670e3d7…`) kördes oförändrad som ett enda `execute_sql`-anrop:
+- `begin` … rapporten lämnas som undantag … `rollback`. Transaktionen avbröts av rapportundantaget och **rullades tillbaka**. Den kunde inte committas.
+- Inga rättigheter ändrades, och spärren var på hela tiden.
+
+**Resultat: 12 godkända, 0 underkända, 12 totalt.** Utfallet per fall är identiskt med den lokala körningen (tabellen i avsnitt 6):
+- försöksgränsen: `P0001 För många försök…`
+- spärren: `42501 Inbjudningar är tillfälligt avstängda.`
+- I BF10 visades 6 medlemmar och 11 andra försök, oförändrat inne i transaktionen.
+
+**Efterkontroll (11:16:44, separat anslutning pid 96047).** Allt i tabellen var identiskt med läget före körningen:
+
+| Kontroll | Före = efter |
+|---|---|
+| Hushåll | 2, fingeravtryck `4213709e…` |
+| Medlemmar | 6, fingeravtryck `99f05f30…` |
+| `join_attempts` | 11 rader, fingeravtryck `0f6d3337…` |
+| Funktioner | fingeravtryck `97dfd2a2…`, `join_household` oförändrad (`c8f20f46…`) |
+| Triggers | fingeravtryck `9fd8d992…`, spärren på |
+| Rättigheter och policyer | `4b8c687c…` och `320c1854…`, `authenticated`/`anon` utan `EXECUTE` |
+| All data | `ecb18e10…`, 6 användare i `auth.users` |
+| Rester | inget schema `bf`, 0 testhushåll, 0 testanvändare, 0 testförsök, 0 sessioner i öppen transaktion, 0 lås |
+| Övrigt | 30 migreringar, 5 cron-jobb |
+
+**Förväntade bieffekter:**
+- **Sekvens:** `join_attempts_id_seq` 115 → 163 (**+48**), samma ökning som lokalt. Sekvenser rullas inte tillbaka. Det blir bara luckor i framtida id:n, och inga rader finns kvar.
+- **Logghändelse:** rapportundantaget (`ERROR: P0001: BFRESULT passed=12 failed=0 total=12 …`, med texten för de 12 fallen) finns i stagingens Postgres-logg. Det är samma mekanism som för S14 (A6). Händelsen innehåller bara testresultatet och de påhittade test-id:na (`bf000000-…`). Den innehåller inga nycklar och inga uppgifter om riktiga användare.
+
+**Slutsats.** Försöksgränsen i `join_household` fungerar enligt specifikationen på stagingens faktiska objekt i R1:s slutläge. Det gäller gränsen vid exakt 10 fel, att den gäller per konto, 15-minutersfönstret, att bara misslyckade försök räknas, normaliseringen av koder och kravet på inloggning. Reservationen i B9 kvarstår bara för vägen via appens API (S2).

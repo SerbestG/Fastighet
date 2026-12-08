@@ -2,7 +2,7 @@
 
 Datum: 2026-12-08. Gren: `claude/agir-home-produktanalys`.
 
-**Status:** S-1 (generalrepetitionen på staging) och S14 är utförda och granskade, se avsnitt 3.4–3.6. B9 är stängd med en reservation. Inget annat har utförts.
+**Status:** S-1 (generalrepetitionen på staging) och S14 är utförda och granskade, se avsnitt 3.4–3.6. B9 är stängd med en reservation, som har minskats efter BF-testet på staging (12/12). Inget annat har utförts.
 - Ingen tagg har skapats.
 - Produktion och Vercel har bara lästs.
 - Staging har bara ändrats inom S-1. S14 rullades tillbaka helt.
@@ -324,7 +324,7 @@ Testlogiken var oförändrad. Bara psql-kommandona och slutrapporten byttes ut. 
 | **B3** Vercel V1–V5 | Ditt godkännande | Godkänn V1–V4 (V4 tar bort gamla förhandsversioner och **går inte att ångra**; godkänn den separat eller skjut upp den). V5 avgörs av B1. | Efter utförandet: variabellistan har exakt 3 variabler, bara i Production; en ny förhandsversion stoppas (ERROR) | Godkänt och verifierat |
 | **B6** Stagingbranchen | Ditt beslut | Välj: **(a)** behåll till S2 (rekommenderas: används för S-1, AB-5-repetition och S2), eller **(b)** ta bort efter R1. Gäller även Vercel-projektet `agir-home-r1-staging`, vars publika alias når bara stagingdata. | – | Beslut fattat |
 | **B7** Körordning | Ditt godkännande | Godkänn `AGIR_HOME_R1_PRODUKTIONSCHECKLISTA.md` i sin helhet, efter S-1 (B9), med eventuella ändringar från S-1-rapporten. | – | Checklistan godkänd |
-| B9 S-1 | – | **Genomförd 2026-12-08** (S-1 och S14, granskade) | Rapport 3.4–3.6 | Stängd **med reservation:** inbjudningsflödets brute-force-skydd är inte verifierat (A3) |
+| B9 S-1 | – | **Genomförd 2026-12-08** (S-1 och S14, granskade) | Rapport 3.4–3.6 | Stängd **med reservation:** brute-force-skyddet är verifierat i databasen på staging (BF 12/12), men inte via appens API (S2) |
 
 ## 5. Blockerare just nu
 
@@ -336,6 +336,6 @@ Testlogiken var oförändrad. Bara psql-kommandona och slutrapporten byttes ut. 
 | B5 | **Öppen.** Godkännande av AB-1 (nu med BG2-G v2, `6cc16e28…`). |
 | B6 | **Öppen.** Beslut. |
 | B7 | **Öppen.** Godkännande av checklistan. S-1 är nu klar, så den kan granskas. |
-| B9 | **Genomförd, med reservation.** S-1 och S14 är godkända (128/130, avgränsningar A1–A6). Reservation: brute-force-skyddet för inbjudningar (11.23) är inte verifierat. Förslag: `AGIR_HOME_R1_BRUTEFORCE_TESTFORSLAG.md`. |
+| B9 | **Genomförd, med reservation.** S-1 och S14 är godkända (128/130, avgränsningar A1–A6). Reservation: brute-force-skyddet för inbjudningar (11.23) var inte verifierat. Det är nu verifierat i databaslogiken på staging (BF 12/12, rollback, staging oförändrad, se `AGIR_HOME_R1_BRUTEFORCE_TESTFORSLAG.md` §7). Kvar: verifiering via appens API (S2). |
 | P-B5 | Taggen är kontrollerad; skapande och push väntar på godkännande. |
 | B4, B8, P-B1–P-B4 | Avgjorda eller inte relevanta för R1. |
