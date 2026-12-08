@@ -53,7 +53,7 @@ Hålen är de som R1-säkerhetsrapporten (§1) beskriver i produktion 2026-12-07
 | Enhetsläget hämtas igen före och efter dialogen | | ✔ | |
 | Visa inte optimistiskt läge för riktiga lås | | ✔ (`optimistic`) | |
 | Ändringar av inställningsklumpen (roller per nyckel) | ✔ (M2-trigger) | `can()`, `fullBehorighet()` | Klienten döljer, servern spärrar. |
-| Vattenventil, fönster, persienner, media, relä, vanligt uttag | **Ingen behörighet** (`perm` = null, inte kritiskt) | | Se F2. |
+| Vattenventil, fönster, persienner, media, relä, vanligt uttag | **Ingen behörighet** (`perm` = null, inte kritiskt) | | Vattenventilen är struken ur säkerhetsplaneringen (F2, beslut 2026-12-08). |
 | Allt i lokalt läge (utan hushåll) | **Ingen** | Endast `can()`, som alltid svarar ja utan hushåll | Se 1.3. |
 
 ### 1.3 Blockeras upplåsning utan aktivt hushåll på serversidan?
@@ -92,18 +92,18 @@ Inget av fynden är en regression av R1. R1 förbättrar läget på alla punkter
 | # | Fynd | Allvar | Gäller | Underlag |
 |---|---|---|---|---|
 | **F1** | **Hubbens egna automationer, scheman och scener utförs direkt mot Home Assistant utan serverbeslut.** Hubbens `set()` gör ingen behörighetskontroll och spärrar inte upplåsning (`hub/main.ts:103-110`). `runAction` tar `plug-off:<id>` (`:211`), scener kan innehålla `{ on: false }` för låset och `alarm: 'off'` (`:146-148`), och scheman släcker sina mål med `{ on: false }` (`:425`). Appens gränssnitt erbjuder inte låset i dessa listor, men inställningsklumpen kan skrivas via API:t. Efter M2 kan **ägare och vuxna** skriva automationer, scheman och egna scener. En vuxen kan därmed skapa till exempel en automation "kl 03:00 → `plug-off:k1`" eller "kl 03:00 → `scene:hemma`", som hubben utför utan bekräftelse. Kanalspärren "automation får aldrig låsa upp eller larma av" gäller bara telefonen som kör, inte hubben. | Medel–hög | Hushåll med hubb och fler vuxna än ägaren | Kod. Inget test täcker det. I produktion i dag kör **0 hubbar**. |
-| **F2** | **Vattenventilen saknar behörighet och bekräftelse.** Servern klassar `leak` utan behörighet (M1 `agir_classify`, rad 226), så alla medlemmar, även gäster, kan öppna och stänga huvudkranen via alla kanaler. Agir öppnar utan bekräftelse. Arkitekturdokumentet (`AGIR_HOME_AI_ARCHITECTURE.md` §4) kräver bekräftelse för att öppna. | Medel | Hem med en riktig ventil | Kod. Inget test. |
+| ~~F2~~ | **Struken ur åtgärdsomfattningen (beslut 2026-12-08). Beteendet kvarstår oförändrat i koden och utreds inte vidare.** Ursprunglig iakttagelse: vattenventilen saknar behörighet och bekräftelse. Servern klassar `leak` utan behörighet (M1 `agir_classify`, rad 226), så alla medlemmar, även gäster, kan öppna och stänga huvudkranen via alla kanaler. Agir öppnar utan bekräftelse. Arkitekturdokumentet (`AGIR_HOME_AI_ARCHITECTURE.md` §4) kräver bekräftelse för att öppna. | Medel | Hem med en riktig ventil | Kod. Inget test. |
 | **F3** | **Ny medlem blir `vuxen` med alla behörigheter.** `join_household` lägger in rollen `vuxen` utan `perms` (M2 rad 123–124), och saknade behörigheter räknas som tillåtna. Den som har inbjudningskoden får därmed `las` och `larm`, och (efter M2) rätt att skriva automationer, vilket i kombination med F1 ger en väg till upplåsning utan bekräftelse. | Medel | Alla hushåll | Kod. Beteendet är avsiktligt enligt R1, men kombinationen med F1 är inte beskriven. |
 | **F4** | Lokalt läge saknar dialog för upplåsning och avlarmning (1.3). | Låg–medel | Telefoner utan hushåll med riktiga lås | Kod. Känt sedan produktanalysen. |
 | **F5** | Närvaron som styr hubbens avlarmning rapporteras av telefonen själv. | Låg | Hushåll med hubb och autonärvaro | Känt i R1-rapporten. |
 
-**Åtgärdsförslag.** Alla tre kräver ändringar i hubben, edge function eller databasen, och är därför **Efter R1**:
+**Åtgärdsförslag.** Den gällande säkerhetsplanen finns i `AGIR_HOME_SAKERHETSPLAN.md`. Förslagen nedan kräver ändringar i hubben, edge function eller databasen, och är därför **Efter R1**:
 
 - F1: hubben utför aldrig upplåsning eller avlarmning från automationer, scheman eller scener; eller hubben låter dem gå via `hub_claim`-vägen med serverbeslut.
-- F2: ventilöppning klassas som kritisk på servern (`perm` och `confirm`) och kräver bekräftelse i Agir.
+- ~~F2~~: struken (beslut 2026-12-08), ingen åtgärd planeras.
 - F3: nya medlemmar får en begränsad standardroll eller tomma behörigheter tills ägaren godkänner.
 
-**Beslut som behövs före R1 (inte en ändring i R1):** acceptera F1–F3 som kända restrisker under R1, med motåtgärden att ingen hubb installeras i hushåll med andra vuxna än ägaren förrän F1 är åtgärdad. I produktion kör i dag 0 hubbar, så risken uppstår först när en hubb installeras.
+**Beslut som behövs före R1 (inte en ändring i R1):** acceptera F1 och F3 som kända restrisker under R1, med motåtgärden att ingen hubb installeras i hushåll med andra vuxna än ägaren förrän F1 är åtgärdad. I produktion kör i dag 0 hubbar, så risken uppstår först när en hubb installeras.
 
 ---
 
@@ -121,7 +121,7 @@ Inget av fynden är en regression av R1. R1 förbättrar läget på alla punkter
 | Rollback (M2 ned, M1 ned, edge function v7) | — | 9/9, två gånger | Ej verifierat |
 | Byggskydd (förhandsvisningar stoppas) | Byggmatris lokalt | Staging bygger bara staging | Förhandsvisningar av `907816b` misslyckas i alla tre produktionsprojekt (verifierat på Vercel 2026-12-07) |
 | Läget före R1 | — | — | 15 migreringar, 39 policyer, inga R1-objekt, `agir-hub` v7 (läst 2026-12-07) |
-| F1, F2 | Inte testat | Inte testat | — |
+| F1 | Inte testat | Inte testat | — |
 
 Steg 2–5 och 7 i R1-runbooken innehåller de kontroller som verifierar R1 i produktion efter driftsättning.
 
@@ -211,7 +211,7 @@ R1-runbookens steg 4 deployar med `create_deployment`, git-referensen `claude/ex
 | Vilka kontroller som sker på servern | Medlemskap, enhet, behörighet, kritiska operationer, bekräftelse, kanal, giltighet, hastighet, revision och skyddstrigger (1.2). |
 | Vilka kontroller som bara finns i klienten | Ärlighetskontroller (låst före upplåsning, ny läsning, ingen optimism) och allt i lokalt läge (1.2, 1.3). |
 | Blockeras upplåsning utan hushåll på servern? | Nej. Utan hushåll passerar ingen begäran servern (1.3). |
-| Kräver Agir rätt behörighet och bekräftelse? | Lås och larm: ja, på servern i hushåll. Vatten: nej (F2). |
+| Kräver Agir rätt behörighet och bekräftelse? | Lås och larm: ja, på servern i hushåll. (Vatten: struket ur planeringen.) |
 | Staging jämfört med produktion | Allt R1 är verifierat lokalt och på staging; inget är verifierat i produktion (2). |
 | Hubb 1.1.0: commit | Byggd från `907816b`, reproducerbar, sha256 `5f68b00a…`; installeras från topp-commiten på `claude/exciting-hamilton-onhtmp` (3.1). |
 | Får installationen med Atmosfär? | Nej i dag, eftersom inga tilläggs- eller hubbfiler ändrats. Risk framåt (3.2). |
@@ -247,7 +247,7 @@ Inga av dessa är utförda, och de ändrar inte runbooken. Var och en är skrivs
 | **B2** | Färsk backup av `owbfmtzlcbezfhpheyje` eller PITR | Verifiering | Tidpunkt för backupen |
 | **B3** | Beslut om Vercel V1–V4 | Beslut | V1 ett produktionsprojekt; V2 tre variabler endast i Production; V3 stoppa byggen i de andra två; V4 radera gamla förhandsvisningar eller regeln "aldrig befordra" |
 | **B4** | Hubbens releasekanal (K3) | Beslut | Alternativ A (rekommenderas), B eller C |
-| **B5** | Restriskerna F1–F3 (hubbens automationer, vattenventilen, standardroll vid anslutning) | Beslut | Acceptera dem som kända restrisker under R1 med motåtgärden K10, eller kräv åtgärd före R1. Det senare innebär en ändring av R1 och en ny stagingvalidering. |
+| **B5** | Restriskerna F1 och F3 (hubbens automationer, standardroll vid anslutning). F2 är struken. | Beslut | Acceptera dem som kända restrisker under R1 med motåtgärden K10, eller kräv åtgärd före R1. Det senare innebär en ändring av R1 och en ny stagingvalidering. |
 | **B6** | Stagingprojektets gren (K2) | Verifiering | Gren för `agir-home-r1-staging` |
 | **B7** | Godkännande av körordningen i preflight 4.3 med kompletteringarna K1–K10 | Beslut | Skriftligt godkännande |
 

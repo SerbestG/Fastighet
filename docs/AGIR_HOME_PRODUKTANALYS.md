@@ -75,7 +75,7 @@ Fullständig bedömning i avsnitt 8.
 |---|---|---|---|
 | 1 | CI för Agir Home + tester av `tolka()` och hubben | Grunden för allt annat; påverkar inte körande kod | Nu |
 | 2 | Ärlighetsrättningar i gränssnittet | Tar bort påhittade värden och felaktiga löften | Nu |
-| 3 | Säker tolkning i Agir (frågor ≠ kommandon, bekräftelse för vattenventil) | Förhindrar oavsiktlig avlarmning | **Efter R1** |
+| 3 | Säker tolkning i Agir (frågor ≠ kommandon för lås och larm) | Förhindrar oavsiktlig avlarmning | **Efter R1** |
 | 4 | Lokalt läge med samma skydd som molnläget | Stänger upplåsning med ett tryck | **Efter R1** |
 | 5 | Hubbens releasekanal och tillförlitlighet (egen gren, omköning, version) | Förutsättning för automationer dygnet runt | **Efter R1** |
 | 6 | Hemmet som data: egna rum och enheter | Utan detta kan ingen ny kund använda appen | **Efter R1** |
@@ -188,7 +188,7 @@ Okända rutter visar Hem. `/kontroller` och `/ljus` nås bara från hubbens push
 | Kommandon | **Färdig** | Brytare/uttag med timer, väckning, scener, elpris och billigaste timme, vattenventil, larm, lås, laddbox, persienner, musik/volym, temperatur, ljus/ton, flera kommandon i en mening (`agir/dela.ts`). |
 | Bekräftelse för upplåsning/avlarmning | **Färdig** | `intents.ts:163,185`; upplåsning nekas om låset inte bekräftat låst. |
 | Frågor tolkas som kommandon | **Fel** | `/jag är hemma\|kommit hem\|hemma/` (`intents.ts:140`) matchar "Är någon hemma?" och kör scenen Hemma, som sätter `alarm: 'off'` (`home/scenes.ts:23-25`). I hushåll fångas avlarmningen av bekräftelsen, i lokalt läge inte. |
-| Vattenventil | **Fel** | Alla meningar med "vatten" ändrar ventilen, öppning utan bekräftelse (`intents.ts:154-157`); arkitekturdokumentet kräver bekräftelse. |
+| Vattenventil | **Fel** | Alla meningar med "vatten" ändrar ventilen, öppning utan bekräftelse (`intents.ts:154-157`). Struken ur säkerhetsplaneringen 2026-12-08; ingen åtgärd planeras. |
 | "Tänd varmt ljus" | **Fel** | Temperaturgrenen (`/varm/`, `intents.ts:213`) kommer före ljusgrenen; tongrenen för "varm" nås inte. |
 | Röst | **Delvis** | Webbläsarens taligenkänning (sv-SE) och talsyntes; begränsat i Firefox och iOS-PWA. Kanalen `voice` används aldrig, röst går som `ai`. |
 | Integritetslöfte "allt stannar i EU" | **Fel text** | `screens/Agir.tsx:39`; Integritet-sidan säger samtidigt att Chrome skickar tal till Google. |
@@ -314,7 +314,7 @@ Okända rutter visar Hem. `/kontroller` och `/ljus` nås bara från hubbens push
 |---|---|---|---|---|
 | T1 | Produktionsdatabasen saknar serverbehörighet tills R1 | Hög (nuläge) | Hög | R1 enligt plan |
 | T2 | Ingen CI, otestad tolkning och hubb | Hög | Hög | U1 |
-| T3 | Assistenten utför åtgärder på frågor (avlarmning, vattenventil) | Medel | Hög | U3 |
+| T3 | Assistenten utför åtgärder på frågor (avlarmning) | Medel | Hög | U3 |
 | T4 | Lokalt läge utan bekräftelse mot riktiga lås och larm | Medel | Hög | U4 |
 | T5 | Hubbens releasekanal är en utvecklingsgren; tilläggsversionen 1.0.0 matchar inte koden 1.1.0 | Hög | Medel | U5 (R1:s steg 6 hanterar versionen) |
 | T6 | `claimed`-kommandon tappas vid hubbkrasch; push/logg/ack utan omförsök | Medel | Medel | U5 |
@@ -338,7 +338,7 @@ Skalor: **Nytta** låg/medel/hög. **Komplexitet** S (dagar), M (1–2 veckor), 
 |---|---|---|---|---|---|---|---|
 | U1 | **CI och tester för Agir Home**: GitHub Actions med typkontroll, enhetstester, bygge mot staging och e2e mot förhandsvisning; tester av `tolka()`, `insights`, `live` och hubbens logik med mockad HA | Hög (snabbare, säkrare leveranser) | Indirekt hög | M | Låg (rör ingen körande kod) | Beslut om arbetsflöde; inga hemligheter för produktion | **Nu** |
 | U2 | **Ärlighetsrättningar**: 21,8° och "batteri 100 %" → "okänt"; texten "allt stannar i EU"; stale texter (kamerans plats, "Visa på ritningen"); "Billigast"-raden; e-postadress på Integritet; "uppskattat" på Wall-priset; insikten "i spotpris" | Medel (förtroende, varumärke) | Hög | S | Låg | Ingen | **Nu** |
-| U3 | **Säker tolkning i Agir**: frågor besvaras i stället för att utföras; tolkning ger en plan som körs separat (ActionPlan); bekräftelse för vattenventil; ordning ljus/värme | Medel | Hög | M | Medel (säkerhetsyta) | U1 (tester först) | **Efter R1** |
+| U3 | **Säker tolkning i Agir**: frågor besvaras i stället för att utföras; tolkning ger en plan som körs separat (ActionPlan); ordning ljus/värme. (Vattenventilen struken ur planeringen 2026-12-08.) | Medel | Hög | M | Medel (säkerhetsyta) | U1 (tester först) | **Efter R1** |
 | U4 | **Skydd i lokalt läge**: samma bekräftelse för upplåsning och avlarmning även utan hushåll; spärr för vägg/röst lokalt | Medel | Hög | S–M | Medel (säkerhetsyta) | R1 i produktion | **Efter R1** |
 | U5 | **Hubbens release och tillförlitlighet**: egen releasegren/taggar för tillägget, versionskontroll, lease och omköning av `claimed`, omförsök för push/logg/ack, hubbskärm i appen, rättad installationstext; källkod för `agir-push`/`agir-turn` in i förrådet | Hög | Hög | M–L | Medel | R1 steg 6 klart; roadmap R2 | **Efter R1** |
 | U6 | **Hemmet som data**: rum, enheter och kapabiliteter i databasen; ägaren lägger till rum och enheter; ersätter hårdkodade `model.ts` (behålls som demo) | Hög (krav för fler kunder) | Hög | L | Medel–hög (migreringar, backfill) | R1; roadmap R3 | **Efter R1** |
