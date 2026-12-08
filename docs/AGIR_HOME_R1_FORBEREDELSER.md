@@ -2,10 +2,11 @@
 
 Datum: 2026-12-08. Gren: `claude/agir-home-produktanalys`.
 
-**Status:** underlag för granskning. Ingenting har utförts.
+**Status:** S-1 (generalrepetitionen på staging) och S14 är utförda och granskade, se avsnitt 3.4–3.6. B9 är stängd med en reservation. Inget annat har utförts.
 - Ingen tagg har skapats.
-- Staging, produktion och Vercel har bara lästs.
-- Ingen deploy, migrering, merge eller push har gjorts.
+- Produktion och Vercel har bara lästs.
+- Staging har bara ändrats inom S-1. S14 rullades tillbaka helt.
+- Ingen deploy till produktion, ingen produktionsmigrering, ingen merge och ingen push har gjorts.
 
 Produktionschecklistan finns i `AGIR_HOME_R1_PRODUKTIONSCHECKLISTA.md`.
 
@@ -171,7 +172,7 @@ Det enda som inte längre går, och som inte gick heller före spärren med klie
 
 ---
 
-## 3. Generalrepetition S-1 på staging (förslag, **inte utfört**)
+## 3. Generalrepetition S-1 på staging (utförd 2026-12-08, B9 stängd med reservation)
 
 ### 3.1 Utgångsläge på staging (läst i dag)
 
@@ -229,6 +230,89 @@ Kör sedan, vid behov, M1 och M2 igen till läget före S-1 (R1 körd). Hubbnyck
 - deployar inga edge functions (`agir-hub` v12 är redan R1);
 - ändrar inga testanvändares behörigheter.
 
+### 3.4 Utfall S-1 (2026-12-08, 09:29–09:46 UTC)
+
+Logg med alla tider och svar: S-1-loggen i arbetsytan. Sammanfattning nedan.
+
+**Miljö.** Projektet kontrollerades före varje ändring. `get_project` svarar NotFound för en branch-ref, så kontrollen gjordes med `list_branches(owbfmtzlcbezfhpheyje)`: `r1-staging` = `tsamgmiwvdcvwpdetexo`, inte standardgren, `ACTIVE_HEALTHY`. Databasvärden var stagingens (`…c4a:9700…`) i varje frågesvar.
+
+**Filer.** Allt kördes från `907816b`, kontrollerat med sha256: M1 `c5f60ad2…`, M2 `afeff54e…`, M1 ned `041eea4e…`, M2 ned `ddbe614d…`, AB-1 `6cc16e28…`. Det som `apply_migration` lagrade jämfördes med filerna (md5): M1 `29f179f7…` (54 988 tecken), M2 `77544483…` (8 730 tecken). Båda var identiska.
+
+| Steg | Resultat |
+|---|---|
+| S0 | 27 migreringar, 37 policyer, `join_auth = true`, nycklar läsbara, 6 medlemmar |
+| S1 | M2 ned och M1 ned: OK. 41 policyer (+4), inga R1-objekt, join = versionen före R1 |
+| S2 | AB-0 registrerad: `runner_hub 1`, `hub_log_rows 33`, `members 6` |
+| S3 | AB-1 som ett anrop: commit utan undantag |
+| S4 | Alla rättigheter `false`, triggern finns, 1 nyckel. Nyckelns fingeravtryck bytt (`575e1fdd` → `980e702d`) |
+| S5 | HTTP: 401 `Fel hubbnyckel`, 401 `Hubbnyckel saknas`, 401 `Fel hubbnyckel` |
+| S6 | `42501 permission denied for function join_household`, 6 medlemmar |
+| S7 | `create_household` fungerar. Nycklarna går inte att läsa (`42501`). Återställt |
+| S8 | M1: OK. S4, S6 och S7 igen: som ovan |
+| S9 | M2: OK. **Fönsterprovet utan omspärrning:** `join_auth = true`, men join stoppas med `42501 Inbjudningar är tillfälligt avstängda.` |
+| S10 | AB-3: `permission denied` |
+| S11 | M2 ned utan omspärrning: triggern stoppar fortfarande (`Inbjudningar är tillfälligt avstängda.`) |
+| S12 | AB-4: `permission denied` |
+| S13 | M2 igen, sedan AB-3: slutläget motsvarar produktionens målbild. S4–S7 godkända |
+| S14 | Inte körd i S-1 (planfel, se nedan). Utförd separat som S14 (3.5) |
+| S15 | 30 migreringar, 37 policyer, 6 triggers, 6 medlemmar, `last_join` oförändrad, 0 kvarlämnade join-försök eller säkerhetshändelser |
+
+**Inbjudningsspärren höll i varje läge.** Det gäller M2 (`join_auth = true`), M2 ned och efter varje `revoke`. Antalet medlemmar var 6 hela tiden.
+
+**Avvikelser i S-1:**
+1. Projektkontrollen gjordes med `list_branches` i stället för `get_project` (se ovan). Resultatet är detsamma.
+2. S9 avbröts av dig före M2 och återupptogs efter klartecken. Staging var stabil däremellan (kontrollerat 09:41).
+3. S14 gick inte att köra oförändrad i S-1:s slutläge. Fixturen lägger in medlemmar direkt, och det stoppas av `agir_r1_block_join`. Planen hade inte förutsett det. S14 kördes därför separat, efter beslut.
+
+### 3.5 S14: lås- och larmregression i en transaktion (2026-12-08)
+
+**Utförande.** `security.sql` från `907816b` kördes i **en** transaktion på `tsamgmiwvdcvwpdetexo`:
+1. `begin`
+2. Triggern `agir_r1_block_join` stängdes av, bara inom transaktionen.
+3. Testerna kördes.
+4. Triggern sattes på igen.
+5. Rapporten lämnades som undantag.
+6. `rollback`.
+
+Testlogiken var oförändrad. Bara psql-kommandona och slutrapporten byttes ut. Före körningen kontrollerades att sviten saknar `COMMIT`, externa anrop och separata anslutningar. Den kördes också först lokalt (samma utfall).
+
+**Resultat: 128 godkända, 2 underkända, 130 totalt. Accepterat vid granskning.**
+
+| Avsnitt | Resultat |
+|---|---|
+| 1 Gäst försöker låsa upp | 7/7 |
+| 2 Gäst försöker larma av | 7/7 |
+| 3 Automationer | 6/6 |
+| 4 Enhetsläge | 10/10 |
+| 5 Direkta API-anrop | 15/15 |
+| 6 Utgånget medlemskap | 6/6 |
+| 7 Hubbkommandon | 10/10 |
+| 8 AI, väggpanel och röst | 10/10 |
+| 9 Uppspelade kommandon | 11/11 |
+| 10 Annat hushåll | 8/8 |
+| 11 Vanlig användning | 23/25 |
+| 12 Låsets tillstånd | 14/14 |
+
+**Samtliga lås- och larmtester godkändes** (avsnitt 1, 2, 4, 7, 8, 9 och 12).
+
+### 3.6 Dokumenterade avgränsningar och bieffekter (S-1 och S14)
+
+| # | Avgränsning | Orsak | Konsekvens |
+|---|---|---|---|
+| A1 | **11.22** (fel kod ger inget svar och registreras) **underkänd**: `42501 permission denied for function join_household` | `join_household` är avsiktligt spärrad (BG2) | Förväntat. Inget fel i R1 |
+| A2 | **11.24** (rätt kod fungerar) **underkänd**, samma fel | Som A1 | Förväntat. Inbjudningsflödet ska testas när spärren hävs (S2) |
+| A3 | **11.23** (spärr efter 10 fel koder på 15 min) **godkändes utan att den faktiska försöksgränsen prövades** | Anropet nekades av rättighetsspärren, inte av försöksräknaren | **Brute-force-skyddet för inbjudningar är inte verifierat på staging.** Förslag: `AGIR_HOME_R1_BRUTEFORCE_TESTFORSLAG.md` |
+| A4 | ID-sekvenserna gick vidare trots `rollback`: `device_commands_id_seq` 923 → 970 och `security_events_id_seq` 736 → 795 | Sekvenser i Postgres rullas aldrig tillbaka | **Förväntad bieffekt.** Bara luckor i framtida id:n. Inga rader finns kvar |
+| A5 | `household_members` var låst medan S14-transaktionen pågick (några sekunder) | `alter table … disable trigger` | Ingen påverkan. Inga cron-jobb körs vid den tiden |
+| A6 | Rapportundantaget från S14 finns i stagingens databaslogg | Rapporten lämnades som undantag | Bara information |
+
+**Efterkontroll efter rollback (godkänd).** Kontrollen gjordes över en separat anslutning (pid 90061, 10:03:25 UTC) och jämfördes med läget före S14 (09:51:22). Följande var identiskt:
+- Fingeravtryck: data (`ecb18e10…`), policyer (`320c1854…`), rättigheter (`4b8c687c…`), funktioner (`97dfd2a2…`) och triggers (`9fd8d992…`).
+- Radantal per tabell och 6 användare i `auth.users`.
+- `agir_r1_block_join` på (`O`). `join_auth` och `keys_auth` är `false`.
+- Inget schema `t`, 0 testanvändare, 0 sessioner kvar i öppen transaktion och inga lås på `household_members`.
+- 30 migreringar, 37 policyer och 5 cron-jobb.
+
 ---
 
 ## 4. Vad som krävs för att stänga blockerarna
@@ -240,7 +324,7 @@ Kör sedan, vid behov, M1 och M2 igen till läget före S-1 (R1 körd). Hubbnyck
 | **B3** Vercel V1–V5 | Ditt godkännande | Godkänn V1–V4 (V4 tar bort gamla förhandsversioner och **går inte att ångra**; godkänn den separat eller skjut upp den). V5 avgörs av B1. | Efter utförandet: variabellistan har exakt 3 variabler, bara i Production; en ny förhandsversion stoppas (ERROR) | Godkänt och verifierat |
 | **B6** Stagingbranchen | Ditt beslut | Välj: **(a)** behåll till S2 (rekommenderas: används för S-1, AB-5-repetition och S2), eller **(b)** ta bort efter R1. Gäller även Vercel-projektet `agir-home-r1-staging`, vars publika alias når bara stagingdata. | – | Beslut fattat |
 | **B7** Körordning | Ditt godkännande | Godkänn `AGIR_HOME_R1_PRODUKTIONSCHECKLISTA.md` i sin helhet, efter S-1 (B9), med eventuella ändringar från S-1-rapporten. | – | Checklistan godkänd |
-| B9 S-1 | Ditt godkännande av avsnitt 3 | Godkänn S-1 (stagingändringar S1, S3, S8–S13) | Rapport | S-1 klar utan avvikelser |
+| B9 S-1 | – | **Genomförd 2026-12-08** (S-1 och S14, granskade) | Rapport 3.4–3.6 | Stängd **med reservation:** inbjudningsflödets brute-force-skydd är inte verifierat (A3) |
 
 ## 5. Blockerare just nu
 
@@ -251,7 +335,7 @@ Kör sedan, vid behov, M1 och M2 igen till läget före S-1 (R1 körd). Hubbnyck
 | B3 | **Öppen.** Kräver godkännande; V4 separat. |
 | B5 | **Öppen.** Godkännande av AB-1 (nu med BG2-G v2, `6cc16e28…`). |
 | B6 | **Öppen.** Beslut. |
-| B7 | **Öppen.** Godkännande av checklistan efter S-1. |
-| B9 | **Öppen.** Godkännande av S-1. |
+| B7 | **Öppen.** Godkännande av checklistan. S-1 är nu klar, så den kan granskas. |
+| B9 | **Genomförd, med reservation.** S-1 och S14 är godkända (128/130, avgränsningar A1–A6). Reservation: brute-force-skyddet för inbjudningar (11.23) är inte verifierat. Förslag: `AGIR_HOME_R1_BRUTEFORCE_TESTFORSLAG.md`. |
 | P-B5 | Taggen är kontrollerad; skapande och push väntar på godkännande. |
 | B4, B8, P-B1–P-B4 | Avgjorda eller inte relevanta för R1. |
